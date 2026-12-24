@@ -200,6 +200,14 @@ unsafe fn build_classes() {
 
             decl.add_protocol(AnyProtocol::get(c"CALayerDelegate").unwrap());
             decl.add_method(
+                sel!(viewDidMoveToWindow),
+                view_did_move_to_window as extern "C" fn(_, Sel),
+            );
+            decl.add_method(
+                sel!(acceptsFirstResponder),
+                yes as extern "C" fn(_, Sel) -> Bool,
+            );
+            decl.add_method(
                 sel!(viewDidChangeBackingProperties),
                 view_did_change_backing_properties as extern "C" fn(_, Sel),
             );
@@ -396,11 +404,45 @@ pub(crate) unsafe fn set_active_window_cursor_style(style: CursorStyle) {
             None
         };
 
-        let Some(active_window) = active_window else {
+        let state_owner = if let Some(active_window) = active_window {
+            Some(active_window)
+        } else {
+            let host = if !key_window.is_null() { key_window } else { main_window };
+            if !host.is_null() {
+                let first_responder: *mut AnyObject = msg_send![host, firstResponder];
+                if !first_responder.is_null()
+                    && msg_send![first_responder, isKindOfClass: VIEW_CLASS]
+                {
+                    Some(first_responder)
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        };
+
+        let Some(state_owner) = state_owner else {
             return;
         };
 
-        let window_state = get_window_state(&*active_window);
+        let window_state = get_window_state(&*state_owner);
+        {
+            let mut ws = window_state.lock();
+            if ws.native_window.is_null() {
+                return;
+            }
+            if ws.cursor_style != style {
+                ws.cursor_style = style;
+                let _: () = msg_send![
+                    ws.native_window,
+                    invalidateCursorRectsForView: ws.native_view.as_ptr()
+                ];
+            }
+            return;
+        }
+        #[allow(unreachable_code)]
+        let window_state = get_window_state(&*state_owner);
         let mut window_state = window_state.lock();
         if window_state.cursor_style != style {
             window_state.cursor_style = style;
@@ -644,6 +686,7 @@ unsafe fn apply_simple_fullscreen_plan(
 
 struct MacWindowState {
     handle: AnyWindowHandle,
+    embedded: bool,
     foreground_executor: ForegroundExecutor,
     background_executor: BackgroundExecutor,
     native_window: *mut AnyObject,
@@ -709,6 +752,9 @@ struct MacWindowState {
 
 impl MacWindowState {
     fn move_traffic_light(&mut self) {
+        if self.embedded || self.native_window.is_null() {
+            return;
+        }
         // Only over a title bar made transparent: the system's own keeps
         // them where AppKit puts them (`request_decorations`), whatever
         // moved them while it was transparent.
@@ -832,6 +878,9 @@ impl MacWindowState {
 
     fn start_display_link(&mut self) {
         self.stop_display_link();
+        if self.native_window.is_null() {
+            return;
+        }
         if !self
             .native_window()
             .occlusionState()
@@ -858,6 +907,9 @@ impl MacWindowState {
     }
 
     fn is_maximized(&self) -> bool {
+        if self.embedded || self.native_window.is_null() {
+            return false;
+        }
         fn rect_to_size(rect: NSRect) -> Size<Pixels> {
             let NSSize { width, height } = rect.size;
             size(width.into(), height.into())
@@ -872,12 +924,18 @@ impl MacWindowState {
     }
 
     fn is_fullscreen(&self) -> bool {
+        if self.embedded || self.native_window.is_null() {
+            return false;
+        }
         self.native_window()
             .styleMask()
             .contains(NSWindowStyleMask::FullScreen)
     }
 
     fn toggle_simple_fullscreen(&mut self) -> Option<SimpleFullscreenPlan> {
+        if self.embedded || self.native_window.is_null() {
+            return None;
+        }
         // If the window is in native fullscreen, simple fullscreen would conflict
         // with AppKit's own fullscreen handling, so ignore the request.
         if self.is_fullscreen() {
@@ -902,6 +960,9 @@ impl MacWindowState {
     }
 
     fn bounds(&self) -> Bounds<Pixels> {
+        if self.embedded || self.native_window.is_null() {
+            return Bounds::new(point(px(0.), px(0.)), self.content_size());
+        }
         let mut window_frame = self.native_window().frame();
         let Some(screen) = self.native_window().screen() else {
             return Bounds::new(point(px(0.), px(0.)), gpui::DEFAULT_WINDOW_SIZE);
@@ -925,6 +986,10 @@ impl MacWindowState {
     }
 
     fn content_size(&self) -> Size<Pixels> {
+        if self.embedded || self.native_window.is_null() {
+            let bounds: NSRect = unsafe { msg_send![self.native_view.as_ptr(), bounds] };
+            return size(px(bounds.size.width as f32), px(bounds.size.height as f32));
+        }
         let NSSize { width, height } = self
             .native_window()
             .contentView()
@@ -1080,6 +1145,7 @@ impl MacWindow {
 
             let state = Arc::new(Mutex::new(MacWindowState {
                 handle,
+                embedded: false,
                 foreground_executor,
                 background_executor,
                 native_window,
@@ -1301,6 +1367,112 @@ impl MacWindow {
         })
     }
 
+    /// Creates an embeddable `GPUIView` (`NSView` backed by `CAMetalLayer`) without creating
+    /// a standalone `GPUIWindow` or mutating the host `NSWindow`.
+    pub fn open_embedded(
+        handle: AnyWindowHandle,
+        WindowParams {
+            bounds,
+            use_display_p3,
+            ..
+        }: WindowParams,
+        cursor_visible: Arc<AtomicBool>,
+        foreground_executor: ForegroundExecutor,
+        background_executor: BackgroundExecutor,
+        renderer_context: renderer::Context,
+        marker: MainThreadMarker,
+    ) -> Result<Self> {
+        autoreleasepool(|_| unsafe {
+            let renderer = renderer::new_renderer(renderer_context, false, use_display_p3)?;
+            let width = (bounds.size.width.as_f32() as f64).max(1.0);
+            let height = (bounds.size.height.as_f32() as f64).max(1.0);
+            let view_frame = NSRect::new(NSPoint::new(0., 0.), NSSize::new(width, height));
+
+            let native_view: *mut AnyObject = msg_send![VIEW_CLASS, alloc];
+            let native_view: *mut AnyObject = msg_send![native_view, initWithFrame: view_frame];
+            assert!(!native_view.is_null());
+
+            let state = Arc::new(Mutex::new(MacWindowState {
+                handle,
+                embedded: true,
+                foreground_executor,
+                background_executor,
+                native_window: ptr::null_mut(),
+                native_view: NonNull::new_unchecked(native_view),
+                blurred_view: None,
+                background_appearance: WindowBackgroundAppearance::Opaque,
+                cursor_style: CursorStyle::Arrow,
+                cursor_visible,
+                frame_source: None,
+                renderer,
+                request_frame_callback: None,
+                event_callback: None,
+                activate_callback: None,
+                visibility_callback: None,
+                last_visibility: None,
+                resize_callback: None,
+                moved_callback: None,
+                display_changed_callback: None,
+                should_close_callback: None,
+                close_callback: None,
+                appearance_changed_callback: None,
+                input_handler: None,
+                last_key_equivalent: None,
+                last_left_mouse_down_event: None,
+                synthetic_drag_counter: 0,
+                traffic_light_position: None,
+                traffic_light_frames: None,
+                pre_fullscreen_traffic_light_frames: None,
+                transparent_titlebar: false,
+                previous_modifiers_changed_event: None,
+                keystroke_for_do_command: None,
+                do_command_handled: None,
+                external_files_dragged: false,
+                drag_promise: None,
+                first_mouse: false,
+                app_owns_titlebar_drag: false,
+                fullscreen_restore_bounds: Bounds::default(),
+                is_exiting_fullscreen: false,
+                simple_fullscreen_state: None,
+                move_tab_to_new_window_callback: None,
+                merge_all_windows_callback: None,
+                select_next_tab_callback: None,
+                select_previous_tab_callback: None,
+                toggle_tab_bar_callback: None,
+                activated_least_once: false,
+                closed: Arc::new(AtomicBool::new(false)),
+                accesskit_adapter: None,
+                sheet_parent: None,
+                idle_activity: None,
+            }));
+            let window = Self(state, marker);
+
+            (*native_view)
+                .class()
+                .instance_variable(WINDOW_STATE_IVAR)
+                .expect("GPUI view state ivar")
+                .load_ptr::<*mut c_void>(&*native_view)
+                .write(Arc::into_raw(window.0.clone()).cast_mut().cast());
+
+            let _: () = msg_send![
+                native_view,
+                setAutoresizingMask: NSAutoresizingMaskOptions::ViewWidthSizable
+                    | NSAutoresizingMaskOptions::ViewHeightSizable
+            ];
+            let _: () = msg_send![native_view, setWantsBestResolutionOpenGLSurface: Bool::YES];
+            let _: () = msg_send![native_view, setWantsLayer: Bool::YES];
+            let _: () = msg_send![
+                native_view,
+                setLayerContentsRedrawPolicy: NSViewLayerContentsRedrawPolicy::DuringViewResize
+            ];
+
+            let tracking_view = &*native_view.cast::<NSView>();
+            add_mouse_tracking_area(tracking_view);
+
+            Ok(window)
+        })
+    }
+
     pub fn active_window() -> Option<AnyWindowHandle> {
         unsafe {
             let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
@@ -1380,6 +1552,22 @@ impl Drop for MacWindow {
         // SKWIR: a window that closes lets the display sleep again.
         this.idle_activity.take();
         this.renderer.destroy();
+        if this.embedded {
+            let view = this.native_view.as_ptr();
+            this.frame_source.take();
+            this.input_handler.take();
+            this.visibility_callback.take();
+            this.closed.store(true, Ordering::Release);
+            this.foreground_executor
+                .spawn(async move {
+                    unsafe {
+                        let _: () = msg_send![view, removeFromSuperview];
+                        let _: () = msg_send![view, release];
+                    }
+                })
+                .detach();
+            return;
+        }
         let window = this.native_window;
         let sheet_parent = this.sheet_parent.take();
         this.frame_source.take();
@@ -1434,6 +1622,9 @@ impl PlatformWindow for MacWindow {
 
     fn resize(&mut self, size: Size<Pixels>) {
         let this = self.0.lock();
+        if this.embedded || this.native_window.is_null() {
+            return;
+        }
         let window = this.native_window;
         let closed = this.closed.clone();
         this.foreground_executor
@@ -1449,7 +1640,13 @@ impl PlatformWindow for MacWindow {
     }
 
     fn merge_all_windows(&self) {
-        let native_window = self.0.lock().native_window;
+        let native_window = {
+            let lock = self.0.lock();
+            if lock.embedded || lock.native_window.is_null() {
+                return;
+            }
+            lock.native_window
+        };
         extern "C" fn merge_windows_async(context: *mut std::ffi::c_void) {
             unsafe {
                 let native_window = context as *mut AnyObject;
@@ -1464,7 +1661,13 @@ impl PlatformWindow for MacWindow {
     }
 
     fn move_tab_to_new_window(&self) {
-        let native_window = self.0.lock().native_window;
+        let native_window = {
+            let lock = self.0.lock();
+            if lock.embedded || lock.native_window.is_null() {
+                return;
+            }
+            lock.native_window
+        };
         extern "C" fn move_tab_async(context: *mut std::ffi::c_void) {
             unsafe {
                 let native_window = context as *mut AnyObject;
@@ -1482,14 +1685,26 @@ impl PlatformWindow for MacWindow {
     }
 
     fn toggle_window_tab_overview(&self) {
-        let native_window = self.0.lock().native_window;
+        let native_window = {
+            let lock = self.0.lock();
+            if lock.embedded || lock.native_window.is_null() {
+                return;
+            }
+            lock.native_window
+        };
         unsafe {
             let _: () = msg_send![native_window, toggleTabOverview:ptr::null_mut::<AnyObject>()];
         }
     }
 
     fn set_tabbing_identifier(&self, tabbing_identifier: Option<String>) {
-        let native_window = self.0.lock().native_window;
+        let native_window = {
+            let lock = self.0.lock();
+            if lock.embedded || lock.native_window.is_null() {
+                return;
+            }
+            lock.native_window
+        };
         unsafe {
             let allows_automatic_window_tabbing = tabbing_identifier.is_some();
             if allows_automatic_window_tabbing {
@@ -1511,7 +1726,11 @@ impl PlatformWindow for MacWindow {
     fn native_window_state(&self) -> Option<Vec<u8>> {
         let native_window = {
             let state = self.0.lock();
-            if state.is_fullscreen() || state.simple_fullscreen_state.is_some() {
+            if state.embedded
+                || state.native_window.is_null()
+                || state.is_fullscreen()
+                || state.simple_fullscreen_state.is_some()
+            {
                 return None;
             }
             state.native_window
@@ -1560,7 +1779,13 @@ impl PlatformWindow for MacWindow {
         if state.is_empty() {
             return;
         }
-        let native_window = self.0.lock().native_window;
+        let native_window = {
+            let lock = self.0.lock();
+            if lock.embedded || lock.native_window.is_null() {
+                return;
+            }
+            lock.native_window
+        };
         // SAFETY: `native_window` is a live `NSWindow` retained by this window's state. The NSData,
         // NSKeyedUnarchiver and `restoreStateWithCoder:` selectors are sent with their documented
         // signatures, and the `NSData` only borrows `state` for the duration of this synchronous
@@ -1639,6 +1864,9 @@ impl PlatformWindow for MacWindow {
     fn request_decorations(&self, decorations: gpui::WindowDecorations) {
         let transparent = decorations == gpui::WindowDecorations::Client;
         let mut this = self.0.lock();
+        if this.embedded || this.native_window.is_null() {
+            return;
+        }
         if this.transparent_titlebar == transparent {
             return;
         }
@@ -1699,25 +1927,49 @@ impl PlatformWindow for MacWindow {
 
     fn appearance(&self) -> WindowAppearance {
         unsafe {
+            let lock = self.0.lock();
             let appearance: Option<Retained<NSAppearance>> =
-                msg_send![self.0.lock().native_window, effectiveAppearance];
+                if lock.embedded && lock.native_window.is_null() {
+                    let app = objc2_app_kit::NSApplication::sharedApplication(self.1);
+                    Some(app.effectiveAppearance())
+                } else if lock.embedded || lock.native_window.is_null() {
+                    msg_send![lock.native_view.as_ptr(), effectiveAppearance]
+                } else {
+                    msg_send![lock.native_window, effectiveAppearance]
+                };
             crate::window_appearance::window_appearance_from_native(appearance.as_deref())
         }
     }
 
     fn display(&self) -> Option<Rc<dyn PlatformDisplay>> {
-        let screen: *mut AnyObject = unsafe { msg_send![self.0.lock().native_window, screen] };
+        let native_window = self.0.lock().native_window;
+        if native_window.is_null() {
+            return Some(Rc::new(MacDisplay::primary()));
+        }
+        let screen: *mut AnyObject = unsafe { msg_send![native_window, screen] };
         let display_id = display_id_for_screen(screen)?;
         Some(Rc::new(MacDisplay(display_id)))
     }
 
     fn mouse_position(&self) -> Point<Pixels> {
-        let position = self
-            .0
-            .lock()
-            .native_window()
-            .mouseLocationOutsideOfEventStream();
-        convert_mouse_position(position, self.content_size().height)
+        let lock = self.0.lock();
+        if lock.native_window.is_null() {
+            return point(px(0.), px(0.));
+        }
+        let pos_in_window = lock.native_window().mouseLocationOutsideOfEventStream();
+        let position: NSPoint = if lock.embedded {
+            unsafe {
+                msg_send![
+                    lock.native_view.as_ptr(),
+                    convertPoint: pos_in_window,
+                    fromView: ptr::null_mut::<AnyObject>()
+                ]
+            }
+        } else {
+            pos_in_window
+        };
+        let height = lock.content_size().height;
+        convert_mouse_position(position, height)
     }
 
     fn modifiers(&self) -> Modifiers {
@@ -1814,31 +2066,54 @@ impl PlatformWindow for MacWindow {
         let (done_tx, done_rx) = oneshot::channel();
         let done_tx = Cell::new(Some(done_tx));
 
-        let block = RcBlock::new(move |answer: NSInteger| {
-            if let Some(done_tx) = done_tx.take() {
-                let _ = done_tx.send(answer.try_into().unwrap());
-            }
-        });
-
-        let lock = self.0.lock();
-        let native_window = lock.native_window;
-        let closed = lock.closed.clone();
-        let executor = lock.foreground_executor.clone();
-        executor
-            .spawn(async move {
-                if !closed.load(Ordering::Acquire) {
-                    let sheet_window: &NSWindow = unsafe { &*(native_window as *const NSWindow) };
-
-                    alert.beginSheetModalForWindow_completionHandler(sheet_window, Some(&block));
+        let (native_window, closed, executor) = {
+            let lock = self.0.lock();
+            (
+                lock.native_window,
+                lock.closed.clone(),
+                lock.foreground_executor.clone(),
+            )
+        };
+        if native_window.is_null() {
+            executor
+                .spawn(async move {
+                    if !closed.load(Ordering::Acquire) {
+                        let answer = alert.runModal();
+                        if let Some(done_tx) = done_tx.take() {
+                            let _ = done_tx.send(answer.try_into().unwrap_or(0));
+                        }
+                    }
+                })
+                .detach();
+        } else {
+            let block = RcBlock::new(move |answer: NSInteger| {
+                if let Some(done_tx) = done_tx.take() {
+                    let _ = done_tx.send(answer.try_into().unwrap());
                 }
-            })
-            .detach();
+            });
+            executor
+                .spawn(async move {
+                    if !closed.load(Ordering::Acquire) {
+                        let sheet_window: &NSWindow =
+                            unsafe { &*(native_window as *const NSWindow) };
+
+                        alert.beginSheetModalForWindow_completionHandler(
+                            sheet_window,
+                            Some(&block),
+                        );
+                    }
+                })
+                .detach();
+        }
 
         Some(done_rx)
     }
 
     fn activate(&self) {
         let lock = self.0.lock();
+        if lock.embedded || lock.native_window.is_null() {
+            return;
+        }
         let window = lock.native_window;
         let view = lock.native_view.as_ptr();
         let closed = lock.closed.clone();
@@ -1874,7 +2149,11 @@ impl PlatformWindow for MacWindow {
     }
 
     fn is_active(&self) -> bool {
-        self.0.lock().native_window().isKeyWindow()
+        let lock = self.0.lock();
+        if lock.native_window.is_null() {
+            return false;
+        }
+        lock.native_window().isKeyWindow()
     }
 
     fn visibility(&self) -> WindowVisibility {
@@ -1887,6 +2166,12 @@ impl PlatformWindow for MacWindow {
     }
 
     fn set_title(&mut self, title: &str) {
+        {
+            let lock = self.0.lock();
+            if lock.embedded || lock.native_window.is_null() {
+                return;
+            }
+        }
         unsafe {
             let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
             let window = self.0.lock().native_window;
@@ -1898,8 +2183,12 @@ impl PlatformWindow for MacWindow {
     }
 
     fn get_title(&self) -> String {
+        let window = self.0.lock().native_window;
+        if window.is_null() {
+            return String::new();
+        }
         unsafe {
-            let title: *mut AnyObject = msg_send![self.0.lock().native_window, title];
+            let title: *mut AnyObject = msg_send![window, title];
             if title.is_null() {
                 "".to_string()
             } else {
@@ -1916,6 +2205,9 @@ impl PlatformWindow for MacWindow {
 
         let opaque = background_appearance == WindowBackgroundAppearance::Opaque;
         this.renderer.update_transparency(!opaque);
+        if this.embedded || this.native_window.is_null() {
+            return;
+        }
 
         unsafe {
             let _: () = msg_send![this.native_window, setOpaque: opaque.to_objc()];
@@ -1960,6 +2252,12 @@ impl PlatformWindow for MacWindow {
     }
 
     fn set_edited(&mut self, edited: bool) {
+        {
+            let lock = self.0.lock();
+            if lock.embedded || lock.native_window.is_null() {
+                return;
+            }
+        }
         unsafe {
             let window = self.0.lock().native_window;
             msg_send![window, setDocumentEdited: edited.to_objc()]
@@ -1971,6 +2269,12 @@ impl PlatformWindow for MacWindow {
     }
 
     fn set_document_path(&self, path: Option<&std::path::Path>) {
+        {
+            let lock = self.0.lock();
+            if lock.embedded || lock.native_window.is_null() {
+                return;
+            }
+        }
         unsafe {
             let window = self.0.lock().native_window;
             let filename = path.map_or(ns_string(""), |p| ns_string(&p.to_string_lossy()));
@@ -1996,7 +2300,11 @@ impl PlatformWindow for MacWindow {
     }
 
     fn minimize(&self) {
-        let window = self.0.lock().native_window;
+        let lock = self.0.lock();
+        if lock.embedded || lock.native_window.is_null() {
+            return;
+        }
+        let window = lock.native_window;
         unsafe {
             let _: () = msg_send![window, miniaturize: ptr::null_mut::<AnyObject>()];
         }
@@ -2004,6 +2312,9 @@ impl PlatformWindow for MacWindow {
 
     fn zoom(&self) {
         let this = self.0.lock();
+        if this.embedded || this.native_window.is_null() {
+            return;
+        }
         let window = this.native_window;
         let closed = this.closed.clone();
         this.foreground_executor
@@ -2017,6 +2328,9 @@ impl PlatformWindow for MacWindow {
 
     fn toggle_fullscreen(&self) {
         let this = self.0.lock();
+        if this.embedded || this.native_window.is_null() {
+            return;
+        }
         let window = this.native_window;
         let closed = this.closed.clone();
         this.foreground_executor
@@ -2058,14 +2372,7 @@ impl PlatformWindow for MacWindow {
     }
 
     fn is_fullscreen(&self) -> bool {
-        let this = self.0.lock();
-        let window = this.native_window;
-
-        unsafe {
-            (&*window.cast::<NSWindow>())
-                .styleMask()
-                .contains(NSWindowStyleMask::FullScreen)
-        }
+        self.0.lock().is_fullscreen()
     }
 
     fn on_request_frame(&self, callback: Box<dyn FnMut(RequestFrameOptions)>) {
@@ -2116,8 +2423,15 @@ impl PlatformWindow for MacWindow {
     }
 
     fn tabbed_windows(&self) -> Option<Vec<SystemWindowTab>> {
+        let native_window = {
+            let lock = self.0.lock();
+            if lock.embedded || lock.native_window.is_null() {
+                return None;
+            }
+            lock.native_window
+        };
         unsafe {
-            let windows: *mut AnyObject = msg_send![self.0.lock().native_window, tabbedWindows];
+            let windows: *mut AnyObject = msg_send![native_window, tabbedWindows];
             if windows.is_null() {
                 return None;
             }
@@ -2140,8 +2454,15 @@ impl PlatformWindow for MacWindow {
     }
 
     fn tab_bar_visible(&self) -> bool {
+        let native_window = {
+            let lock = self.0.lock();
+            if lock.embedded || lock.native_window.is_null() {
+                return false;
+            }
+            lock.native_window
+        };
         unsafe {
-            let tab_group: *mut AnyObject = msg_send![self.0.lock().native_window, tabGroup];
+            let tab_group: *mut AnyObject = msg_send![native_window, tabGroup];
             if tab_group.is_null() {
                 false
             } else {
@@ -2233,7 +2554,7 @@ impl PlatformWindow for MacWindow {
 
     fn titlebar_double_click(&self, is_resizable: bool, is_minimizable: bool) {
         let this = self.0.lock();
-        if this.simple_fullscreen_state.is_some() {
+        if this.embedded || this.native_window.is_null() || this.simple_fullscreen_state.is_some() {
             return;
         }
         let window = this.native_window;
@@ -2300,7 +2621,7 @@ impl PlatformWindow for MacWindow {
 
     fn start_window_move(&self) {
         let this = self.0.lock();
-        if this.simple_fullscreen_state.is_some() {
+        if this.embedded || this.native_window.is_null() || this.simple_fullscreen_state.is_some() {
             return;
         }
         let window = this.native_window;
@@ -2313,7 +2634,7 @@ impl PlatformWindow for MacWindow {
     }
 
     fn can_start_external_drag(&self) -> bool {
-        true
+        !self.0.lock().embedded
     }
 
     fn start_external_drag(&self, payload: &ExternalDragPayload) -> bool {
@@ -2323,14 +2644,19 @@ impl PlatformWindow for MacWindow {
             return false;
         }
 
-        let (native_view, native_window, last_left_mouse_down_event) = {
+        let (embedded, native_view, native_window, last_left_mouse_down_event) = {
             let state = self.0.lock();
             (
+                state.embedded,
                 state.native_view.as_ptr(),
                 state.native_window,
                 state.last_left_mouse_down_event.clone(),
             )
         };
+        if embedded || native_window.is_null() {
+            log::warn!("start_external_drag declined: embedded or no native window");
+            return false;
+        }
 
         let Some(last_left_mouse_down_event) = last_left_mouse_down_event else {
             log::warn!("start_external_drag declined: no retained left mouse down event");
@@ -2447,6 +2773,9 @@ impl PlatformWindow for MacWindow {
 
     fn a11y_init(&self, callbacks: gpui::A11yCallbacks) {
         let mut lock = self.0.lock();
+        if lock.embedded || lock.native_window.is_null() {
+            return;
+        }
 
         let activation_handler = A11yActivationHandler {
             callback: callbacks.activation,
@@ -2517,6 +2846,9 @@ impl rwh::HasDisplayHandle for MacWindow {
 }
 
 fn get_scale_factor(native_window: *mut AnyObject) -> f32 {
+    if native_window.is_null() {
+        return 2.0;
+    }
     let factor = unsafe {
         let screen: *mut AnyObject = msg_send![native_window, screen];
         if screen.is_null() {
@@ -2747,7 +3079,10 @@ extern "C" fn handle_key_event(
     let mut lock = window_state.as_ref().lock();
 
     let window_height = lock.content_size().height;
-    let event = unsafe { platform_input_from_native(native_event, Some(window_height)) };
+    let view_ptr = lock
+        .embedded
+        .then_some(this as *const AnyObject as *mut AnyObject);
+    let event = unsafe { platform_input_from_native(native_event, Some(window_height), view_ptr) };
 
     let Some(event) = event else {
         return Bool::NO;
@@ -2898,17 +3233,27 @@ extern "C" fn handle_view_event(this: &AnyObject, _: Sel, native_event: *mut Any
     let window_height = lock.content_size().height;
     let native_event_type: NSEventType = unsafe { msg_send![native_event, type] };
     match native_event_type {
-        NSEventType::LeftMouseDown => {
-            // AppKit owns `native_event` for the callback; retain it so the drag session can still
-            // be started later, once the pointer leaves the window.
-            lock.last_left_mouse_down_event = unsafe { Retained::retain(native_event) };
+        NSEventType::LeftMouseDown | NSEventType::RightMouseDown => {
+            if lock.embedded && !lock.native_window.is_null() {
+                unsafe {
+                    let _: Bool = msg_send![lock.native_window, makeFirstResponder: this];
+                }
+            }
+            if native_event_type == NSEventType::LeftMouseDown {
+                // AppKit owns `native_event` for the callback; retain it so the drag session can still
+                // be started later, once the pointer leaves the window.
+                lock.last_left_mouse_down_event = unsafe { Retained::retain(native_event) };
+            }
         }
         NSEventType::LeftMouseUp => {
             lock.last_left_mouse_down_event = None;
         }
         _ => {}
     }
-    let event = unsafe { platform_input_from_native(native_event, Some(window_height)) };
+    let view_ptr = lock
+        .embedded
+        .then_some(this as *const AnyObject as *mut AnyObject);
+    let event = unsafe { platform_input_from_native(native_event, Some(window_height), view_ptr) };
 
     if let Some(mut event) = event {
         // AppKit unhides the cursor on the next mouse movement; mirror that here.
@@ -3051,6 +3396,9 @@ extern "C" fn handle_view_event(this: &AnyObject, _: Sel, native_event: *mut Any
 }
 
 fn visibility(state: &MacWindowState) -> WindowVisibility {
+    if state.native_window.is_null() {
+        return WindowVisibility::Hidden;
+    }
     let is_visible = state
         .native_window()
         .occlusionState()
@@ -3386,6 +3734,41 @@ extern "C" fn make_backing_layer(this: &AnyObject, _: Sel) -> *mut AnyObject {
     window_state.renderer.layer_ptr() as *mut AnyObject
 }
 
+extern "C" fn view_did_move_to_window(this: &AnyObject, _: Sel) {
+    unsafe {
+        let _: () = msg_send![super(this, class!(NSView)), viewDidMoveToWindow];
+    }
+    let window_state = unsafe { get_window_state(this) };
+    let host_window: *mut AnyObject = unsafe { msg_send![this, window] };
+    {
+        let mut lock = window_state.lock();
+        if !lock.embedded {
+            return;
+        }
+        lock.native_window = host_window;
+        if host_window.is_null() {
+            lock.stop_display_link();
+            return;
+        }
+    }
+    update_window_scale_factor(&window_state);
+    {
+        let mut lock = window_state.lock();
+        lock.start_display_link();
+    }
+    let appearance_changed_callback = {
+        let mut lock = window_state.lock();
+        lock.appearance_changed_callback.take()
+    };
+    if let Some(mut callback) = appearance_changed_callback {
+        callback();
+        window_state.lock().appearance_changed_callback = Some(callback);
+    }
+    unsafe {
+        let _: () = msg_send![this, setNeedsDisplay: Bool::YES];
+    }
+}
+
 extern "C" fn view_did_change_backing_properties(this: &AnyObject, _: Sel) {
     let window_state = unsafe { get_window_state(this) };
     update_window_scale_factor(&window_state);
@@ -3535,6 +3918,15 @@ fn get_frame(this: &AnyObject) -> NSRect {
     unsafe {
         let state = get_window_state(this);
         let lock = state.lock();
+        if lock.native_window.is_null() {
+            return NSRect::ZERO;
+        }
+        if lock.embedded {
+            let bounds: NSRect = msg_send![this, bounds];
+            let rect_in_window: NSRect =
+                msg_send![this, convertRect: bounds, toView: ptr::null_mut::<AnyObject>()];
+            return msg_send![lock.native_window, convertRectToScreen: rect_in_window];
+        }
         let mut frame = lock.native_window().frame();
         let content_layout_rect: NSRect = msg_send![lock.native_window, contentLayoutRect];
         let style_mask: NSWindowStyleMask = msg_send![lock.native_window, styleMask];

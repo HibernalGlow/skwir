@@ -108,9 +108,30 @@ fn read_modifiers(native_event: &NSEvent) -> Modifiers {
     }
 }
 
+unsafe fn event_position(
+    native_event: &NSEvent,
+    native_view: Option<*mut AnyObject>,
+    view_height: Pixels,
+) -> gpui::Point<Pixels> {
+    let loc: objc2_foundation::NSPoint = if let Some(view) = native_view {
+        let loc_in_window = native_event.locationInWindow();
+        unsafe {
+            msg_send![view, convertPoint: loc_in_window, fromView: std::ptr::null_mut::<AnyObject>()]
+        }
+    } else {
+        native_event.locationInWindow()
+    };
+    point(
+        px(loc.x as f32),
+        // macOS view/window coordinates are relative to bottom-left
+        view_height - px(loc.y as f32),
+    )
+}
+
 pub(crate) unsafe fn platform_input_from_native(
     native_event: *mut AnyObject,
     window_height: Option<Pixels>,
+    native_view: Option<*mut AnyObject>,
 ) -> Option<PlatformInput> {
     unsafe {
         let native_event = native_event.cast::<NSEvent>().as_ref()?;
@@ -159,11 +180,7 @@ pub(crate) unsafe fn platform_input_from_native(
                 window_height.map(|window_height| {
                     PlatformInput::MouseDown(MouseDownEvent {
                         button,
-                        position: point(
-                            px(native_event.locationInWindow().x as f32),
-                            // MacOS screen coordinates are relative to bottom left
-                            window_height - px(native_event.locationInWindow().y as f32),
-                        ),
+                        position: event_position(native_event, native_view, window_height),
                         modifiers: read_modifiers(native_event),
                         click_count: native_event.clickCount() as usize,
                         first_mouse: false,
@@ -184,10 +201,7 @@ pub(crate) unsafe fn platform_input_from_native(
                 window_height.map(|window_height| {
                     PlatformInput::MouseUp(MouseUpEvent {
                         button,
-                        position: point(
-                            px(native_event.locationInWindow().x as f32),
-                            window_height - px(native_event.locationInWindow().y as f32),
-                        ),
+                        position: event_position(native_event, native_view, window_height),
                         modifiers: read_modifiers(native_event),
                         click_count: native_event.clickCount() as usize,
                     })
@@ -206,10 +220,7 @@ pub(crate) unsafe fn platform_input_from_native(
                         },
                         pressure,
                         modifiers: read_modifiers(native_event),
-                        position: point(
-                            px(native_event.locationInWindow().x as f32),
-                            window_height - px(native_event.locationInWindow().y as f32),
-                        ),
+                        position: event_position(native_event, native_view, window_height),
                     })
                 })
             }
@@ -228,10 +239,7 @@ pub(crate) unsafe fn platform_input_from_native(
                     Some(direction) => window_height.map(|window_height| {
                         PlatformInput::MouseDown(MouseDownEvent {
                             button: MouseButton::Navigate(direction),
-                            position: point(
-                                px(native_event.locationInWindow().x as f32),
-                                window_height - px(native_event.locationInWindow().y as f32),
-                            ),
+                            position: event_position(native_event, native_view, window_height),
                             modifiers: read_modifiers(native_event),
                             click_count: 1,
                             first_mouse: false,
@@ -250,10 +258,7 @@ pub(crate) unsafe fn platform_input_from_native(
                 let magnification = native_event.magnification() as f32;
 
                 PlatformInput::Pinch(PinchEvent {
-                    position: point(
-                        px(native_event.locationInWindow().x as f32),
-                        window_height - px(native_event.locationInWindow().y as f32),
-                    ),
+                    position: event_position(native_event, native_view, window_height),
                     delta: magnification,
                     modifiers: read_modifiers(native_event),
                     phase,
@@ -278,10 +283,7 @@ pub(crate) unsafe fn platform_input_from_native(
                 };
 
                 PlatformInput::Scroll(ScrollEvent {
-                    position: point(
-                        px(native_event.locationInWindow().x as f32),
-                        window_height - px(native_event.locationInWindow().y as f32),
-                    ),
+                    position: event_position(native_event, native_view, window_height),
                     delta,
                     touch_phase: phase,
                     modifiers: read_modifiers(native_event),
@@ -304,31 +306,21 @@ pub(crate) unsafe fn platform_input_from_native(
                 window_height.map(|window_height| {
                     PlatformInput::MouseMove(MouseMoveEvent {
                         pressed_button: Some(pressed_button),
-                        position: point(
-                            px(native_event.locationInWindow().x as f32),
-                            window_height - px(native_event.locationInWindow().y as f32),
-                        ),
+                        position: event_position(native_event, native_view, window_height),
                         modifiers: read_modifiers(native_event),
                     })
                 })
             }
             NSEventType::MouseMoved => window_height.map(|window_height| {
                 PlatformInput::MouseMove(MouseMoveEvent {
-                    position: point(
-                        px(native_event.locationInWindow().x as f32),
-                        window_height - px(native_event.locationInWindow().y as f32),
-                    ),
+                    position: event_position(native_event, native_view, window_height),
                     pressed_button: None,
                     modifiers: read_modifiers(native_event),
                 })
             }),
             NSEventType::MouseExited => window_height.map(|window_height| {
                 PlatformInput::MouseExited(MouseExitEvent {
-                    position: point(
-                        px(native_event.locationInWindow().x as f32),
-                        window_height - px(native_event.locationInWindow().y as f32),
-                    ),
-
+                    position: event_position(native_event, native_view, window_height),
                     pressed_button: None,
                     modifiers: read_modifiers(native_event),
                 })

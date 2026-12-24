@@ -24,6 +24,13 @@ pub fn headless() -> gpui::Application {
     gpui::Application::with_platform(current_platform(true))
 }
 
+/// Returns a macOS GPUI application that shares the host's existing `NSApplication` runloop
+/// and renders windows as embeddable child `NSView`s without replacing `NSApp.delegate`.
+#[cfg(target_os = "macos")]
+pub fn embedded_macos() -> gpui::Application {
+    gpui::Application::with_platform(Rc::new(gpui_macos::MacPlatform::new_embedded()))
+}
+
 /// Returns a Linux app that may switch among `allowed_modes`.
 ///
 /// It starts windowed in the process's own environment, or headless if that names no allowed

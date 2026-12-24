@@ -1,7 +1,6 @@
-use crate::NSStringExt;
 use gpui::WindowAppearance;
 use objc2::{msg_send, rc::Retained, runtime::AnyObject};
-use objc2_app_kit::{NSAppearance, NSAppearanceNameVibrantDark, NSAppearanceNameVibrantLight};
+use objc2_app_kit::NSAppearance;
 use objc2_foundation::NSString;
 
 pub(crate) fn window_appearance_from_native(appearance: Option<&NSAppearance>) -> WindowAppearance {
@@ -13,17 +12,17 @@ pub(crate) fn window_appearance_from_native(appearance: Option<&NSAppearance>) -
         let Some(name) = name else {
             return WindowAppearance::Light;
         };
-        let name_ptr = Retained::as_ptr(&name).cast::<AnyObject>();
-        if name_ptr == std::ptr::from_ref(NSAppearanceNameVibrantLight).cast() {
-            WindowAppearance::VibrantLight
-        } else if name_ptr == std::ptr::from_ref(NSAppearanceNameVibrantDark).cast() {
+        let name_str = name.to_string();
+        if name_str.contains("VibrantDark") {
             WindowAppearance::VibrantDark
-        } else if name_ptr == NSAppearanceNameAqua {
-            WindowAppearance::Light
-        } else if name_ptr == NSAppearanceNameDarkAqua {
+        } else if name_str.contains("VibrantLight") {
+            WindowAppearance::VibrantLight
+        } else if name_str.contains("Dark") {
             WindowAppearance::Dark
+        } else if name_str.contains("Aqua") || name_str.contains("Light") {
+            WindowAppearance::Light
         } else {
-            println!("unknown appearance: {:?}", name_ptr.cast_mut().to_str());
+            println!("unknown appearance: {:?}", name_str);
             WindowAppearance::Light
         }
     }

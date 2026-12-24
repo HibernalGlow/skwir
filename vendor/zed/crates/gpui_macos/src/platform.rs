@@ -52,13 +52,14 @@ use std::{
     slice, str,
     sync::{
         Arc, OnceLock,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicPtr, Ordering},
     },
 };
 
 const MAC_PLATFORM_IVAR: &CStr = c"platform";
 static mut APP_CLASS: *const AnyClass = ptr::null();
 static mut APP_DELEGATE_CLASS: *const AnyClass = ptr::null();
+static EMBEDDED_PLATFORM_PTR: AtomicPtr<c_void> = AtomicPtr::new(ptr::null_mut());
 
 #[ctor(unsafe)]
 unsafe fn build_classes() {
@@ -177,6 +178,7 @@ pub(crate) struct MacPlatformState {
     text_system: Arc<dyn PlatformTextSystem>,
     renderer_context: renderer::Context,
     headless: bool,
+    embedded: bool,
     activation_policy: ActivationPolicy,
     application_created: bool,
     general_pasteboard: Pasteboard,
@@ -273,6 +275,7 @@ impl MacPlatform {
 
         let state = Mutex::new(MacPlatformState {
             headless,
+            embedded: false,
             activation_policy: ActivationPolicy::Regular,
             application_created: false,
             text_system,
@@ -307,6 +310,15 @@ impl MacPlatform {
             system_notifications: crate::system_notifications::SystemNotificationState::new(),
         });
         Self(state, marker)
+    }
+
+    /// Creates a `MacPlatform` that shares an existing host `NSApplication` runloop
+    /// (such as Flutter's macOS Runner) and creates embedded `GPUIView` child views
+    /// instead of standalone `GPUIWindow`s.
+    pub fn new_embedded() -> Self {
+        let platform = Self::new(false);
+        platform.0.lock().embedded = true;
+        platform
     }
 
     unsafe fn create_menu_bar(
@@ -531,9 +543,11 @@ impl MacPlatform {
     // Before the app finishes launching there is no delegate yet;
     // `did_finish_launching` registers the observers then.
     fn ensure_system_power_observers(&self) {
-        if self.0.lock().system_power_observers_registered {
+        let state = self.0.lock();
+        if state.system_power_observers_registered || state.embedded {
             return;
         }
+        drop(state);
 
         // The shared application must be created through `APP_CLASS`, or `run`
         // finds a plain `NSApplication` without the `platform` ivar; only the
@@ -573,6 +587,13 @@ impl Platform for MacPlatform {
 
     fn run(&self, on_finish_launching: Box<dyn FnOnce()>) {
         let mut state = self.0.lock();
+        if state.embedded {
+            state.application_created = true;
+            EMBEDDED_PLATFORM_PTR.store(self as *const Self as *mut c_void, Ordering::Release);
+            drop(state);
+            on_finish_launching();
+            return;
+        }
         if state.headless {
             drop(state);
             on_finish_launching();
@@ -623,6 +644,9 @@ impl Platform for MacPlatform {
     }
 
     fn quit(&self) {
+        if self.0.lock().embedded {
+            return;
+        }
         // Quitting the app causes us to close windows, which invokes `Window::on_close` callbacks
         // synchronously before this method terminates. If we call `Platform::quit` while holding a
         // borrow of the app state (which most of the time we will do), we will end up
@@ -692,6 +716,9 @@ impl Platform for MacPlatform {
 
     #[allow(deprecated)]
     fn activate(&self, ignoring_other_apps: bool) {
+        if self.0.lock().embedded {
+            return;
+        }
         let app = NSApplication::sharedApplication(self.1);
         app.activateIgnoringOtherApps(ignoring_other_apps);
     }
@@ -699,7 +726,7 @@ impl Platform for MacPlatform {
     fn set_activation_policy(&self, policy: ActivationPolicy) {
         let mut state = self.0.lock();
         state.activation_policy = policy;
-        let should_apply = state.application_created && !state.headless;
+        let should_apply = state.application_created && !state.headless && !state.embedded;
         drop(state);
         if should_apply {
             unsafe {
@@ -802,15 +829,28 @@ impl Platform for MacPlatform {
             return Err(PopupNotSupportedError.into());
         }
 
-        let (cursor_visible, foreground_executor, background_executor, renderer_context) = {
+        let (embedded, cursor_visible, foreground_executor, background_executor, renderer_context) = {
             let guard = self.0.lock();
             (
+                guard.embedded,
                 guard.cursor_visible.clone(),
                 guard.foreground_executor.clone(),
                 guard.background_executor.clone(),
                 guard.renderer_context.clone(),
             )
         };
+
+        if embedded {
+            return Ok(Box::new(MacWindow::open_embedded(
+                handle,
+                options,
+                cursor_visible,
+                foreground_executor,
+                background_executor,
+                renderer_context,
+                self.1,
+            )?));
+        }
 
         Ok(Box::new(MacWindow::open(
             handle,
@@ -832,6 +872,9 @@ impl Platform for MacPlatform {
     }
 
     fn set_window_appearance(&self, appearance: Option<WindowAppearance>) {
+        if self.0.lock().embedded {
+            return;
+        }
         unsafe {
             let app: *mut AnyObject = msg_send![APP_CLASS, sharedApplication];
             // `None` clears the override by setting a nil appearance, so the app
@@ -1189,6 +1232,10 @@ impl Platform for MacPlatform {
     }
 
     fn set_menus(&self, menus: Vec<Menu>, keymap: &Keymap) {
+        if self.0.lock().embedded {
+            self.0.lock().menus = Some(menus.into_iter().map(|menu| menu.owned()).collect());
+            return;
+        }
         unsafe {
             let app: *mut AnyObject = msg_send![APP_CLASS, sharedApplication];
             let mut state = self.0.lock();
@@ -1206,6 +1253,9 @@ impl Platform for MacPlatform {
     }
 
     fn set_dock_menu(&self, menu: Vec<MenuItem>, keymap: &Keymap) {
+        if self.0.lock().embedded {
+            return;
+        }
         unsafe {
             let app: *mut AnyObject = msg_send![APP_CLASS, sharedApplication];
             let mut state = self.0.lock();
@@ -1415,9 +1465,17 @@ extern "C-unwind" fn did_become_active(this: &AnyObject, _: Sel, _: *mut AnyObje
 
 unsafe fn get_mac_platform(object: &AnyObject) -> &MacPlatform {
     unsafe {
-        let platform_ptr = *mac_platform_ivar(object).load::<*mut c_void>(object);
-        assert!(!platform_ptr.is_null());
-        &*(platform_ptr as *const MacPlatform)
+        if let Some(ivar) = object.class().instance_variable(MAC_PLATFORM_IVAR) {
+            let platform_ptr = *ivar.load::<*mut c_void>(object);
+            assert!(!platform_ptr.is_null());
+            return &*(platform_ptr as *const MacPlatform);
+        }
+        let embedded_ptr = EMBEDDED_PLATFORM_PTR.load(Ordering::Acquire);
+        assert!(
+            !embedded_ptr.is_null(),
+            "platform ivar is missing and no embedded platform registered"
+        );
+        &*(embedded_ptr as *const MacPlatform)
     }
 }
 
