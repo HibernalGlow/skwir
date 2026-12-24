@@ -308,6 +308,11 @@ pub struct AppConfig {
     /// tags' colours) is kept apart from the settings (ADR-057); `None`
     /// keeps it with them.
     pub data_path: Option<PathBuf>,
+    /// Optional read-only base settings file (e.g. native Skwir config)
+    /// consulted behind `settings_path` without ever writing to it.
+    pub base_settings_path: Option<PathBuf>,
+    /// Optional read-only base data file consulted behind `data_path`.
+    pub base_data_path: Option<PathBuf>,
     /// Scheduler threads; 0 picks a default.
     pub workers: usize,
     /// Whether a worker a job holds past `scheduler::STUCK` is stood in
@@ -330,6 +335,8 @@ impl Default for AppConfig {
             settings_path: Some(Settings::default_path()),
             state_path: Settings::default_state_path(),
             data_path: Settings::default_data_path(),
+            base_settings_path: None,
+            base_data_path: None,
             workers: 0,
             stand_ins: true,
             index_services: true,
@@ -346,6 +353,8 @@ impl AppConfig {
             settings_path: None,
             state_path: None,
             data_path: None,
+            base_settings_path: None,
+            base_data_path: None,
             workers: 0,
             stand_ins: true,
             index_services: false,
@@ -656,6 +665,9 @@ impl App {
                 }
                 if let Some(data) = config.data_path {
                     settings = settings.with_data(data);
+                }
+                if config.base_settings_path.is_some() || config.base_data_path.is_some() {
+                    settings = settings.with_base(config.base_settings_path, config.base_data_path);
                 }
                 settings
             }

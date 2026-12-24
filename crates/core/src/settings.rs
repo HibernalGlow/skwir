@@ -3328,6 +3328,9 @@ pub struct Settings {
     /// plugin turned off keeps them where they were.
     kept: RwLock<BTreeMap<String, Store>>,
     values: RwLock<toml::Table>,
+    /// Optional read-only base layer (e.g. native Skwir config) read as a
+    /// fallback behind `values`, never written back when saving `values`.
+    base_values: RwLock<toml::Table>,
     schema: RwLock<BTreeMap<String, SettingSpec>>,
     /// Every key declared in this process, by when it first was
     /// (`SettingSpec::order`): declared again, or by a plugin turned on
@@ -3423,6 +3426,7 @@ impl Settings {
             apart_read: Mutex::new(BTreeMap::new()),
             kept: RwLock::new(BTreeMap::new()),
             values: RwLock::new(toml::Table::new()),
+            base_values: RwLock::new(toml::Table::new()),
             schema: RwLock::new(BTreeMap::new()),
             declared: Mutex::new(BTreeMap::new()),
             renamed: Mutex::new(BTreeMap::new()),
@@ -3451,6 +3455,7 @@ impl Settings {
             apart_read: Mutex::new(BTreeMap::new()),
             kept: RwLock::new(BTreeMap::new()),
             values: RwLock::new(values),
+            base_values: RwLock::new(toml::Table::new()),
             schema: RwLock::new(BTreeMap::new()),
             declared: Mutex::new(BTreeMap::new()),
             renamed: Mutex::new(BTreeMap::new()),
@@ -3577,6 +3582,26 @@ impl Settings {
     /// the settings file is, and said; one that can be neither read nor set
     /// aside is never written, what changes kept in memory until skwir
     /// starts again.
+    /// Attach read-only base TOML files (e.g. standalone Skwir's native
+    /// `settings.toml` and `data.toml`) behind this overlay store.
+    /// Values are read as fallbacks only; writes never mutate the base files.
+    #[must_use]
+    pub fn with_base(self, settings_path: Option<PathBuf>, data_path: Option<PathBuf>) -> Self {
+        let mut base = toml::Table::new();
+        if let Some(path) = settings_path
+            && let Ok(table) = Self::on_disk(&path)
+        {
+            Self::merge_into(&mut base, table);
+        }
+        if let Some(path) = data_path
+            && let Ok(table) = Self::on_disk(&path)
+        {
+            Self::merge_into(&mut base, table);
+        }
+        *self.base_values.write() = base;
+        self
+    }
+
     #[must_use]
     pub fn with_data(mut self, path: impl Into<PathBuf>) -> Self {
         let path = path.into();
@@ -3815,21 +3840,21 @@ impl Settings {
         Some(value)
     }
 
-    /// Typed read: the stored value, else the declared default, else `None`.
+    /// Typed read: overlay value, else read-only base value, else declared default.
     pub fn get<T: DeserializeOwned>(&self, key: &str) -> Option<T> {
-        let values = self.values.read();
-        let v = Self::lookup(&values, key)
+        let v = Self::lookup(&self.values.read(), key)
             .cloned()
+            .or_else(|| Self::lookup(&self.base_values.read(), key).cloned())
             .or_else(|| self.schema.read().get(key).map(|s| s.default.clone()))?;
         v.try_into().ok()
     }
 
-    /// The value held for `key`, its declared default aside: `None` while
-    /// nothing holds one (a choice never made, where `get` says the
-    /// default).
+    /// The value held for `key` (overlay first, then read-only base), its
+    /// declared default aside.
     pub fn stored<T: DeserializeOwned>(&self, key: &str) -> Option<T> {
         Self::lookup(&self.values.read(), key)
-            .cloned()?
+            .cloned()
+            .or_else(|| Self::lookup(&self.base_values.read(), key).cloned())?
             .try_into()
             .ok()
     }
