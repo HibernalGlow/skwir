@@ -885,7 +885,7 @@ fn front_of<'a, H>(windows: &'a [(WindowId, H)], by_use: &[WindowId]) -> Option<
 
 /// The window that takes what names no window (`front_of`).
 pub(crate) fn active_handle(cx: &App) -> Option<WindowHandle<Shell>> {
-    let state = cx.global::<Finishing>();
+    let state = cx.try_global::<Finishing>()?;
     front_of(&state.windows, &by_use(&state.app)).map(|(_, handle)| *handle)
 }
 
@@ -906,12 +906,17 @@ pub(crate) fn own_window_count(cx: &App) -> usize {
 /// Window `id` of the core, made for the user while no window of theirs
 /// is up, sleeps until one is asked, as the others (`show`).
 pub(crate) fn sleeps(cx: &mut App, id: WindowId) {
-    cx.global_mut::<Finishing>().asleep.insert(id);
+    if cx.has_global::<Finishing>() {
+        cx.global_mut::<Finishing>().asleep.insert(id);
+    }
 }
 
 /// The windows up other than `id`.
 pub(crate) fn others(cx: &App, id: WindowId) -> Vec<WindowHandle<Shell>> {
-    cx.global::<Finishing>()
+    let Some(state) = cx.try_global::<Finishing>() else {
+        return Vec::new();
+    };
+    state
         .windows
         .iter()
         .filter(|(other, _)| *other != id)
@@ -922,7 +927,9 @@ pub(crate) fn others(cx: &App, id: WindowId) -> Vec<WindowHandle<Shell>> {
 /// The windows up other than `id` but viewers' (ADR-151): what Quit closes,
 /// their launches waiting on them.
 pub(crate) fn others_but_viewers(cx: &App, id: WindowId) -> Vec<WindowHandle<Shell>> {
-    let state = cx.global::<Finishing>();
+    let Some(state) = cx.try_global::<Finishing>() else {
+        return Vec::new();
+    };
     let ws = state.app.workspace.read();
     state
         .windows
@@ -939,7 +946,9 @@ pub(crate) fn others_but_viewers(cx: &App, id: WindowId) -> Vec<WindowHandle<She
 /// Whether a viewer's window is up other than `id`: Quit leaves it, and the
 /// program ends with it (ADR-151, 4).
 pub(crate) fn viewers_besides(cx: &App, id: WindowId) -> bool {
-    let state = cx.global::<Finishing>();
+    let Some(state) = cx.try_global::<Finishing>() else {
+        return false;
+    };
     let ws = state.app.workspace.read();
     state.windows.iter().any(|(other, _)| {
         *other != id
@@ -1681,6 +1690,9 @@ const RECORD_EVERY: Duration = Duration::from_secs(2);
 /// within it is recorded when it ends, by a timer. Each wake asks, and
 /// what changes with no wake (a window moved) asks too.
 pub(crate) fn record_windows(cx: &mut App) {
+    if !cx.has_global::<Finishing>() {
+        return;
+    }
     let state = cx.global_mut::<Finishing>();
     if state.opened != Opened::Own {
         return;
@@ -1845,6 +1857,9 @@ fn end(cx: &mut App) {
 /// takes nothing more. The last one left, the program takes in what the
 /// core sends, an action stopped before let go: the window showed it.
 pub(crate) fn left(cx: &mut App, id: WindowId) {
+    if !cx.has_global::<Finishing>() {
+        return;
+    }
     let state = cx.global_mut::<Finishing>();
     state.windows.retain(|(up, _)| *up != id);
     // Kept in the core (the last of the user's own, ADR-115): asleep until
@@ -1866,6 +1881,9 @@ pub(crate) fn left(cx: &mut App, id: WindowId) {
 /// Cancel because the window it was shown in closed. With none left, it is
 /// declined.
 pub(crate) fn hand_on(cx: &mut App, held: Inbox) {
+    if !cx.has_global::<Finishing>() {
+        return;
+    }
     let state = cx.global_mut::<Finishing>();
     state.handed.take_in(held);
     // The windows answering other programs' dialogs ask nothing of the
@@ -1882,7 +1900,9 @@ pub(crate) fn hand_on(cx: &mut App, held: Inbox) {
 /// Stop and quit was asked: the window closing ends the program, the
 /// plans stopping as it does (`lib.rs`, `wind_down`).
 pub(crate) fn stopping(cx: &mut App) {
-    cx.global_mut::<Finishing>().stopping = true;
+    if cx.has_global::<Finishing>() {
+        cx.global_mut::<Finishing>().stopping = true;
+    }
 }
 
 /// How many writes that must land before the program ends are under way
@@ -2892,6 +2912,9 @@ fn open_window(
         split,
         first_frame,
         placed: opening.asked,
+        embedded: false,
+        on_close: None,
+        on_open_entry: None,
     };
     // The system's title bar, or none for skwir's own (ADR-138): what
     // `ui.title_bar` says, asked again as it moves (`Shell::sync`). On

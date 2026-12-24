@@ -500,6 +500,12 @@ impl Installed {
 #[allow(clippy::struct_excessive_bools)]
 pub struct Shell {
     pub app: Arc<App>,
+    /// True when mounted inside a host window via `crate::embed::mount_embedded_shell`.
+    embedded: bool,
+    /// Optional host callback invoked instead of closing the host window / quitting.
+    on_close: Option<crate::embed::CloseCallback>,
+    /// Optional host callback invoked on entry open in embedded mode.
+    on_open_entry: Option<crate::embed::OpenEntryCallback>,
     /// The core's window this one draws (ADR-122): its tabs, its panes.
     pub(crate) window_id: skwir_core::workspace::WindowId,
     /// What the program took from the core for this window, taken in at
@@ -917,8 +923,20 @@ impl Shell {
             split,
             first_frame,
             placed,
+            embedded,
+            on_close,
+            on_open_entry,
         } = start;
-        let theme = Theme::resolve(&app, crate::desktop_style::appearance(cx), cx.text_system());
+        let theme = if embedded && let Some(host) = crate::desktop_style::host_palette() {
+            Theme::resolve_with_host(&app, &host, cx.text_system())
+        } else {
+            let appearance = if embedded {
+                window.appearance()
+            } else {
+                crate::desktop_style::appearance(cx)
+            };
+            Theme::resolve(&app, appearance, cx.text_system())
+        };
         tracing::info!(
             ui = %theme.font,
             reading = %theme.reading_font,
@@ -927,8 +945,10 @@ impl Shell {
             "fonts"
         );
         // The window is written at the interface's size (ADR-117).
-        window.set_rem_size(theme.sizes.rem(crate::sizes::Part::Interface));
-        show_behind(&theme, window);
+        if !embedded {
+            window.set_rem_size(theme.sizes.rem(crate::sizes::Part::Interface));
+            show_behind(&theme, window);
+        }
         cx.set_global(theme);
         show_resolved(&app, cx);
         let mut subs = Vec::new();
@@ -1003,12 +1023,14 @@ impl Shell {
         // the last one, what runs goes on without it (ADR-115,
         // `finishing.rs`), once asked whether its tabs are kept, the first
         // time (`leaving.rs`).
-        let shell = cx.weak_entity();
-        window.on_window_should_close(cx, move |window, cx| {
-            shell
-                .update(cx, |shell, cx| shell.close_asking(window, cx))
-                .unwrap_or(true)
-        });
+        if !embedded {
+            let shell = cx.weak_entity();
+            window.on_window_should_close(cx, move |window, cx| {
+                shell
+                    .update(cx, |shell, cx| shell.close_asking(window, cx))
+                    .unwrap_or(true)
+            });
+        }
 
         // Friendly dates say "Today" and "Yesterday": repaint once when the
         // day changes. One timer per day, not a clock.
@@ -1041,6 +1063,9 @@ impl Shell {
         ));
         let mut shell = Shell {
             app,
+            embedded,
+            on_close,
+            on_open_entry,
             window_id,
             inbox: crate::finishing::Inbox::default(),
             pane,
@@ -4000,6 +4025,22 @@ impl Shell {
             }
             return;
         }
+        // In embedded host mode, let the host intercept single-entry `open`
+        // activations and Rossi context-menu commands before default Skwir handling runs.
+        let embedded_kind = match name {
+            "open" => Some(crate::embed::OpenEntryKind::Default {
+                force_enter: window.modifiers().alt,
+            }),
+            "rossi.open_in_reader" => Some(crate::embed::OpenEntryKind::OpenInReader),
+            "rossi.browse_archive" => Some(crate::embed::OpenEntryKind::BrowseArchive),
+            "rossi.force_enter_dir" => Some(crate::embed::OpenEntryKind::ForceEnterDir),
+            _ => None,
+        };
+        if let Some(kind) = embedded_kind
+            && self.embedded_open(kind, &args, window, cx)
+        {
+            return;
+        }
         // Answering another program's dialog, `open` is its answer
         // (ADR-141, 5): Enter on a file and a double click choose it, what
         // it names is what is chosen, and nothing opens in another program.
@@ -4222,6 +4263,12 @@ impl Shell {
     /// Quit, its tabs' question answered or not to be asked
     /// (`leaving.rs`).
     pub(crate) fn quit_asked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.embedded {
+            if let Some(cb) = self.on_close.clone() {
+                cb(window, cx);
+            }
+            return;
+        }
         if crate::finishing::under_way(&self.app) {
             self.give_way_to_quit(window, cx);
             let question = self.quit_question();
@@ -4317,6 +4364,12 @@ impl Shell {
     /// (`lib.rs`, `wind_down`). Viewers' windows stay (ADR-151, 4): what
     /// runs is stopped now, and the program ends with the last of them.
     pub(crate) fn stop_and_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.embedded {
+            if let Some(cb) = self.on_close.clone() {
+                cb(window, cx);
+            }
+            return;
+        }
         if self.viewer.is_some() || crate::finishing::viewers_besides(cx, self.window_id) {
             self.app.executor.cancel_all();
             for task in self.app.tasks.running() {
@@ -4385,6 +4438,12 @@ impl Shell {
     /// programs' dialogs count for neither: one closing is cancelled, and
     /// goes from the core as it leaves (ADR-141).
     pub(crate) fn close_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.embedded {
+            if let Some(cb) = self.on_close.clone() {
+                cb(window, cx);
+            }
+            return;
+        }
         if self.chooser.is_none()
             && self.viewer.is_none()
             && crate::finishing::own_window_count(cx) > 1
@@ -5377,10 +5436,22 @@ impl Shell {
                 self.close_window(window, cx);
                 window.remove_window();
             }
-            "quit" => self.quit(window, cx),
+            "quit" => {
+                if self.embedded {
+                    if let Some(cb) = self.on_close.clone() {
+                        cb(window, cx);
+                    }
+                } else {
+                    self.quit(window, cx);
+                }
+            }
             "restart" => self.restart(window, cx),
             "close_window" => {
-                if self.close_asking(window, cx) {
+                if self.embedded {
+                    if let Some(cb) = self.on_close.clone() {
+                        cb(window, cx);
+                    }
+                } else if self.close_asking(window, cx) {
                     window.remove_window();
                 }
             }
@@ -5411,6 +5482,49 @@ impl Shell {
     }
 
     /// Without an `open` command: enter a single selected directory, ignore files.
+    fn embedded_open(
+        &mut self,
+        kind: crate::embed::OpenEntryKind,
+        args: &serde_json::Value,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(cb) = self.on_open_entry.clone() else {
+            return false;
+        };
+        let pane_id = args
+            .get("pane")
+            .and_then(|v| serde_json::from_value::<PaneId>(v.clone()).ok())
+            .unwrap_or(self.pane);
+        let target = {
+            let ws = self.app.workspace.read();
+            ws.pane(pane_id).and_then(|p| {
+                let mut it = p.selection.iter();
+                let id = it.next()?;
+                if it.next().is_some() {
+                    return None;
+                }
+                p.location_of(id).or_else(|| p.path_of(id).map(Location::from_path))
+            })
+        }
+        .or_else(|| {
+            args.get("location")
+                .and_then(|v| v.as_str())
+                .map(Location::parse)
+        });
+        let Some(location) = target else {
+            return false;
+        };
+        match cb(&location, kind, window, cx) {
+            crate::embed::OpenEntryOutcome::PassThrough => false,
+            crate::embed::OpenEntryOutcome::Consumed => true,
+            crate::embed::OpenEntryOutcome::Navigate(dest) => {
+                self.navigate_embedded(dest, window, cx);
+                true
+            }
+        }
+    }
+
     fn open_fallback(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let target = {
             let ws = self.app.workspace.read();
@@ -5452,17 +5566,30 @@ impl Shell {
     /// again (the preview's rows, as its own text size change does,
     /// `inspector.rs`); the rest is laid out in the theme's fonts and
     /// sizes as it is drawn.
+    pub(crate) fn refresh_embedded_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.resolve_theme(window, cx);
+        cx.notify();
+    }
+
     fn resolve_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // Taken in up to now: what the settings declared again here, to say
         // what the look came to, is taken in too, so that saying it starts
         // no second pass (`theme_inputs_of`).
         let current = self.theme_revision == theme_inputs_of(&self.app);
-        let was = (cx.global::<Theme>().families(), cx.global::<Theme>().sizes);
-        let theme = Theme::resolve(
-            &self.app,
-            crate::desktop_style::appearance(cx),
-            cx.text_system(),
-        );
+        let prev = cx.global::<Theme>();
+        let was_colors = (prev.is_dark, prev.bg, prev.surface, prev.accent);
+        let was = (prev.families(), prev.sizes);
+        let theme = if self.embedded && let Some(host) = crate::desktop_style::host_palette() {
+            Theme::resolve_with_host(&self.app, &host, cx.text_system())
+        } else {
+            let appearance = if self.embedded {
+                window.appearance()
+            } else {
+                crate::desktop_style::appearance(cx)
+            };
+            Theme::resolve(&self.app, appearance, cx.text_system())
+        };
+        let now_colors = (theme.is_dark, theme.bg, theme.surface, theme.accent);
         let now = (theme.families(), theme.sizes);
         // Icons in KDE's color scheme drawn in other colors go once no
         // palette is shown before it is taken.
@@ -5471,8 +5598,10 @@ impl Shell {
                 .is_some();
         crate::icons::colors_now(&theme, previewing, window, cx);
         // The window is written at the interface's size (ADR-117).
-        window.set_rem_size(now.1.rem(crate::sizes::Part::Interface));
-        show_behind(&theme, window);
+        if !self.embedded {
+            window.set_rem_size(now.1.rem(crate::sizes::Part::Interface));
+            show_behind(&theme, window);
+        }
         cx.set_global(theme);
         let declared = show_resolved(&self.app, cx);
         if current {
@@ -5487,6 +5616,8 @@ impl Shell {
         }
         if now != was {
             self.preview.remeasure();
+            cx.refresh_windows();
+        } else if now_colors != was_colors {
             cx.refresh_windows();
         }
         let reading = |sizes: &crate::sizes::Sizes| sizes.of(crate::sizes::Part::Reading);
@@ -5507,6 +5638,28 @@ impl Shell {
 
     /// Whether the program took something for this window, or its tabs
     /// moved: a sync to do though no wake named it (`finishing::woken`).
+    pub(crate) fn extend_pumped(&mut self, panes: &[skwir_core::workspace::PaneId]) {
+        self.pumped.extend_from_slice(panes);
+    }
+
+    pub(crate) fn navigate_embedded(
+        &mut self,
+        location: skwir_core::Location,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Err(err) = self.app.navigate(self.pane, &location) {
+            tracing::warn!("embedded navigate failed: {err:#}");
+        }
+        self.sync(window, cx);
+        cx.notify();
+    }
+
+    pub fn current_location(&self) -> Option<skwir_core::Location> {
+        let ws = self.app.workspace.read();
+        ws.pane(self.pane)?.location().cloned()
+    }
+
     pub(crate) fn has_to_sync(&self) -> bool {
         !self.inbox.is_empty() || self.app.workspace.read().revision() != self.tabs_revision
     }
@@ -6326,6 +6479,12 @@ pub(crate) struct Start {
     /// Where and how big it was asked to open: what it keeps while it opens
     /// maximized (`Placement::of`).
     pub(crate) placed: crate::session::Placement,
+    /// True when mounted inside a host window via `crate::embed::mount_embedded_shell`.
+    pub(crate) embedded: bool,
+    /// Optional host callback invoked on close/quit in embedded mode.
+    pub(crate) on_close: Option<crate::embed::CloseCallback>,
+    /// Optional host callback invoked on entry open in embedded mode.
+    pub(crate) on_open_entry: Option<crate::embed::OpenEntryCallback>,
 }
 
 /// What a pane's window carries to the window its tab moves to (ADR-122):

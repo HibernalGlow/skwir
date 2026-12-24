@@ -604,6 +604,25 @@ impl Schemes {
 /// The colors a look is made of: skwir's own (`Base::own`), or what a
 /// desktop's scheme names (ADR-071). The other tokens are derived from
 /// them (`Theme::derive`), and so is each left `None`.
+/// Palette tokens supplied by an embedding host (e.g. Venire EnergyUI / MD3E)
+/// so embedded GPUI surfaces automatically inherit both Light/Dark brightness
+/// and exact surface/accent colors without per-component theming.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HostPalette {
+    pub dark: bool,
+    pub bg: Option<Hsla>,
+    pub surface: Option<Hsla>,
+    pub sidebar: Option<Hsla>,
+    pub text: Option<Hsla>,
+    pub text_muted: Option<Hsla>,
+    pub border: Option<Hsla>,
+    pub outline: Option<Hsla>,
+    pub accent: Option<Hsla>,
+    pub accent_ink: Option<Hsla>,
+    pub selection: Option<(Hsla, Hsla)>,
+    pub error: Option<Hsla>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Base {
     pub dark: bool,
@@ -1510,6 +1529,38 @@ impl Theme {
         self.code_font = families.code;
     }
 
+    /// Resolve the theme using an explicit host palette (e.g. Venire EnergyUI / MD3E)
+    /// while preserving Skwir's fonts, sizes, opacity, cards, and code theme.
+    pub fn resolve_with_host(
+        app: &skwir_core::App,
+        host: &HostPalette,
+        text: &gpui::TextSystem,
+    ) -> Self {
+        let desktop = crate::desktop_style::colors(&app.settings);
+        let own = Base::own(host.dark);
+        let base = Base {
+            dark: host.dark,
+            bg: host.bg.unwrap_or(own.bg),
+            surface: host.surface.unwrap_or(own.surface),
+            text: host.text.unwrap_or(own.text),
+            text_muted: host.text_muted.or(own.text_muted),
+            zebra: own.zebra,
+            border: host.border.or(own.border),
+            outline: host.outline.or(own.outline),
+            accent: host.accent.unwrap_or(own.accent),
+            accent_ink: host.accent_ink.or(own.accent_ink),
+            selection: host.selection.or(own.selection),
+            error: host.error.unwrap_or(own.error),
+            warning: own.warning,
+            success: own.success,
+            terminal: own.terminal,
+            sidebar: host.sidebar.or(own.sidebar),
+        };
+        let mut theme = Theme::derive(&base, desktop.contrast);
+        theme.desktop = desktop;
+        Self::finish_resolve(app, theme, text)
+    }
+
     /// The `ui.theme` preference, else the look of the desktop's scheme
     /// when it has one look's, else the desktop's appearance; in what the
     /// desktop's style lends it (`desktop_style::colors`), and its fonts
@@ -1527,7 +1578,15 @@ impl Theme {
             &desktop,
             appearance,
         );
-        let mut theme = Theme::of(dark, desktop);
+        let theme = Theme::of(dark, desktop);
+        Self::finish_resolve(app, theme, text)
+    }
+
+    fn finish_resolve(
+        app: &skwir_core::App,
+        mut theme: Self,
+        text: &gpui::TextSystem,
+    ) -> Self {
         theme.code = crate::code_preview::CodeTheme::chosen(app, theme.is_dark);
         // Default is the palette's own code theme, where it has one for
         // the look code is drawn in.

@@ -32,7 +32,7 @@ pub mod commands;
 mod complete;
 pub mod controls;
 mod deleting;
-mod desktop_style;
+pub mod desktop_style;
 #[cfg(target_os = "linux")]
 mod dialogs_setting;
 pub mod dnd;
@@ -41,6 +41,7 @@ mod drafted;
 mod dragicon;
 mod dragname;
 pub mod elements;
+pub mod embed;
 mod finishing;
 pub mod fonts;
 pub mod form;

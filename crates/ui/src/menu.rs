@@ -3743,6 +3743,9 @@ pub(crate) mod tests {
                     maximized: false,
                     at: None,
                 },
+                embedded: false,
+                on_close: None,
+                on_open_entry: None,
             };
             let bounds =
                 gpui::Bounds::new(gpui::point(px(0.), px(0.)), gpui::size(px(1000.), px(700.)));

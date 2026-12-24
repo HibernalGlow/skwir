@@ -23,6 +23,23 @@ use crate::theme::{Base, Contrast, Desktop, Schemes};
 
 /// What the desktop said last, or when skwir last ran.
 static SAID: RwLock<Option<DesktopStyle>> = RwLock::new(None);
+static HOST_PALETTE: RwLock<Option<crate::theme::HostPalette>> = RwLock::new(None);
+
+/// Set or clear an explicit host-provided palette (e.g. Venire EnergyUI / MD3E)
+/// used by embedded shells instead of system desktop colors.
+pub fn set_host_palette(palette: Option<crate::theme::HostPalette>) {
+    *HOST_PALETTE
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = palette;
+}
+
+/// The currently active host-provided palette, if any.
+pub fn host_palette() -> Option<crate::theme::HostPalette> {
+    HOST_PALETTE
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+}
 /// Moves each time what the desktop says changes.
 static REVISION: AtomicU64 = AtomicU64::new(0);
 
