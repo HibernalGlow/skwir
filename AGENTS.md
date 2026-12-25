@@ -1,5 +1,17 @@
 # Working on Skwir
 
+## Venire integration branch
+
+On HibernalGlow/skwir's `venire` branch, maintain integrations here.
+Merge skwir-org/skwir through the upstream remote. Prefer plugins and
+keep host-specific changes in `crates/venire-view` or the relevant host.
+Keep downstream GPUI hooks in this branch and check them after updating
+Zed. The upstream vendor process below describes Skwir's own Zed imports.
+Venire and Wulfperl both consume this fork directly. Never reintroduce
+a downstream patch series in either consumer. Publish this branch before
+updating the Wulfperl gitlink and Venire's `tools/skwir/fork.lock`.
+Record changed paths and symbols in both OpenSpec trees.
+
 Skwir is an experimental file manager in Rust with a GPU-accelerated UI
 (gpui): a small core, everything else a plugin, driven alike by people,
 scripts and AI agents. This file is the context every contributor, human
