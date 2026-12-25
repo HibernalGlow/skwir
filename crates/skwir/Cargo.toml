@@ -26,6 +26,7 @@ mimalloc = ["skwir-alloc/mimalloc"]
 bundled-sqlite = [
     "skwir-plugin-map-tiles/bundled-sqlite",
     "skwir-plugin-tables/bundled-sqlite",
+    "skwir-plugin-search-pool/bundled-sqlite",
 ]
 
 [dependencies]
@@ -52,6 +53,7 @@ skwir-plugin-rename-bulk.workspace = true
 skwir-plugin-shelf.workspace = true
 skwir-plugin-trash.workspace = true
 skwir-plugin-query.workspace = true
+skwir-plugin-search-pool.workspace = true
 skwir-plugin-media.workspace = true
 skwir-plugin-hex.workspace = true
 skwir-plugin-git.workspace = true
