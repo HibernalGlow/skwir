@@ -739,6 +739,7 @@ const SHOWS: &[&str] = &[
     "ui.select_group",
     "ui.zoom",
     "ui.quick_filters",
+    "ui.stack_toggle",
     "ui.peek",
     "ui.peek_close",
     "ui.usage_refresh",
@@ -2378,6 +2379,15 @@ pub fn declare_all(app: &App) {
             note = "A window command's title: thumbnails cropped to fill their box in the grid, or not."
         ),
         words!(commands_grid_fill_description = "Crop thumbnails in the grid to fill their box"),
+    );
+    none(
+        Topic::View,
+        "ui.stack_toggle",
+        words!(
+            commands_stack_toggle = "Toggle filename stacking",
+            note = "A window command's title: ephemerally stack similar filenames in the current folder."
+        ),
+        words!(commands_stack_toggle_description = "Stack similar filenames and image variants in the current folder (view-only, never writes sidecars)"),
     );
     none(
         Topic::View,

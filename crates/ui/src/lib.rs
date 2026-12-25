@@ -117,6 +117,7 @@ pub mod shortcuts;
 pub mod sidebar;
 pub mod sides;
 pub mod sizes;
+pub mod stack;
 pub mod status;
 pub mod suggestions;
 pub mod tabs;

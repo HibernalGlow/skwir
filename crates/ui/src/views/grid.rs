@@ -747,6 +747,7 @@ fn cell(
     let (ix, look, id) = (row.ix, &row.look, row.look.id);
     let act = Shell::tag_act(shell.pane, Some(id), false, cx);
     let on = shell.ui().list.arriving_on.get(&id).cloned();
+    let stack_badge = shell.ui().list.stack.badge_of(id);
     let (pictures, matched_cover) = shell
         .app
         .workspace
@@ -883,7 +884,38 @@ fn cell(
                                     )),
                             )
                         },
-                    ),
+                    )
+                    .when_some(stack_badge, |d, (stack_key, total, expanded)| {
+                        let label = if expanded {
+                            format!("−{total}")
+                        } else {
+                            format!("+{}", total.saturating_sub(1))
+                        };
+                        d.child(
+                            div()
+                                .id(("stack-badge", ix))
+                                .absolute()
+                                .bottom(px(3.))
+                                .right(px(3.))
+                                .px(px(5.))
+                                .py(px(1.))
+                                .rounded_sm()
+                                .bg(theme.surface)
+                                .border_1()
+                                .border_color(theme.accent)
+                                .text_xs()
+                                .text_color(theme.text)
+                                .cursor_pointer()
+                                .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
+                                    cx.stop_propagation();
+                                })
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    cx.stop_propagation();
+                                    this.toggle_stack_group(&stack_key, cx);
+                                }))
+                                .child(label),
+                        )
+                    }),
             ),
     )
     .child(crate::elements::clip::clipped(

@@ -413,7 +413,9 @@ pub struct ListState {
     /// the folder left keep theirs (ADR-163).
     marks_drawn: HashMap<EntryId, RowMarks>,
     marks_now: HashMap<EntryId, RowMarks>,
-    sorted_at: Option<(u64, u64, SortSpec, (u64, u64))>,
+    /// Ephemeral per-folder filename stacking state (never persisted to `.ts/`).
+    pub stack: crate::stack::StackState,
+    sorted_at: Option<(u64, u64, SortSpec, (u64, u64), (bool, u64))>,
     /// Where each of `sorted` is, made the first time it is asked for after
     /// the order changed (`index_of`): a card or a cursor found its place by
     /// walking the whole order.
@@ -544,6 +546,7 @@ impl Default for ListState {
             drawn_at: None,
             marks_drawn: HashMap::new(),
             marks_now: HashMap::new(),
+            stack: crate::stack::StackState::default(),
             sorted_at: None,
             positions: std::cell::OnceCell::new(),
             pending_hydrate: HashMap::new(),
@@ -605,16 +608,24 @@ impl ListState {
             pane.tree_version(),
             pane.sort,
             (pane.filter_version(), pane.folds_version()),
+            self.stack.state_key(),
         );
         if self.sorted_at == Some(at) {
             return false;
         }
-        let sorted = pane.order();
-        let groups = pane.groups();
+        let raw_sorted = pane.order();
+        let stacked = self.stack.enabled;
+        let sorted = self.stack.apply(pane, raw_sorted);
+        let groups: std::sync::Arc<[skwir_core::grouping::Span]> = if stacked {
+            std::sync::Arc::from([])
+        } else {
+            pane.groups()
+        };
         // The version moves with any metadata read; the order and its groups
         // only when what is shown or where moved. The same, the rows stay as
         // made, what arrives where it was placed (ADR-135).
-        let same = std::sync::Arc::ptr_eq(&sorted, &self.sorted)
+        let same = !stacked
+            && std::sync::Arc::ptr_eq(&sorted, &self.sorted)
             && std::sync::Arc::ptr_eq(&groups, &self.groups);
         self.sorted = sorted;
         self.groups = groups;
@@ -647,7 +658,7 @@ impl ListState {
     }
 
     pub fn version(&self) -> Option<u64> {
-        self.sorted_at.map(|(v, _, _, _)| v)
+        self.sorted_at.map(|(v, _, _, _, _)| v)
     }
 
     /// Whether the files of the folder left stay drawn (ADR-120, amended;
@@ -789,6 +800,7 @@ impl ListState {
         self.hold_ended = false;
         self.marks_drawn.clear();
         self.marks_now.clear();
+        self.stack.clear_folder();
         self.sorted_at = None;
         self.positions = std::cell::OnceCell::new();
         self.pending_hydrate.clear();

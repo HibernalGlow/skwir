@@ -3356,6 +3356,18 @@ impl Shell {
         cx.notify();
     }
 
+    /// `ui.stack_toggle`: ephemeral per-folder filename stacking in the active pane.
+    fn toggle_filename_stack(&mut self, cx: &mut Context<Self>) {
+        self.ui_mut().list.stack.toggle();
+        cx.notify();
+    }
+
+    /// Expand or collapse one filename stack group when its tile badge is clicked.
+    pub(crate) fn toggle_stack_group(&mut self, key: &str, cx: &mut Context<Self>) {
+        self.ui_mut().list.stack.toggle_group(key);
+        cx.notify();
+    }
+
     /// `ui.printed_pages`: count a book by chapters or by printed pages. A
     /// preference, saved as the dialog's switch is; the unit picker closes
     /// on its choice.
@@ -5194,6 +5206,7 @@ impl Shell {
             "grid_fill" => self.toggle_grid_fill(cx),
             "single_click" => self.toggle_single_click(cx),
             "quick_filters" => self.toggle_quick_filters(cx),
+            "stack_toggle" => self.toggle_filename_stack(cx),
             "full_width" => self.toggle_full_width(cx),
             "printed_pages" => {
                 let on = args
@@ -7230,6 +7243,7 @@ fn from_folders(name: &str, spec: Option<&skwir_core::command::CommandSpec>) -> 
             | "ui.filter"
             | "ui.search_chip"
             | "ui.quick_filters"
+            | "ui.stack_toggle"
     );
     let goes = name != "refresh"
         && spec.is_some_and(|spec| {
