@@ -1050,11 +1050,27 @@ fn values(
         ]),
         "tag" => {
             let mut found = Vec::new();
+            if typed_lower.is_empty() {
+                for tag in &tags.tags {
+                    if found.len() < MOST_TAGS_OFFERED {
+                        found.push(item(
+                            Words::tag_in_full(tag.as_str()),
+                            &lang::quote(tag),
+                            Some(tag.clone()),
+                        ));
+                    } else {
+                        *more += 1;
+                    }
+                }
+                return found;
+            }
+
             // One whose label is what is typed first: Enter takes it.
             let labelled = (!tags.is_named(&typed_lower))
                 .then(|| tags.by_label.get(&typed_lower).copied())
                 .flatten();
             let rest = (0..tags.tags.len()).filter(|at| Some(*at) != labelled);
+            let mut matched_indices = HashSet::new();
             for at in labelled.into_iter().chain(rest) {
                 let (tag, label) = (&tags.tags[at], &tags.labels[at]);
                 let (lower, leaf) = &tags.lower[at];
@@ -1062,11 +1078,11 @@ fn values(
                     && (lower.starts_with(&typed_lower) || leaf.starts_with(&typed_lower));
                 // By its label too, typed whole as well: the term takes the
                 // tag, never the label (ADR-175).
-                let called = !typed_lower.is_empty()
-                    && label.as_ref().is_some_and(|l| l.starts_with(&typed_lower));
+                let called = label.as_ref().is_some_and(|l| l.starts_with(&typed_lower));
                 if !goes_on && !called {
                     continue;
                 }
+                matched_indices.insert(at);
                 if found.len() < MOST_TAGS_OFFERED {
                     found.push(item(
                         Words::tag_in_full(tag.as_str()),
@@ -1075,6 +1091,50 @@ fn values(
                     ));
                 } else {
                     *more += 1;
+                }
+            }
+
+            // Shared ptilo-dictionary fault-tolerant fallback:
+            // Pass 1 (direct): Traditional/Simplified & substring matches supplement sparse prefix hits.
+            // Pass 2 (relaxed): Subsequence (`hmiku`, `蔚档`) & typos only activate when Pass 1 has 0 hits.
+            if found.len() < 20 && !tags.is_named(&typed_lower) {
+                let query_norm = ptilo_dictionary::fuzzy::normalize_for_match(typed);
+                if !query_norm.is_empty() {
+                    let mut direct_hits: Vec<(i32, usize)> = Vec::new();
+                    let mut relaxed_hits: Vec<(i32, usize)> = Vec::new();
+                    for at in 0..tags.tags.len() {
+                        if matched_indices.contains(&at) {
+                            continue;
+                        }
+                        if let Some(m) = tags.fuzzy_score(at, &query_norm) {
+                            if m.kind >= ptilo_dictionary::fuzzy::MatchKind::Substring {
+                                direct_hits.push((m.score, at));
+                            } else if found.is_empty() {
+                                relaxed_hits.push((m.score, at));
+                            }
+                        }
+                    }
+                    let extra = if !direct_hits.is_empty() {
+                        direct_hits.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+                        direct_hits
+                    } else if found.is_empty() {
+                        relaxed_hits.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+                        relaxed_hits
+                    } else {
+                        Vec::new()
+                    };
+                    for (_, at) in extra {
+                        let tag = &tags.tags[at];
+                        if found.len() < MOST_TAGS_OFFERED {
+                            found.push(item(
+                                Words::tag_in_full(tag.as_str()),
+                                &lang::quote(tag),
+                                Some(tag.clone()),
+                            ));
+                        } else {
+                            *more += 1;
+                        }
+                    }
                 }
             }
             found
@@ -1651,6 +1711,8 @@ pub struct TagList {
     lower: Vec<(String, String)>,
     /// What the user's dictionaries call each in lower case (ADR-175).
     labels: Vec<Option<String>>,
+    /// Pre-normalized `(full, leaf, label)` for shared `ptilo-dictionary::fuzzy` matching.
+    norm: Vec<(String, String, Option<String>)>,
     /// The first tag by its name or its leaf in lower case.
     by_word: HashMap<String, usize>,
     /// The first tag by its label in lower case.
@@ -1674,6 +1736,19 @@ impl TagList {
             .iter()
             .map(|tag| skwir_core::tag_labels::label(tag).map(|label| label.to_lowercase()))
             .collect();
+        let norm: Vec<(String, String, Option<String>)> = lower
+            .iter()
+            .zip(&labels)
+            .map(|((full, leaf), label)| {
+                (
+                    ptilo_dictionary::fuzzy::normalize_for_match(full),
+                    ptilo_dictionary::fuzzy::normalize_for_match(leaf),
+                    label
+                        .as_deref()
+                        .map(ptilo_dictionary::fuzzy::normalize_for_match),
+                )
+            })
+            .collect();
         let mut by_label = HashMap::new();
         for (at, label) in labels.iter().enumerate() {
             if let Some(label) = label {
@@ -1685,6 +1760,7 @@ impl TagList {
             tags,
             lower,
             labels,
+            norm,
             by_word,
             by_label,
             folded,
@@ -1693,6 +1769,24 @@ impl TagList {
 
     pub fn tags(&self) -> &[String] {
         &self.tags
+    }
+
+    /// Best fault-tolerant match score across full tag, leaf, and localized label.
+    fn fuzzy_score(&self, at: usize, query_norm: &str) -> Option<ptilo_dictionary::fuzzy::MatchScore> {
+        let (full, leaf, label) = &self.norm[at];
+        let mut best = ptilo_dictionary::fuzzy::score_match_normalized(query_norm, full);
+        if let Some(s) = ptilo_dictionary::fuzzy::score_match_normalized(query_norm, leaf)
+            && best.is_none_or(|prev| s > prev)
+        {
+            best = Some(s);
+        }
+        if let Some(lbl) = label
+            && let Some(s) = ptilo_dictionary::fuzzy::score_match_normalized(query_norm, lbl)
+            && best.is_none_or(|prev| s > prev)
+        {
+            best = Some(s);
+        }
+        best
     }
 
     /// Whether a tag is named `name`, as `same_tag` compares names.
@@ -1714,6 +1808,46 @@ impl TagList {
         self.tags
             .get(first(&self.by_word).or_else(|| first(&self.by_label))?)
     }
+}
+
+/// Predict matching tags for plain keywords (without requiring `#` or `tag:`),
+/// using the shared `ptilo-dictionary::fuzzy` fault-tolerant matcher.
+pub fn predict_tags_in(text: &str, tags: &TagList, limit: usize) -> Vec<Item> {
+    if limit == 0 || tags.tags.is_empty() {
+        return Vec::new();
+    }
+    let query_norm = ptilo_dictionary::fuzzy::normalize_for_match(text);
+    if query_norm.chars().count() < 2 {
+        return Vec::new();
+    }
+    let mut direct: Vec<(i32, usize)> = Vec::new();
+    let mut relaxed: Vec<(i32, usize)> = Vec::new();
+    for at in 0..tags.tags.len() {
+        if let Some(m) = tags.fuzzy_score(at, &query_norm) {
+            if m.kind >= ptilo_dictionary::fuzzy::MatchKind::Substring {
+                direct.push((m.score, at));
+            } else {
+                relaxed.push((m.score, at));
+            }
+        }
+    }
+    let mut scored = if !direct.is_empty() { direct } else { relaxed };
+    scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    scored.truncate(limit);
+    scored
+        .into_iter()
+        .map(|(_, at)| {
+            let tag = &tags.tags[at];
+            let term = format!("#{}", lang::quote(tag));
+            Item {
+                label: Words::tag_in_full(tag.as_str()),
+                detail: Some(Words::as_written(term.clone())),
+                text: term,
+                icon: "tag".to_owned(),
+                tag: Some(tag.clone()),
+            }
+        })
+        .collect()
 }
 
 /// A tag as `same_tag` compares it.
@@ -1855,8 +1989,11 @@ mod tests {
 
     /// A label typed finds its tag, and the term takes the tag, never the
     /// label (ADR-175); a tag so named comes first.
+    static LABEL_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn a_label_typed_completes_to_its_tag() {
+        let _guard = LABEL_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         use skwir_core::tag_labels::{Dictionaries, Labels, Showing, install};
         let pairs = [("blue_hair", "蓝发"), ("sky", "蓝天"), ("dyed", "蓝发")];
         install(
@@ -2177,5 +2314,46 @@ mod tests {
         let quoted = interpret("\"last week\" pdf", &tags).unwrap();
         assert_eq!(quoted.expr, "\"last week\" ext:pdf");
         assert!(lang::parse(&quoted.expr).is_ok());
+    }
+
+    #[test]
+    fn shared_ptilo_fuzzy_layer_handles_trad_simp_subsequence_typos_and_plain_prediction() {
+        let _guard = LABEL_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        use skwir_core::tag_labels::{Dictionaries, Labels, Showing, install};
+        let pairs = [
+            ("copyright:blue_archive", "蔚蓝档案"),
+            ("character:abigail_williams", "阿比盖尔·威廉姆斯"),
+            ("character:hatsune_miku", "初音未来"),
+            ("copyright:vocaloid", "VOCALOID"),
+        ];
+        install(
+            Dictionaries::new([std::sync::Arc::new(Labels::new(
+                pairs.map(|(tag, label)| (tag.to_owned(), label.to_owned())),
+            ))]),
+            Showing::Label,
+        );
+        let known = TagList::new(vec![
+            "copyright:blue_archive".to_owned(),
+            "character:abigail_williams".to_owned(),
+            "character:hatsune_miku".to_owned(),
+            "copyright:vocaloid".to_owned(),
+        ]);
+        // Plain-keyword prediction (no # / tag: needed)
+        let abi = predict_tags_in("阿比", &known, 6);
+        assert_eq!(abi.first().and_then(|i| i.tag.as_deref()), Some("character:abigail_williams"));
+        let trad = predict_tags_in("蔚藍檔案", &known, 6);
+        assert_eq!(trad.first().and_then(|i| i.tag.as_deref()), Some("copyright:blue_archive"));
+        let subseq = predict_tags_in("hmiku", &known, 6);
+        assert_eq!(subseq.first().and_then(|i| i.tag.as_deref()), Some("character:hatsune_miku"));
+        let typo = predict_tags_in("voclaoid", &known, 6);
+        assert_eq!(typo.first().and_then(|i| i.tag.as_deref()), Some("copyright:vocaloid"));
+
+        // # / tag: fault-tolerant fallback
+        let c_trad = complete_in("#蔚藍檔案", "#蔚藍檔案".len(), &known);
+        assert_eq!(c_trad.items.first().and_then(|i| i.tag.as_deref()), Some("copyright:blue_archive"));
+        let c_sub = complete_in("#蔚档", "#蔚档".len(), &known);
+        assert_eq!(c_sub.items.first().and_then(|i| i.tag.as_deref()), Some("copyright:blue_archive"));
+        let c_typo = complete_in("tag:voclaoid", "tag:voclaoid".len(), &known);
+        assert_eq!(c_typo.items.first().and_then(|i| i.tag.as_deref()), Some("copyright:vocaloid"));
     }
 }

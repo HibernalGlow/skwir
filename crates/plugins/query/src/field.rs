@@ -316,8 +316,27 @@ fn typed(app: &App, ask: &Ask, offers: &assist::TagOffers, cancel: &CancelToken)
     }
     // What the term being typed goes on with: Enter searches with it, Tab
     // writes it.
-    for (i, item) in completed.items.iter().enumerate() {
+    let predicted_tags = if completed.items.is_empty()
+        && ask.typing_at_end()
+        && assist::only_words(words)
+    {
+        assist::predict_tags_in(words.trim(), &tags.all, 6)
+    } else {
+        Vec::new()
+    };
+    let offered_items: &[assist::Item] = if completed.items.is_empty() {
+        &predicted_tags
+    } else {
+        &completed.items
+    };
+    let is_predicted = completed.items.is_empty() && !predicted_tags.is_empty();
+    for (i, item) in offered_items.iter().enumerate() {
         let is_key = item.text.ends_with(':') && !item.text.contains("::");
+        let completed_text = if is_predicted {
+            item.text.clone()
+        } else {
+            with(item)
+        };
         let mut row = Suggestion::new(Section::Complete, item.label.clone())
             .detail(
                 item.detail
@@ -327,11 +346,13 @@ fn typed(app: &App, ask: &Ask, offers: &assist::TagOffers, cancel: &CancelToken)
             .icon(&item.icon)
             .rank(i32::try_from(i).unwrap_or(i32::MAX));
         row.detail_typed = true;
-        row.completion = Some(with(item));
-        row.rest = rest_of(item);
+        row.completion = Some(completed_text.clone());
+        if !is_predicted {
+            row.rest = rest_of(item);
+        }
         row.tag = item.tag.as_deref().map(skwir_core::metadata::TagRef::of);
         if !is_key {
-            row.run = Some(search(app, with(item).trim(), &scope, ask));
+            row.run = Some(search(app, completed_text.trim(), &scope, ask));
         }
         rows.push(row);
     }
