@@ -801,10 +801,15 @@ fn cell(
             theme,
         ),
     };
-    // A place with pictures (a tag's) shows a few of them.
+    // A place with pictures (a tag's) shows a few of them; a normal folder
+    // with a discovered cover shows it in a neutral frame and falls back to
+    // its folder icon if thumbnailing is unavailable.
     let picture = match &look.place {
         Some((_, Some(color))) if !pictures.is_empty() => {
             mosaic(shell, pictures, zoom as f32, size, *color, theme)
+        }
+        None if look.is_dir && !pictures.is_empty() => {
+            folder_cover(shell, pictures, zoom as f32, size, theme, picture)
         }
         _ => picture,
     };
@@ -1155,6 +1160,54 @@ fn mosaic(
                 .gap(px(GAP))
                 .children(cells),
         )
+        .into_any_element()
+}
+
+/// A normal folder's cover on its tile: the first discovered picture drawn
+/// through `Shell::thumb_of` at its natural aspect ratio inside a neutral
+/// border frame so a folder stays visually distinct from loose image files,
+/// falling back to its folder icon when no thumbnail is available.
+fn folder_cover(
+    shell: &mut Shell,
+    pictures: Vec<(skwir_core::op::EntryRef, Option<std::time::SystemTime>)>,
+    side: f32,
+    quality: ThumbSize,
+    theme: &Theme,
+    fallback: AnyElement,
+) -> AnyElement {
+    const FRAME: f32 = 3.;
+    let Some((entry, mtime)) = pictures.into_iter().next() else {
+        return fallback;
+    };
+    let inner = (side - 2. * FRAME).max(1.);
+    match shell.thumb_of(entry, mtime, quality) {
+        ThumbView::Ready(thumb) => {
+            let own = thumb.image.size(0);
+            let (width, height) = fitted(
+                (own.width.0.max(1) as f32, own.height.0.max(1) as f32),
+                inner,
+            );
+            div()
+                .p(px(FRAME - 1.))
+                .rounded_md()
+                .border_1()
+                .border_color(theme.border)
+                .bg(theme.surface)
+                .child(
+                    thumb
+                        .img(theme)
+                        .w(px(width))
+                        .h(px(height))
+                        .object_fit(gpui::ObjectFit::Contain)
+                        .rounded_sm(),
+                )
+        }
+        ThumbView::Pending => div()
+            .size(px(side * 0.6))
+            .rounded_md()
+            .bg(theme.placeholder),
+        ThumbView::Unavailable => return fallback,
+    }
         .into_any_element()
 }
 
