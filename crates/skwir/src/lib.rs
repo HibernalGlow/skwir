@@ -8,6 +8,7 @@ use skwir_core::plugin::Plugin;
 
 mod catalogs;
 pub mod cli;
+mod tag_categories;
 pub mod view;
 
 /// The system's languages and Skwir's catalogs, before anything says a
@@ -45,6 +46,7 @@ pub fn plugins() -> Vec<Arc<dyn Plugin>> {
 /// user's.
 pub fn at_start(app: &skwir_core::App) -> Vec<Arc<dyn Plugin>> {
     keep_keys(app);
+    tag_categories::spawn_loader(app);
     plugins()
 }
 
@@ -52,6 +54,7 @@ pub fn at_start(app: &skwir_core::App) -> Vec<Arc<dyn Plugin>> {
 /// keeps them.
 pub fn viewer_at_start(app: &skwir_core::App) -> Vec<Arc<dyn Plugin>> {
     keep_keys(app);
+    tag_categories::spawn_loader(app);
     viewer_plugins()
 }
 

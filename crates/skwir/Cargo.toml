@@ -92,6 +92,9 @@ skwir-plugin-geo.workspace = true
 skwir-plugin-map-tiles.workspace = true
 skwir-plugin-vim.workspace = true
 skwir-ui.workspace = true
+ptilo-dictionary = { path = "../ptilo-dictionary" }
+rusqlite.workspace = true
+toml.workspace = true
 anyhow.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
