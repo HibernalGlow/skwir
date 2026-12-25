@@ -3368,6 +3368,16 @@ impl Shell {
         cx.notify();
     }
 
+    /// Toggle an ephemeral dominant-color bucket filter for the current folder.
+    pub(crate) fn toggle_color_filter(
+        &mut self,
+        bucket: crate::color_filter::ColorBucket,
+        cx: &mut Context<Self>,
+    ) {
+        self.ui_mut().list.color_filter.toggle(bucket);
+        cx.notify();
+    }
+
     /// `ui.printed_pages`: count a book by chapters or by printed pages. A
     /// preference, saved as the dialog's switch is; the unit picker closes
     /// on its choice.

@@ -283,7 +283,7 @@ impl Shell {
                 ThumbView::Unavailable
             };
         }
-        match self.thumb_asked(key, req) {
+        match self.thumb_asked(Some(id), key, req) {
             // Changed in place: its earlier picture until the new is made.
             ThumbView::Pending => self
                 .thumbs
@@ -323,7 +323,7 @@ impl Shell {
         {
             return ThumbView::Unavailable;
         }
-        self.thumb_asked(key, req)
+        self.thumb_asked(None, key, req)
     }
 
     /// `req` asked of the thumbnails, kept under `key` once ready: taken
@@ -331,13 +331,16 @@ impl Shell {
     /// looked in for it (no thumbnailer makes its type), it is drawn as a
     /// file without a picture, its icon, not a placeholder: a picture
     /// seldom comes, and is shown if one does.
-    fn thumb_asked(&mut self, key: Key, req: ThumbRequest) -> ThumbView {
+    fn thumb_asked(&mut self, entry_id: Option<EntryId>, key: Key, req: ThumbRequest) -> ThumbView {
         match self
             .app
             .thumbnails
             .take_for(self.thumb_asker(), req, Priority::Visible)
         {
             ThumbState::Ready(img) => {
+                if let Some(id) = entry_id {
+                    self.ui_mut().list.color_filter.record_rgba(id, &img);
+                }
                 let Some(picture) = Picture::of(&img) else {
                     return ThumbView::Unavailable;
                 };

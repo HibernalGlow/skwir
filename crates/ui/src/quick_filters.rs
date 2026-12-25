@@ -1107,7 +1107,54 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
             ));
         }
     }
-    if offer.is_empty() {
+    let color_counts = shell.ui().list.color_filter.counts();
+    let active_color = shell.ui().list.color_filter.active;
+    if !color_counts.is_empty() || active_color.is_some() {
+        row = row.child(label(
+            words!(
+                quick_filters_color = "Color",
+                note = "A heading of the Quick filters bar, before ephemeral dominant color filter pills."
+            )
+            .say(),
+        ));
+        for (bucket, count) in color_counts {
+            let selected = active_color == Some(bucket);
+            row = row.child(
+                div()
+                    .id(("color-pill", bucket as usize))
+                    .flex_none()
+                    .h(sized(22.))
+                    .px(sized(8.))
+                    .flex()
+                    .items_center()
+                    .gap(sized(5.))
+                    .rounded_full()
+                    .text_body()
+                    .text_color(theme.text)
+                    .border_1()
+                    .border_color(if selected { theme.accent } else { theme.border })
+                    .cursor_pointer()
+                    .hover(|s| s.border_color(theme.accent))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.activate_pane(pane, cx);
+                        this.toggle_color_filter(bucket, cx);
+                    }))
+                    .child(
+                        div()
+                            .size(gpui::px(8.))
+                            .rounded_full()
+                            .bg(gpui::rgb(bucket.swatch_hex())),
+                    )
+                    .child(bucket.label())
+                    .child(
+                        div()
+                            .text_color(theme.text_muted)
+                            .child(crate::format::number(count)),
+                    ),
+            );
+        }
+    }
+    if offer.is_empty() && active_color.is_none() && shell.ui().list.color_filter.counts().is_empty() {
         row = row.child(said(why_empty(quick)));
     } else if quick.files.unknown > 0 {
         // What the details still read may offer more.

@@ -415,7 +415,9 @@ pub struct ListState {
     marks_now: HashMap<EntryId, RowMarks>,
     /// Ephemeral per-folder filename stacking state (never persisted to `.ts/`).
     pub stack: crate::stack::StackState,
-    sorted_at: Option<(u64, u64, SortSpec, (u64, u64), (bool, u64))>,
+    /// Ephemeral current-folder dominant color filter reusing decoded thumbnails.
+    pub color_filter: crate::color_filter::ColorFilterState,
+    sorted_at: Option<(u64, u64, SortSpec, (u64, u64), (bool, u64), (Option<crate::color_filter::ColorBucket>, u64))>,
     /// Where each of `sorted` is, made the first time it is asked for after
     /// the order changed (`index_of`): a card or a cursor found its place by
     /// walking the whole order.
@@ -547,6 +549,7 @@ impl Default for ListState {
             marks_drawn: HashMap::new(),
             marks_now: HashMap::new(),
             stack: crate::stack::StackState::default(),
+            color_filter: crate::color_filter::ColorFilterState::default(),
             sorted_at: None,
             positions: std::cell::OnceCell::new(),
             pending_hydrate: HashMap::new(),
@@ -609,14 +612,18 @@ impl ListState {
             pane.sort,
             (pane.filter_version(), pane.folds_version()),
             self.stack.state_key(),
+            self.color_filter.state_key(),
         );
         if self.sorted_at == Some(at) {
             return false;
         }
         let raw_sorted = pane.order();
+        let color_active = self.color_filter.active.is_some();
+        let color_filtered = self.color_filter.apply(pane, raw_sorted);
         let stacked = self.stack.enabled;
-        let sorted = self.stack.apply(pane, raw_sorted);
-        let groups: std::sync::Arc<[skwir_core::grouping::Span]> = if stacked {
+        let sorted = self.stack.apply(pane, color_filtered);
+        let transformed = stacked || color_active;
+        let groups: std::sync::Arc<[skwir_core::grouping::Span]> = if transformed {
             std::sync::Arc::from([])
         } else {
             pane.groups()
@@ -624,7 +631,7 @@ impl ListState {
         // The version moves with any metadata read; the order and its groups
         // only when what is shown or where moved. The same, the rows stay as
         // made, what arrives where it was placed (ADR-135).
-        let same = !stacked
+        let same = !transformed
             && std::sync::Arc::ptr_eq(&sorted, &self.sorted)
             && std::sync::Arc::ptr_eq(&groups, &self.groups);
         self.sorted = sorted;
@@ -658,7 +665,7 @@ impl ListState {
     }
 
     pub fn version(&self) -> Option<u64> {
-        self.sorted_at.map(|(v, _, _, _, _)| v)
+        self.sorted_at.map(|(v, _, _, _, _, _)| v)
     }
 
     /// Whether the files of the folder left stay drawn (ADR-120, amended;
@@ -801,6 +808,7 @@ impl ListState {
         self.marks_drawn.clear();
         self.marks_now.clear();
         self.stack.clear_folder();
+        self.color_filter.clear_folder();
         self.sorted_at = None;
         self.positions = std::cell::OnceCell::new();
         self.pending_hydrate.clear();

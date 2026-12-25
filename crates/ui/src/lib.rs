@@ -27,6 +27,7 @@ pub mod clashes;
 mod clipboard;
 mod code_preview;
 pub mod color;
+pub mod color_filter;
 mod coloring;
 pub mod commands;
 mod complete;
