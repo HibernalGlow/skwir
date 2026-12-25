@@ -10078,3 +10078,24 @@ commands_key_inspect_menus = 打开所显示内容的菜单
 
 # draft
 palette_inspect_menus = 预览：打开菜单…
+
+# draft
+settings_single_click = 单击打开
+
+# draft
+settings_single_click_description = 单击左键直接打开文件和文件夹，而无需双击。
+
+# draft
+settings_single_click_description_more = 按住 Ctrl/Cmd 或 Shift 可仅选中不打开，拖拽可移动文件；按住 Alt 可直接进入文件夹。
+
+# draft
+address_single_click = 单击打开
+
+# draft
+address_single_click_tip = 单击左键直接打开文件和文件夹
+
+# draft
+commands_single_click = 切换单击打开
+
+# draft
+commands_single_click_description = 切换单击打开或双击打开文件和文件夹

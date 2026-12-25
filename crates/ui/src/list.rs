@@ -2022,6 +2022,7 @@ impl Shell {
         self.activate_pane(pane, cx);
         window.focus(&self.ui().focus, cx);
         self.press_collapse = None;
+        self.press_activate = None;
         // A press on an entry takes the keys off a heading.
         self.with_pane(pane, |this| this.ui_mut().list.heading = None);
         // Gone since it was drawn: the press is on nothing. An entry a
@@ -2041,8 +2042,10 @@ impl Shell {
         match ev.button {
             MouseButton::Left => {
                 if ev.click_count >= 2 {
-                    self.select_ids(vec![id], "replace", window, cx);
-                    self.open_selection(window, cx);
+                    if !self.prefs.single_click || self.is_folders(pane) {
+                        self.select_ids(vec![id], "replace", window, cx);
+                        self.open_selection(window, cx);
+                    }
                 } else if crate::keymap::secondary(&ev.modifiers) && ev.modifiers.shift {
                     // A range added to what is selected, not in its place.
                     self.select_ids(vec![id], "add_range", window, cx);
@@ -2050,13 +2053,18 @@ impl Shell {
                     self.select_ids(vec![id], "toggle", window, cx);
                 } else if ev.modifiers.shift {
                     self.select_ids(vec![id], "range_to", window, cx);
-                } else if !selected {
-                    self.select_ids(vec![id], "replace", window, cx);
                 } else {
-                    // Keep a multi-selection when pressing on one of its rows,
-                    // so a drag can carry all of it; a release without a drag
-                    // makes it that one row (`on_entry_mouse_up`).
-                    self.press_collapse = Some((pane, id));
+                    if !selected {
+                        self.select_ids(vec![id], "replace", window, cx);
+                    } else {
+                        // Keep a multi-selection when pressing on one of its rows,
+                        // so a drag can carry all of it; a release without a drag
+                        // makes it that one row (`on_entry_mouse_up`).
+                        self.press_collapse = Some((pane, id));
+                    }
+                    if self.prefs.single_click && !self.is_folders(pane) {
+                        self.press_activate = Some((pane, id, ev.modifiers.alt));
+                    }
                 }
             }
             MouseButton::Right => {
@@ -2107,7 +2115,20 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some((pressed, id)) = self.press_collapse.take() else {
+        let collapse = self.press_collapse.take();
+        let activate = self.press_activate.take();
+        if let Some((pressed, id, alt)) = activate {
+            if pressed == pane && released == id {
+                self.with_pane(pane, |shell| {
+                    shell.select_ids(vec![id], "replace", window, cx);
+                    shell.single_click_open = Some(alt);
+                    shell.open_selection(window, cx);
+                    shell.single_click_open = None;
+                });
+                return;
+            }
+        }
+        let Some((pressed, id)) = collapse else {
             return;
         };
         if pressed == pane && released == id {

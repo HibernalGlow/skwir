@@ -155,6 +155,8 @@ pub const QUICK_FILTERS_FORMER_KEY: &str = "ui.quick_filters";
 const NARROW_FOLDERS_FORMER_KEY: &str = "ui.narrow_folders";
 /// Whether the tabs are listed for a window that has only one tab.
 pub const SINGLE_TAB_KEY: &str = "ui.single_tab";
+/// Whether a single left click opens an entry instead of only selecting it.
+pub const SINGLE_CLICK_KEY: &str = "ui.single_click";
 /// Whether a dialog's window follows the user to the folder of the window
 /// they went to meanwhile (ADR-157).
 pub const DIALOG_FOLLOWS_KEY: &str = "ui.dialog_follows";
@@ -2144,6 +2146,23 @@ pub fn declare(app: &App) {
                     ),
                 ),
             ],
+        )
+        .page(page::GENERAL)
+        .section(section::STARTUP),
+    );
+    app.settings.declare(
+        SettingSpec::toggle(
+            SINGLE_CLICK_KEY,
+            words!(settings_single_click = "Single-click to open"),
+            (
+                words!(
+                    settings_single_click_description = "Open files and folders with a single click instead of a double click."
+                ),
+                words!(
+                    settings_single_click_description_more = "Hold Ctrl/Cmd or Shift to select without opening, or drag to move files; hold Alt to enter a folder directly."
+                ),
+            ),
+            false,
         )
         .page(page::GENERAL)
         .section(section::STARTUP),

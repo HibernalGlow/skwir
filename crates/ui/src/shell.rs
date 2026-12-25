@@ -394,6 +394,8 @@ pub struct Preferences {
     pub hidden_look: crate::views::entry::HiddenLook,
     /// `ui.single_tab`: the tab of a window that has only one is drawn.
     pub single_tab: bool,
+    /// `ui.single_click`: a single click opens an entry instead of only selecting it.
+    pub single_click: bool,
     /// `ui.tabs_at`: the tabs are listed in the sidebar, not the strip.
     pub tabs_in_sidebar: bool,
     /// `ui.full_path`: a folder's trail starts at the root.
@@ -452,6 +454,7 @@ impl Default for Preferences {
             grid_fill: false,
             hidden_look: crate::views::entry::HiddenLook::default(),
             single_tab: false,
+            single_click: false,
             tabs_in_sidebar: false,
             full_path: false,
             view_buttons_shown: true,
@@ -833,6 +836,12 @@ pub struct Shell {
     /// A plain press on a row of a multi-selection, waiting for its
     /// release to make the selection that row (unless a drag starts).
     pub press_collapse: Option<(PaneId, skwir_core::EntryId)>,
+    /// A plain single-click press waiting for its release to open the row
+    /// when `ui.single_click` is enabled (cancelled if a drag starts).
+    pub press_activate: Option<(PaneId, skwir_core::EntryId, bool)>,
+    /// Set around `open_selection` when triggered by a single-click release
+    /// so embedded host plugins can distinguish single-click from double-click.
+    pub(crate) single_click_open: Option<bool>,
     /// The icon of the files dragged last (`dnd::FilesIcon`).
     pub files_icon: Option<crate::dnd::FilesIcon>,
     /// A file to select once the folder it lives in has listed it: a listing
@@ -1209,6 +1218,8 @@ impl Shell {
             tallies: Vec::new(),
             tallies_revision: None,
             press_collapse: None,
+            press_activate: None,
+            single_click_open: None,
             files_icon: None,
             reveal: None,
             reveal_asked: 0,
@@ -3327,6 +3338,14 @@ impl Shell {
         crate::settings::remember(self, crate::settings::GRID_FILL_KEY, on, cx);
     }
 
+    /// `ui.single_click`: toggle single-click open vs double-click open.
+    fn toggle_single_click(&mut self, cx: &mut Context<Self>) {
+        self.prefs.single_click = !self.prefs.single_click;
+        cx.notify();
+        let on = self.prefs.single_click.to_string();
+        crate::settings::remember(self, crate::settings::SINGLE_CLICK_KEY, on, cx);
+    }
+
     /// `ui.quick_filters`: Quick filters above the pane's files, or not,
     /// as it shows its view: the pane's own, remembered with the window's
     /// shape (`session.rs`).
@@ -4029,8 +4048,10 @@ impl Shell {
         // activations and host-registered custom commands (not registered in core).
         let embedded_kind = if self.embedded && self.on_open_entry.is_some() {
             if name == "open" {
+                let single = self.single_click_open.take();
                 Some(crate::embed::OpenEntryKind::Default {
-                    force_enter: window.modifiers().alt,
+                    force_enter: single.unwrap_or_else(|| window.modifiers().alt),
+                    single_click: single.is_some(),
                 })
             } else if self.app.commands.get(name).is_none() {
                 Some(crate::embed::OpenEntryKind::Custom(name.to_owned()))
@@ -4038,6 +4059,7 @@ impl Shell {
                 None
             }
         } else {
+            self.single_click_open = None;
             None
         };
         if let Some(kind) = embedded_kind
@@ -5170,6 +5192,7 @@ impl Shell {
                 crate::settings::remember(self, key, on.to_string(), cx);
             }
             "grid_fill" => self.toggle_grid_fill(cx),
+            "single_click" => self.toggle_single_click(cx),
             "quick_filters" => self.toggle_quick_filters(cx),
             "full_width" => self.toggle_full_width(cx),
             "printed_pages" => {
@@ -5838,6 +5861,7 @@ impl Shell {
                 .settings
                 .get::<bool>(crate::settings::SINGLE_TAB_KEY)
                 .unwrap_or(false);
+            self.prefs.single_click = self.switch(crate::settings::SINGLE_CLICK_KEY, false);
             self.prefs.tabs_in_sidebar = self
                 .app
                 .settings

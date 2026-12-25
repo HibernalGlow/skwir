@@ -1080,6 +1080,22 @@ fn view_options(shell: &Shell) -> Vec<MenuPart> {
             ),
         ));
     }
+    if !shell.embedded {
+        drawn.push(menu_item(
+            Button::new(
+                "menu-single-click",
+                "",
+                words!(address_single_click_tip = "Open files and folders with a single click"),
+                "ui.single_click",
+            )
+            .active(shell.prefs.single_click)
+            .keeps_open(),
+            words!(
+                address_single_click = "Single-click to open",
+                note = "A switch of the View menu: open files and folders with a single click."
+            ),
+        ));
+    }
     // The tree closes what it opened in one go.
     if shell.ui().view_id == crate::view::TREE {
         drawn.push(menu_item(

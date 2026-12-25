@@ -876,6 +876,7 @@ const KEEPS: &[&str] = &[
     "ui.up_button",
     "ui.text_size",
     "ui.grid_fill",
+    "ui.single_click",
     "ui.printed_pages",
     "ui.wrap_lines",
     "ui.text_continuous",
@@ -2377,6 +2378,15 @@ pub fn declare_all(app: &App) {
             note = "A window command's title: thumbnails cropped to fill their box in the grid, or not."
         ),
         words!(commands_grid_fill_description = "Crop thumbnails in the grid to fill their box"),
+    );
+    none(
+        Topic::View,
+        "ui.single_click",
+        words!(
+            commands_single_click = "Toggle single-click to open",
+            note = "A window command's title: open files and folders with a single click or a double click."
+        ),
+        words!(commands_single_click_description = "Toggle single-click or double-click to open files and folders"),
     );
     none(
         Topic::Find,

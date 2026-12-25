@@ -390,6 +390,9 @@ pub fn behave(
             |d| d.opacity(crate::views::list::ONLY_LEADS_OPACITY),
         )
         .when(shell.a11y, |d| expose(d, look, seat))
+        .when(shell.prefs.single_click && !shell.is_folders(pane), |d| {
+            d.cursor_pointer()
+        })
         .children(shell.menu_marker(pane, look.cursor));
     let mut el = crate::list::entry_mouse(el, pane, look.id, cx);
     el = dnd::draggable(el, pane, cx);

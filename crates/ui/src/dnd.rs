@@ -968,6 +968,7 @@ pub fn draggable(el: Stateful<Div>, pane: PaneId, cx: &mut Context<Shell>) -> St
                 .update(cx, |shell, cx| {
                     // A drag is not the click that collapses a
                     // multi-selection: the row pressed is the one it took.
+                    shell.press_activate = None;
                     let grabbed = shell
                         .press_collapse
                         .take()
