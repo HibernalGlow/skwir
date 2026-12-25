@@ -1,6 +1,10 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/venire-view",
+    "crates/ptilo-dictionary",
+    "crates/tagspaces_indexer",
+    "crates/skwir_index_cli",
     "crates/core",
     "crates/platform",
     "crates/ui",
@@ -91,6 +95,12 @@ skwir-plugin-open-with = { path = "crates/plugins/open-with" }
 skwir-plugin-ops-basic = { path = "crates/plugins/ops-basic" }
 skwir-plugin-thumbnails = { path = "crates/plugins/thumbnails" }
 skwir-plugin-query = { path = "crates/plugins/query" }
+skwir-plugin-search-pool = { path = "crates/plugins/search-pool" }
+skwir-plugin-light-reader = { path = "crates/plugins/light-reader" }
+skwir-plugin-system-menu = { path = "crates/plugins/system-menu" }
+tagspaces-indexer = { path = "crates/tagspaces_indexer" }
+skwir-plugin-tagspaces-index = { path = "crates/plugins/tagspaces-index" }
+rusqlite = { version = "0.43", default-features = false, features = ["hooks", "bundled-windows"] }
 skwir-plugin-shelf = { path = "crates/plugins/shelf" }
 skwir-plugin-trash = { path = "crates/plugins/trash" }
 skwir-plugin-rename-bulk = { path = "crates/plugins/rename-bulk" }

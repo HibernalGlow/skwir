@@ -8261,6 +8261,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ptilo-dictionary"
+version = "0.11.0"
+dependencies = [
+ "csv",
+ "hex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "pulldown-cmark"
 version = "0.13.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9660,7 +9674,9 @@ dependencies = [
  "lopdf",
  "parking_lot 0.12.5",
  "proptest",
+ "ptilo-dictionary",
  "resvg 0.46.0",
+ "rusqlite",
  "rustix",
  "serde_json",
  "skwir-alloc",
@@ -9688,6 +9704,7 @@ dependencies = [
  "skwir-plugin-hex",
  "skwir-plugin-index",
  "skwir-plugin-jump",
+ "skwir-plugin-light-reader",
  "skwir-plugin-map-tiles",
  "skwir-plugin-markdown",
  "skwir-plugin-media",
@@ -9702,15 +9719,18 @@ dependencies = [
  "skwir-plugin-query",
  "skwir-plugin-remote",
  "skwir-plugin-rename-bulk",
+ "skwir-plugin-search-pool",
  "skwir-plugin-semantic",
  "skwir-plugin-shelf",
  "skwir-plugin-shell",
  "skwir-plugin-shrink",
  "skwir-plugin-skwird",
  "skwir-plugin-structured-data",
+ "skwir-plugin-system-menu",
  "skwir-plugin-tables",
  "skwir-plugin-tags",
  "skwir-plugin-tagspaces",
+ "skwir-plugin-tagspaces-index",
  "skwir-plugin-terminal",
  "skwir-plugin-thumbnails",
  "skwir-plugin-timeline",
@@ -9908,6 +9928,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "skwir-index-cli"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "serde_json",
+ "tagspaces-indexer",
+ "tempfile",
+ "zip",
+]
+
+[[package]]
 name = "skwir-kmtp-worker"
 version = "0.11.0"
 dependencies = [
@@ -9921,6 +9953,26 @@ dependencies = [
  "skwir-plugin-remote",
  "tempfile",
  "zbus 5.19.0",
+]
+
+[[package]]
+name = "skwir-macos-view"
+version = "0.11.0"
+dependencies = [
+ "anyhow",
+ "crossbeam-channel",
+ "gpui",
+ "gpui_platform",
+ "raw-window-handle",
+ "serde_json",
+ "skwir",
+ "skwir-core",
+ "skwir-platform",
+ "skwir-ui",
+ "tempfile",
+ "toml 1.2.3+spec-1.1.0",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -10460,6 +10512,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "skwir-plugin-light-reader"
+version = "0.11.0"
+dependencies = [
+ "anyhow",
+ "parking_lot 0.12.5",
+ "schemars",
+ "serde",
+ "serde_json",
+ "skwir-core",
+ "skwir-platform",
+ "skwir-plugin-search-pool",
+ "tempfile",
+ "toml 1.2.3+spec-1.1.0",
+ "tracing",
+]
+
+[[package]]
 name = "skwir-plugin-map-tiles"
 version = "0.11.0"
 dependencies = [
@@ -10638,6 +10707,7 @@ dependencies = [
  "ignore",
  "parking_lot 0.12.5",
  "proptest",
+ "ptilo-dictionary",
  "regex-syntax",
  "rustix",
  "schemars",
@@ -10686,6 +10756,23 @@ dependencies = [
  "skwir-core",
  "tempfile",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "skwir-plugin-search-pool"
+version = "0.11.0"
+dependencies = [
+ "anyhow",
+ "crossbeam-channel",
+ "parking_lot 0.12.5",
+ "rusqlite",
+ "schemars",
+ "serde",
+ "serde_json",
+ "skwir-core",
+ "skwir-platform",
+ "tempfile",
+ "tracing",
 ]
 
 [[package]]
@@ -10777,6 +10864,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "skwir-plugin-system-menu"
+version = "0.11.0"
+dependencies = [
+ "anyhow",
+ "dispatch2",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "parking_lot 0.12.5",
+ "plist",
+ "schemars",
+ "serde",
+ "serde_json",
+ "skwir-core",
+ "skwir-platform",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
 name = "skwir-plugin-tables"
 version = "0.11.0"
 dependencies = [
@@ -10827,6 +10934,22 @@ dependencies = [
  "tempfile",
  "toml 1.2.3+spec-1.1.0",
  "tracing",
+]
+
+[[package]]
+name = "skwir-plugin-tagspaces-index"
+version = "0.11.0"
+dependencies = [
+ "anyhow",
+ "parking_lot 0.12.5",
+ "schemars",
+ "serde",
+ "serde_json",
+ "skwir-core",
+ "tagspaces-indexer",
+ "tempfile",
+ "tracing",
+ "zip",
 ]
 
 [[package]]
@@ -11474,6 +11597,18 @@ dependencies = [
  "serde",
  "slotmap",
  "smallvec",
+]
+
+[[package]]
+name = "tagspaces-indexer"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "zip",
 ]
 
 [[package]]
