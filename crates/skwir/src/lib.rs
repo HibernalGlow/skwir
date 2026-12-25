@@ -6,8 +6,23 @@ use std::sync::Arc;
 
 use skwir_core::plugin::Plugin;
 
+mod catalogs;
 pub mod cli;
 pub mod view;
+
+/// The system's languages and Skwir's catalogs, before anything says a
+/// word (ADR-139, 6, G).
+pub fn speak() {
+    skwir_core::locale::set_system(skwir_platform::locale::languages());
+    {
+        use skwir_platform::locale::{Category, of};
+        skwir_core::locale::set_formats(of(Category::Numeric), of(Category::Time));
+        skwir_core::collate::set_locale(of(Category::Collate).as_deref());
+    }
+    skwir_core::words::ship(catalogs::CATALOGS);
+    skwir_core::words::ship_shares(catalogs::SHARES);
+    skwir_core::words::register_shipped_of_program("skwir");
+}
 
 /// Every plugin, in registration order. Each registers its commands,
 /// bindings, menus and places, and can be toggled at runtime through

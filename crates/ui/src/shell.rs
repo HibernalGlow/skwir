@@ -501,7 +501,7 @@ impl Installed {
 pub struct Shell {
     pub app: Arc<App>,
     /// True when mounted inside a host window via `crate::embed::mount_embedded_shell`.
-    embedded: bool,
+    pub(crate) embedded: bool,
     /// Optional host callback invoked instead of closing the host window / quitting.
     on_close: Option<crate::embed::CloseCallback>,
     /// Optional host callback invoked on entry open in embedded mode.
@@ -4025,19 +4025,23 @@ impl Shell {
             }
             return;
         }
-        // In embedded host mode, let the host intercept single-entry `open`
-        // activations and Rossi context-menu commands before default Skwir handling runs.
-        let embedded_kind = match name {
-            "open" => Some(crate::embed::OpenEntryKind::Default {
-                force_enter: window.modifiers().alt,
-            }),
-            "rossi.open_in_reader" => Some(crate::embed::OpenEntryKind::OpenInReader),
-            "rossi.browse_archive" => Some(crate::embed::OpenEntryKind::BrowseArchive),
-            "rossi.force_enter_dir" => Some(crate::embed::OpenEntryKind::ForceEnterDir),
-            _ => None,
+        // In embedded host mode, let host plugins intercept single-entry `open`
+        // activations and host-registered custom commands (not registered in core).
+        let embedded_kind = if self.embedded && self.on_open_entry.is_some() {
+            if name == "open" {
+                Some(crate::embed::OpenEntryKind::Default {
+                    force_enter: window.modifiers().alt,
+                })
+            } else if self.app.commands.get(name).is_none() {
+                Some(crate::embed::OpenEntryKind::Custom(name.to_owned()))
+            } else {
+                None
+            }
+        } else {
+            None
         };
         if let Some(kind) = embedded_kind
-            && self.embedded_open(kind, &args, window, cx)
+            && self.embedded_open(&kind, &args, window, cx)
         {
             return;
         }
@@ -4263,12 +4267,6 @@ impl Shell {
     /// Quit, its tabs' question answered or not to be asked: the edits
     /// going on in other applications asked of first (`leaving.rs`).
     pub(crate) fn quit_asked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.embedded {
-            if let Some(cb) = self.on_close.clone() {
-                cb(window, cx);
-            }
-            return;
-        }
         if !self.ask_end_edits(leaving::Leaving::Quit, window, cx) {
             self.ask_of_what_runs(window, cx);
         }
@@ -4276,6 +4274,12 @@ impl Shell {
 
     /// Quit, once nothing is being edited: asked of what runs, else done.
     pub(crate) fn ask_of_what_runs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.embedded {
+            if let Some(cb) = self.on_close.clone() {
+                cb(window, cx);
+            }
+            return;
+        }
         if crate::finishing::under_way(&self.app) {
             self.give_way_to_quit(window, cx);
             let question = self.quit_question();
@@ -5492,9 +5496,32 @@ impl Shell {
     }
 
     /// Without an `open` command: enter a single selected directory, ignore files.
+    fn pane_listing_context(&self, pane_id: PaneId) -> crate::embed::PaneListingContext {
+        let ws = self.app.workspace.read();
+        let Some(pane) = ws.pane(pane_id) else {
+            return crate::embed::PaneListingContext::default();
+        };
+        let directory = pane.location().and_then(Location::path);
+        let show_hidden = pane.sort.show_hidden;
+        let entries = match self.presented_ui(pane_id) {
+            Some(ui) => ui
+                .list
+                .sorted
+                .iter()
+                .filter_map(|id| pane.path_of(*id))
+                .collect(),
+            None => Vec::new(),
+        };
+        crate::embed::PaneListingContext {
+            directory,
+            entries,
+            show_hidden,
+        }
+    }
+
     fn embedded_open(
         &mut self,
-        kind: crate::embed::OpenEntryKind,
+        kind: &crate::embed::OpenEntryKind,
         args: &serde_json::Value,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -5525,12 +5552,16 @@ impl Shell {
         let Some(location) = target else {
             return false;
         };
-        match cb(&location, kind, window, cx) {
+        let listing = self.pane_listing_context(pane_id);
+        match cb(&location, kind, &listing, window, cx) {
             crate::embed::OpenEntryOutcome::PassThrough => false,
             crate::embed::OpenEntryOutcome::Consumed => true,
             crate::embed::OpenEntryOutcome::Navigate(dest) => {
                 self.navigate_embedded(dest, window, cx);
                 true
+            }
+            crate::embed::OpenEntryOutcome::OpenInNewTab(dest) => {
+                self.open_tab_embedded(dest, None, window, cx)
             }
         }
     }
@@ -5648,10 +5679,6 @@ impl Shell {
 
     /// Whether the program took something for this window, or its tabs
     /// moved: a sync to do though no wake named it (`finishing::woken`).
-    pub(crate) fn extend_pumped(&mut self, panes: &[skwir_core::workspace::PaneId]) {
-        self.pumped.extend_from_slice(panes);
-    }
-
     pub(crate) fn navigate_embedded(
         &mut self,
         location: skwir_core::Location,
@@ -5663,6 +5690,28 @@ impl Shell {
         }
         self.sync(window, cx);
         cx.notify();
+    }
+
+    pub(crate) fn open_tab_embedded(
+        &mut self,
+        location: skwir_core::Location,
+        reveal_name: Option<std::ffi::OsString>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let opened = match self.app.new_tab(Some(self.pane), Some(location), true) {
+            Ok((_, pane)) => pane,
+            Err(err) => {
+                tracing::warn!("embedded open_tab failed: {err:#}");
+                return false;
+            }
+        };
+        if let Some(name) = reveal_name {
+            self.wait_reveal(Reveal::new(opened, vec![name]));
+        }
+        self.sync(window, cx);
+        cx.notify();
+        true
     }
 
     pub fn current_location(&self) -> Option<skwir_core::Location> {
@@ -5828,7 +5877,8 @@ impl Shell {
                 self.app
                     .settings
                     .get::<String>(crate::settings::TITLE_BAR_KEY)
-                    .as_deref(),
+                    .as_deref()
+                    .or(cfg!(target_os = "macos").then_some("top_row")),
             );
             if title_bar != self.prefs.title_bar {
                 self.prefs.title_bar = title_bar;

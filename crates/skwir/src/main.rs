@@ -5,7 +5,6 @@
 // keeps its console, for the tests' output under Wine.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
-mod catalogs;
 mod gpu;
 
 /// The argument that makes a launch a program of its own (ADR-122).
@@ -180,7 +179,7 @@ fn main() -> anyhow::Result<()> {
         tracing::debug!(%disabled, "restricting Vulkan drivers");
     }
     gpu::say_software();
-    speak();
+    skwir::speak();
     // What Explorer or Finder shows folders as (ADR-139, 16), asked while
     // the core starts and installed before any plugin or listing asks:
     // never waited for where the setting is off, and `FOLDER_NAMES_WAIT` at
@@ -287,26 +286,6 @@ fn main() -> anyhow::Result<()> {
 #[cfg(any(windows, target_os = "macos"))]
 const FOLDER_NAMES_WAIT: std::time::Duration = std::time::Duration::from_secs(1);
 
-/// The system's languages and Skwir's catalogs, before anything says a
-/// word (ADR-139, 6, G).
-fn speak() {
-    skwir_core::locale::set_system(skwir_platform::locale::languages());
-    {
-        use skwir_platform::locale::{Category, of};
-        skwir_core::locale::set_formats(of(Category::Numeric), of(Category::Time));
-        // Names in the order of the region's collation (ADR-139, 15), set
-        // once before any listing makes a key: C and POSIX keep the folded
-        // order.
-        skwir_core::collate::set_locale(of(Category::Collate).as_deref());
-    }
-    // The catalogs shipped (ADR-139, G): the program's own now, a plugin's
-    // as it is enabled; and how much of each language they say, counted as
-    // they were made, which decides what Automatic speaks (ADR-139, 13).
-    skwir_core::words::ship(catalogs::CATALOGS);
-    skwir_core::words::ship_shares(catalogs::SHARES);
-    skwir_core::words::register_shipped_of_program("skwir");
-}
-
 /// Logs to standard error, as `RUST_LOG` says, else what informs.
 fn log() {
     tracing_subscriber::fmt()
@@ -334,7 +313,7 @@ fn view(
         tracing::debug!(%disabled, "restricting Vulkan drivers");
     }
     gpu::say_software();
-    speak();
+    skwir::speak();
     let app = App::new(AppConfig::default())?;
     // What a later version added is on or off as in the window (ADR-153).
     app.plugins

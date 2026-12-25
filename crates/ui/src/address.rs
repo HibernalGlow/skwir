@@ -1214,7 +1214,45 @@ fn view_options(shell: &Shell) -> Vec<MenuPart> {
         };
         parts.push(MenuPart::Choice(name.say().into(), size));
     }
+    let plugin_rows = plugin_menu_parts(shell, VIEW_OPTIONS);
+    if !plugin_rows.is_empty() {
+        parts.push(MenuPart::Line);
+        parts.extend(plugin_rows);
+    }
     parts
+}
+
+/// Host/plugin menu items contributed to a toolbar menu (`view_options` or `more`).
+fn plugin_menu_parts(shell: &Shell, menu: &str) -> Vec<MenuPart> {
+    let mut items: Vec<_> = shell
+        .app
+        .registry
+        .menus
+        .all()
+        .into_iter()
+        .filter(|item| item.menu == menu)
+        .collect();
+    items.sort_by_key(|item| item.order);
+    items
+        .into_iter()
+        .enumerate()
+        .map(|(idx, item)| {
+            let icon = item.icon.unwrap_or_default();
+            let mut button = Button::new(
+                gpui::SharedString::from(format!("menu-plugin-{menu}-{idx}")),
+                icon,
+                item.title.clone(),
+                item.command.name.to_string(),
+            )
+            .args(item.command.args);
+            if let Some(checked) = item.checked {
+                button = button
+                    .active(matches!(checked, skwir_core::registry::Check::On))
+                    .keeps_open();
+            }
+            MenuPart::Row(menu_item(button, item.title))
+        })
+        .collect()
 }
 
 /// What the grid's tiles can say under their names here (`Shell::caption_applies`),
@@ -1702,6 +1740,11 @@ fn more_panel(
         )])
         .map(|(button, label)| MenuPart::Row(menu_item(button, label))),
     );
+    let plugin_rows = plugin_menu_parts(shell, MORE);
+    if !plugin_rows.is_empty() {
+        parts.push(MenuPart::Line);
+        parts.extend(plugin_rows);
+    }
     // Quit, last: it asks while something runs; closing the window stops
     // nothing (ADR-115).
     parts.push(MenuPart::Line);
