@@ -377,6 +377,10 @@ pub struct Place {
     /// one that is a folder at a path counts (`roots::folder_of`): the tree
     /// never mounts or connects.
     pub root: bool,
+    /// Optional preview text (e.g. item count and representative filenames)
+    /// shown in the sidebar tooltip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<String>,
 }
 
 /// How a volume or a server not open now is opened again where it last
@@ -472,6 +476,7 @@ impl Place {
             clicks: Vec::new(),
             opens: Opens::Lensed,
             root: false,
+            preview: None,
         }
     }
 

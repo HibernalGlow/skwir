@@ -289,13 +289,13 @@ tags_keep = 固定所显示的标签
 tags_keep_description = 固定窗格中标签位置所显示的标签：须为主文件夹的单个标签，且未缩小范围
 
 # draft
-tags_keep_forget = 从侧边栏取消固定此标签
+tags_keep_forget = 取消收藏此标签
 
 # draft
 tags_keep_one = 只有主文件夹中未缩小范围的单个标签可保留到侧边栏，即将其固定
 
 # draft
-tags_keep_save = 将此标签固定到侧边栏
+tags_keep_save = 收藏并置顶此标签
 
 # draft
 tags_kind_field = 字段
@@ -520,15 +520,15 @@ tags_pin = 固定标签
 tags_pin_description = 将标签（`tag`、`tags`）保留在侧边栏中，放在固定标签 `before` 之前或最后；已固定的标签会被移动
 
 # draft
-tags_pin_item = 固定到侧边栏
+tags_pin_item = 收藏并置顶
 
 # draft
 tags_pin_moved = 已移动标签{ $tag }
 
 # draft
 tags_pinned = { $count ->
-        [1] 已将标签{ $tag }固定到侧边栏
-       *[other] 已将 { $count } 个标签固定到侧边栏
+        [1] 已收藏并置顶标签{ $tag }
+       *[other] 已收藏并置顶 { $count } 个标签
     }
 
 # draft
@@ -733,12 +733,12 @@ tags_unpin = 取消固定标签
 tags_unpin_description = 将标签（`tag`、`tags`）移出侧边栏；文件仍保留这些标签
 
 # draft
-tags_unpin_item = 从侧边栏取消固定
+tags_unpin_item = 取消收藏
 
 # draft
 tags_unpinned = { $count ->
-        [1] 已取消固定标签{ $tag }
-       *[other] 已取消固定 { $count } 个标签
+        [1] 已取消收藏标签{ $tag }
+       *[other] 已取消收藏 { $count } 个标签
     }
 
 # draft

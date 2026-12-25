@@ -39,6 +39,7 @@ struct Row {
     color: String,
     /// Pinned by the user, else suggested.
     pinned: bool,
+    preview: Option<String>,
 }
 
 /// What the sidebar was last given.
@@ -324,40 +325,68 @@ pub fn publish(app: &App, index: &Arc<TagIndex>, vocabulary: &Vocabulary, shown:
     // news) must not land after one from the pins as they are.
     let mut last = shown.0.lock();
     let colors = Colors::of(app);
+    let top = index.top(usize::MAX, &home);
+    let counts: std::collections::HashMap<String, usize> = top
+        .iter()
+        .map(|(tag, count)| (tag.to_lowercase(), *count))
+        .collect();
+    let preview_of = |tag: &str| -> Option<String> {
+        let count = counts.get(&tag.to_lowercase()).copied().unwrap_or(0);
+        let mut candidates = index.candidates_with(tag, &home);
+        candidates.sort_unstable();
+        let mut samples: Vec<String> = Vec::new();
+        for path in candidates {
+            if let Some(name) = path.file_name() {
+                let name = name.to_string_lossy().into_owned();
+                if !samples.contains(&name) {
+                    samples.push(name);
+                    if samples.len() >= 4 {
+                        break;
+                    }
+                }
+            }
+        }
+        if count == 0 && samples.is_empty() {
+            None
+        } else if samples.is_empty() {
+            Some(format!("{count} 项"))
+        } else {
+            let suffix = if count > samples.len() { "…" } else { "" };
+            Some(format!("{count} 项 · {}{suffix}", samples.join("、")))
+        }
+    };
     let row = |tag: String, pinned: bool| {
         let location = location(&tag);
         let color = colors.of_tag(vocabulary, &tag);
+        let preview = preview_of(&tag);
         Some(Row {
             tag,
             location,
             color,
             pinned,
+            preview,
         })
     };
     let pins = pinned(app);
-    let rows: Vec<Row> = if pins.is_empty() {
-        let at_most = app
-            .settings
-            .get::<i64>(SETTING)
-            .unwrap_or(DEFAULT)
-            .clamp(0, 50);
-        // The tags at the top: a category stands for those within it,
-        // which its search narrows to.
-        let at_most = usize::try_from(at_most).unwrap_or_default();
-        let mut rows: Vec<Row> = index
-            .top(usize::MAX, &home)
-            .into_iter()
-            .filter(|(tag, _)| tag_parent(tag).is_none())
-            .take(at_most)
-            .filter_map(|(tag, _)| row(tag, false))
-            .collect();
-        // In the order of their names, so a pill stays put while counts
-        // move.
-        rows.sort_by_cached_key(|r| skwir_core::collate::sort_key(std::ffi::OsStr::new(&r.tag)));
-        rows
-    } else {
-        pins.into_iter().filter_map(|tag| row(tag, true)).collect()
-    };
+    let mut rows: Vec<Row> = pins
+        .iter()
+        .cloned()
+        .filter_map(|tag| row(tag, true))
+        .collect();
+    let at_most = app
+        .settings
+        .get::<i64>(SETTING)
+        .unwrap_or(DEFAULT)
+        .clamp(0, 50);
+    let at_most = usize::try_from(at_most).unwrap_or_default();
+    let mut suggested: Vec<Row> = top
+        .into_iter()
+        .filter(|(tag, _)| tag_parent(tag).is_none() && !pins.iter().any(|p| same_tag(p, tag)))
+        .take(at_most)
+        .filter_map(|(tag, _)| row(tag, false))
+        .collect();
+    suggested.sort_by_cached_key(|r| skwir_core::collate::sort_key(std::ffi::OsStr::new(&r.tag)));
+    rows.extend(suggested);
     if last.as_ref() == Some(&rows) {
         return;
     }
@@ -380,6 +409,7 @@ pub fn publish(app: &App, index: &Arc<TagIndex>, vocabulary: &Vocabulary, shown:
                 before: serde_json::json!(&r.tag),
             }),
             suggested: !r.pinned,
+            preview: r.preview,
             rename: Some(rename(&r.tag)),
             color: Some(r.color),
             // The tag it is, as data: its pill's name and the sentences

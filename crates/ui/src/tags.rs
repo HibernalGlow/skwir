@@ -293,7 +293,13 @@ pub fn place_chip(color: usize, kept: bool, theme: &Theme) -> Div {
         .rounded_sm()
         .text_body()
         .when(kept, |d| d.bg(theme.tag_fill(color)))
-        .child(dot(color, theme).size(px(8.)).margin_end(px(6.)))
+        .when(kept, |d| {
+            d.child(controls::glyph("pin", theme.tag(color), 11.).margin_end(px(4.)))
+                .child(dot(color, theme).size(px(8.)).margin_end(px(5.)))
+        })
+        .when(!kept, |d| {
+            d.child(dot(color, theme).size(px(8.)).margin_end(px(6.)))
+        })
 }
 
 /// A tag's place's height in the sidebar.

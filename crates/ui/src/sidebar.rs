@@ -1521,6 +1521,7 @@ pub fn render(
     let mut indices: HashMap<(String, String), usize> = HashMap::new();
     // A group's tags, drawn as their chips, wrapping together.
     let mut pills: Vec<AnyElement> = Vec::new();
+    let mut last_pill_suggested: Option<bool> = None;
     // As they read among each other (ADR-175).
     let raw_tags: Vec<&str> = places
         .iter()
@@ -1541,6 +1542,7 @@ pub fn render(
         let folded = sections.folded.contains(&place.group);
         if last_group.as_deref() != Some(place.group.as_str()) {
             column = wrap_pills(column, &mut pills, &mut children);
+            last_pill_suggested = None;
             if section_left && sections.rank(crate::unfold::SECTION) < sections.rank(&place.group) {
                 section_left = false;
                 let (heading, body) = folders_section(
@@ -1621,6 +1623,10 @@ pub fn render(
             .and_then(|moves| orders.get(&mover(&place.group, moves)))
             .unwrap_or(&no_order);
         if let Some(color) = color {
+            if last_pill_suggested == Some(false) && place.suggested {
+                column = wrap_pills(column, &mut pills, &mut children);
+            }
+            last_pill_suggested = Some(place.suggested);
             let mut pill = pill(i, (place, name), color, is_current, at_cursor, cx)
                 .role(gpui::Role::TreeItem)
                 .when(a11y, |d| {
@@ -1644,6 +1650,7 @@ pub fn render(
             continue;
         }
         column = wrap_pills(column, &mut pills, &mut children);
+        last_pill_suggested = None;
         // Present but not mounted: clicking mounts it (or asks to unlock it).
         let open = open_invocation(place);
         let waiting = place.unavailable.is_some();
@@ -1843,6 +1850,12 @@ pub fn render(
             tip = Some(match tip {
                 Some(tip) => format!("{path}\n{tip}").into(),
                 None => path.clone().into(),
+            });
+        }
+        if let Some(preview) = &place.preview {
+            tip = Some(match tip {
+                Some(tip) => format!("{tip}\n{preview}").into(),
+                None => preview.clone().into(),
             });
         }
         // What the tooltip says of it (where it leads, its space, why it
@@ -2262,16 +2275,23 @@ fn pill(
     )
     .say()
     .into();
+    let tip: SharedString = match &place.preview {
+        Some(preview) => format!("{tip}\n{preview}").into(),
+        None => tip,
+    };
     crate::tags::place_chip(color, !place.suggested, &theme)
         .id(crate::elements::known_by("place", i))
         .max_w_full()
         .border_1()
         .border_color(if is_current || at_cursor {
             theme.accent
+        } else if !place.suggested {
+            tone.opacity(0.45)
         } else {
             gpui::transparent_black()
         })
         .when(is_current, |d| d.bg(theme.tag_shown(color)))
+        .when(!place.suggested, |d| d.font_weight(gpui::FontWeight::MEDIUM))
         .text_color(if place.suggested && !is_current {
             theme.text_muted
         } else {
