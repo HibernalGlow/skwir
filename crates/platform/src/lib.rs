@@ -59,6 +59,8 @@ pub mod diagram;
 pub mod document;
 #[cfg(feature = "embed")]
 pub mod embed;
+#[cfg(any(target_os = "macos", windows, test))]
+pub mod encrypted_volumes;
 pub mod exec;
 pub mod exif;
 pub mod facts;
@@ -149,6 +151,7 @@ pub mod inspection;
 /// Every preview bound in one place (see `inspection::limits`).
 pub use inspection::limits;
 
+pub mod passphrases;
 pub mod rich_preview;
 pub mod secrets;
 pub mod shares;

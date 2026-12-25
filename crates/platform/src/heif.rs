@@ -1,13 +1,17 @@
-//! HEIC and AVIF, read by libheif in a helper of its own (ADR-148):
+//! HEIC and AVIF, read in a helper of their own (ADR-148):
 //! `skwir-heif-worker`, run isolated where the system allows, as Skwir's
 //! other decoders of untrusted files are, where it is installed (Linux
-//! packages carry it apart, `skwir-heif`).
+//! packages carry it apart, `skwir-heif`; the Mac's and Windows' carry
+//! it). It decodes with libheif on Linux, with the system's own decoders
+//! on macOS (`ImageIO`) and Windows (WIC), behind one protocol (ADR-174).
 //!
 //! Taught to `image` as a decoder (`picture::formats`), so a HEIC is read
 //! wherever a picture is (its size, a decode shrunk, a region, a
 //! thumbnail, a comic's page), and counted as read here only where the
-//! helper works (`reads`, by its `--probe`): elsewhere the desktop's
-//! thumbnailer draws it, as before. A region is decoded from the tiles it covers
+//! helper decodes a picture of its family (`reads`, `probe`: a Fedora
+//! without HEVC, a Mac before macOS 13 reads no AVIF, a Windows without
+//! Microsoft's extensions none): elsewhere the desktop's thumbnailer, or
+//! the system's (Quick Look, the shell's), draws it, as before. A region is decoded from the tiles it covers
 //! (`Decoder`'s `picture::Regional`, ADR-148 amended): an iPhone's photo
 //! is stored in tiles of 512 pixels, and a part of 2000 × 1600 of one of
 //! 45 megapixels decodes a tenth of them. The thumbnail the file carries
@@ -37,14 +41,27 @@ pub const WORKER: crate::process::Worker = crate::process::Worker {
     executable: "skwir-heif-worker",
 };
 
-/// The types it reads.
-static TYPES: crate::mime::Types = crate::mime::Types::new(&[
-    "image/heic",
-    "image/heif",
-    "image/heic-sequence",
-    "image/heif-sequence",
-    "image/avif",
-]);
+/// The types it may read, by family: those of HEVC, then AVIF's. A
+/// family's are read here once a picture of it decodes (`SAMPLES`).
+static FAMILIES: [crate::mime::Types; 2] = [
+    crate::mime::Types::new(&[
+        "image/heic",
+        "image/heif",
+        "image/heic-sequence",
+        "image/heif-sequence",
+    ]),
+    crate::mime::Types::new(&["image/avif"]),
+];
+
+/// A picture of each family, 96 × 64 (a gradient; a fade to clear), the
+/// helper asked to decode as it decodes any (`probe`): what it reads is
+/// what the decoders it reaches decode, in the sandbox it runs in.
+const SAMPLES: [&[u8]; 2] = [
+    include_bytes!("../assets/heif/sample.heic"),
+    include_bytes!("../assets/heif/sample.avif"),
+];
+/// The samples' size.
+const SAMPLE_SIZE: (u32, u32) = (96, 64);
 
 /// A file's first bytes the helper takes, after its box's size: the
 /// brands of HEIF (HEVC in `heic`, `heix`, `hevc`, `heim`, `heis`, `hevm`,
@@ -182,39 +199,87 @@ fn program() -> Option<&'static Path> {
 }
 
 /// Whether a file of type `mime` is read here: its type is HEIF's or
-/// AVIF's, and the helper works (`probe`). Until it has said so, no
-/// (the probe started then, on a thread of its own, where nothing asked
-/// it yet): its pictures are the thumbnailer's meanwhile.
+/// AVIF's, and the helper decodes a picture of its family (`probe`).
+/// Until it has said so, no (the probe started then, on a thread of its
+/// own, where nothing asked it yet): its pictures are the thumbnailer's
+/// meanwhile.
 pub fn reads(mime: &str) -> bool {
-    TYPES.contains(mime) && works()
+    family(mime).is_some_and(|family| works()[family])
 }
 
-/// Whether the helper works here: found, and answering `--probe`, which
-/// it does once its library is loaded. Found is not enough: Arch's
-/// skwir carries the helper, `libheif` an optional dependency, and a
-/// helper that cannot start would keep its types from the thumbnailer
-/// and `ImageMagick`. Asked once, the answer kept; it starts the helper, so
-/// call it from a worker (the thumbnails' discovery does as the program
-/// starts, then asks again what waited).
+/// Which of `FAMILIES` holds `mime`, if one does.
+fn family(mime: &str) -> Option<usize> {
+    FAMILIES.iter().position(|family| family.contains(mime))
+}
+
+/// Whether the helper reads anything here: found, answering `--probe`,
+/// which it does once its library is loaded (or the system's decoder
+/// reached), and decoding a picture of a family (`SAMPLES`), each of
+/// which `reads` then counts as read. Found is not enough: Arch's skwir
+/// carries the helper, `libheif` an optional dependency, and a helper that
+/// cannot start would keep its types from the thumbnailer and `ImageMagick`;
+/// nor is starting: Fedora's libheif has no HEVC decoder, a Mac reads AVIF
+/// from macOS 13, Windows HEIC and AVIF only with Microsoft's extensions,
+/// and a sandbox may keep a system's decoder from what it needs. Asked
+/// once, the answer kept; it runs the helper, so call it from a worker
+/// (the thumbnails' discovery does as the program starts, then asks again
+/// what waited).
 pub fn probe() -> bool {
-    *WORKS.get_or_init(|| WORKER.works())
+    WORKS
+        .get_or_init(|| {
+            if !WORKER.works() {
+                return [false; 2];
+            }
+            // Asked as nothing asks (`turn`): a caller's turn, the
+            // thumbnails' that never wait or a token cancelled, would
+            // answer for the whole run.
+            let _unasked = Asking {
+                previous: ASKED.with(|slot| slot.replace(None)),
+            };
+            SAMPLES.map(|sample| match decodes(sample) {
+                Ok(()) => true,
+                Err(error) => {
+                    tracing::debug!("the HEIF helper decodes no sample: {error}");
+                    false
+                }
+            })
+        })
+        .contains(&true)
 }
 
-/// What `probe` answered.
-static WORKS: OnceLock<bool> = OnceLock::new();
-
-/// What `probe` answered, `None` while it has not.
-pub fn probed() -> Option<bool> {
-    WORKS.get().copied()
+/// Whether the helper decodes `sample` as a picture of `SAMPLE_SIZE`.
+fn decodes(sample: &[u8]) -> ImageResult<()> {
+    let decoder = Decoder::new(std::io::Cursor::new(sample))?;
+    if decoder.dimensions() != SAMPLE_SIZE {
+        return Err(failed("the sample decoded at another size"));
+    }
+    let bytes = usize::try_from(decoder.total_bytes()).map_err(failed)?;
+    decoder.read_image(&mut vec![0; bytes])
 }
 
-/// Whether `mime` is a type the helper reads, whether it works or not.
+/// What `probe` answered, a family each.
+static WORKS: OnceLock<[bool; 2]> = OnceLock::new();
+
+/// What `probe` answered of `mime`'s family (whether its types are read),
+/// `None` while it has not, or for a type of neither family.
+pub fn probed_for(mime: &str) -> Option<bool> {
+    answered(WORKS.get(), mime)
+}
+
+/// What `works`, a family each, says of `mime`'s family.
+fn answered(works: Option<&[bool; 2]>, mime: &str) -> Option<bool> {
+    Some(works?[family(mime)?])
+}
+
+/// Whether `mime` is a type the helper may read, whether it does here or
+/// not.
 pub fn is_type(mime: &str) -> bool {
-    TYPES.contains(mime)
+    family(mime).is_some()
 }
 
-/// What `probe` answered, or no while it has not, the probe started.
-fn works() -> bool {
+/// What `probe` answered, or none read while it has not, the probe
+/// started.
+fn works() -> [bool; 2] {
     static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if let Some(&works) = WORKS.get() {
         return works;
@@ -229,7 +294,7 @@ fn works() -> bool {
             tracing::debug!("the HEIF helper's probe not started: {error}");
         }
     }
-    false
+    [false; 2]
 }
 
 /// Whether `start`, a file's first bytes, begins a HEIF or an AVIF.
@@ -552,6 +617,22 @@ impl crate::picture::Regional for Decoder {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Each family answers for its own types: where the helper reads AVIF
+    /// and not HEVC (a Windows with Microsoft's AV1 extension alone), a
+    /// HEIC is said unread and an AVIF read, so a failure kept for one
+    /// is asked again once its own family is read.
+    #[test]
+    fn a_family_answers_for_its_own_types() {
+        let works = [false, true];
+        assert_eq!(answered(Some(&works), "image/heic"), Some(false));
+        assert_eq!(answered(Some(&works), "image/heif-sequence"), Some(false));
+        assert_eq!(answered(Some(&works), "image/avif"), Some(true));
+        assert_eq!(answered(Some(&works), "image/png"), None);
+        assert_eq!(answered(None, "image/avif"), None);
+        assert_eq!(answered(Some(&[true, false]), "image/heic"), Some(true));
+        assert_eq!(answered(Some(&[true, false]), "image/avif"), Some(false));
+    }
 
     /// A thumbnail's run never waits for a turn: with none free it is not
     /// made and the request is busy; a run cancelled with its request is

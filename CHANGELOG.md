@@ -1,90 +1,154 @@
 # Changes
 
+## 0.11.0 (2026-12-22)
+
+Skwir 0.11.0 works with encrypted files, drives and vaults, comes for
+arm64 Linux, and reads HEIC and AVIF pictures on macOS and Windows with
+the system's own decoders.
+
+### New
+
+- **Encrypted files, with age or GnuPG.** A file's preview says what
+  opens it. See what it holds, encrypt a copy of any file from its menu,
+  or edit what it holds in its usual application: each save is encrypted
+  again. Your original stays where it was, and Skwir offers to move it to
+  the Trash. Quitting while you edit such a file asks first.
+- **Encrypted drives keep their secrets.** The thumbnails and previews
+  Skwir keeps of their files are encrypted too, and those files are in
+  no index and shown to no agent.
+- **Vaults and disk images.** Unlock a gocryptfs vault (on Linux and
+  macOS) or open an ISO or a disk image, LUKS ones included, and it
+  shows among your drives. Your keyring can remember the password, if you
+  ask. Cryptomator vaults and VeraCrypt files open in their own
+  applications.
+- **Agents never decrypt, unless you let them ask.** A new setting, off,
+  lets AI agents connected to Skwir ask to decrypt or edit a file. You
+  allow each request and type any passphrase yourself.
+- **Signatures.** A file signed with OpenPGP says in Properties by whom,
+  and whether it changed since.
+- **arm64 Linux**, as an AppImage and a tarball. Asked for by Mandara.
+- **Russian**, a draft of every message. Thanks to @mqrkin (#50). A
+  Russian speaker's review is welcome.
+- **Tags in your language.** Choose dictionaries, and each tag shows its
+  translation; files keep the tag as it is.
+  Thanks to @HibernalGlow (#52).
+
+> **Encryption is new.** It was tried on Linux only, with age, GnuPG,
+> gocryptfs and LUKS images. On macOS and Windows it is built but has
+> not been run yet. Handing a vault to Cryptomator or a file to
+> VeraCrypt, and GnuPG files whose passphrase GnuPG asks for itself,
+> have not been tried on any system. On Windows, age files with a
+> passphrase and gocryptfs vaults do not work yet, and Skwir says so.
+> There and on macOS, a readable copy is on the system disk while you
+> view or edit an encrypted file; on Linux it stays in memory.
+> Keep a copy of anything important, and tell us what you find.
+
+### Improved
+
+- **HEIC and AVIF on macOS and Windows** are read by the system's own
+  decoders, at full size (AVIF from macOS 13; on Windows, with
+  Microsoft's free HEIF and AV1 extensions, and HEVC's for HEIC). Thanks
+  to @HibernalGlow (#51).
+- **skwird 0.4.0**, the index of names: it no longer grows and slows day
+  after day. One grown so is put right at its first save. Skwir's
+  Windows, macOS and x86-64 tarball packages carry it, and its `apt` and
+  `dnf` repositories list it.
+
+### Changed
+
+- **Coming from 0.9.3 on macOS or Windows?** Start 0.10.0 once first: it
+  moves your plugins, model packs and map places (on Windows, bookmarks
+  and grammars too) where Skwir now keeps them. 0.11.0 no longer does.
+
+### Fixed
+
+- **The sidebar keeps its order** when a drive, a server or a tag in it
+  changes.
+- **The arrows no longer stop at a film.** In peek and the file viewer,
+  Up and Down always go to the next file. Left and Right do too until you
+  play or click the film, then they seek; Ctrl (Cmd on a Mac) with Up and
+  Down sets the volume. Thanks to @fireirohuncle (#53).
+- **A drive ejected while you look at it** no longer leaves the preview
+  on "Loading…".
+- **Under a desktop's colors** with a strong outline (Mandara's,
+  Omarchy's), buttons, dropdowns and filter pills have a faint frame
+  again. Fields, sliders and switches that are off keep the strong edge.
+- **A search of your home folder** is named properly in French, and in
+  Italian and Portuguese with the Places plugin off.
+
 ## 0.10.0 (2026-12-19)
 
-Skwir 0.10.0 opens sooner on Linux, follows a folder shown wherever it
-moves, keeps a search left for Back, and builds for macOS and Windows,
-each its own way, much of what Linux alone had: files on the system's
-clipboard, the Trash and Recent places, the system's bookmarks and a
-Mac's menu bar. It draws Mermaid diagrams that read on their page,
-dims hidden files, works with Mandara's desktop and signs its
-releases. It fixes the slow starts, the GTK accent and the .deb you
-reported, and on a Mac files have no Cut any more, as in Finder.
+Skwir 0.10.0 is the first release made together with Mandara, the
+desktop that ships it as its Files app. It also starts sooner on Linux,
+brings much of what Linux alone had to macOS and Windows, and draws
+Mermaid diagrams.
 
-[Installation instructions](README.md#installing)
+> [Mandara](https://thehamdiz.github.io/mandara/) is "a beautiful, fast
+Linux desktop built with care for its resources": a native Rust Wayland
+desktop shell, design-first and spring-animated, on 11 compositors,
+Linux and FreeBSD, in 21 languages.
 
-- **Skwir opens sooner after a boot where many fonts are installed**:
-  it reads the fonts it draws as they are needed, no longer all of them
-  first: thanks to @tstmax67 for it (#43).
-- **Skwir no longer loads the driver of a laptop's sleeping GPU** as
-  it starts, which held a start for two seconds: thanks to @bulatwhu
-  for it (#43).
-- **A folder shown follows a folder above it that moves**, by Skwir or
-  another program; one put in the trash says so, and comes back with
-  Undo or Restore. On Windows, Skwir now lets go of what it shows below
-  a folder it moves, so its own moves go through there; Windows still
-  refuses another program's while Skwir shows a folder below.
-- **Files on the system's clipboard go between Skwir and Finder or
-  Explorer**, and a cut pasted in another application is a move.
-- **A Mac's Trash place lists, restores and empties**, Recent lists
-  what a Mac or Windows used lately, and a Mac has a menu bar in
-  Finder's layout.
-- **Bookmarks are Quick Access on Windows**, and Finder's favorites
-  show in a Mac's sidebar.
-- **Folders show by the names Explorer or Finder gives them**, in your
-  language (Settings › General).
-- **An accent your GTK sheet names is kept** over the portal's blue:
-  thanks to @benabraham for it (#42, #44).
+### New
+
+- **Made with Mandara.** Skwir wears the colors Mandara writes, follows
+  them as they change, and restarts itself to finish an update. Each
+  release now publishes small patches for Mandara's updater and signs
+  its checksums. Thanks to @theHamdiz (#47).
+- **Back to a search is instant.** It shows as you left it, then runs
+  again in place.
+- **Mermaid diagrams** read on their page; open one alone to zoom in,
+  copy it or save it as PNG or SVG.
+- **Hidden files are dimmed**, and can go first or last. Thanks to
+  @tstmax67 (#45, #46).
+- **Keep your tabs.** The first time you quit with several tabs, Skwir
+  asks whether to keep them. Thanks to @Mak1319 (#48).
+- **macOS and Windows catch up.** Files go between Skwir and Finder or
+  Explorer through the clipboard, a Mac's Trash lists, restores and
+  empties, and Recent, bookmarks, folder names and a Mac's menu bar
+  follow the system's.
+- **Folders that move are followed.** What you are looking at follows
+  when a folder above it moves, by Skwir or another program, into the
+  trash too.
+
+### Improved
+
+- **Quicker start with many fonts installed**: Skwir reads only the
+  fonts it draws. Thanks to @tstmax67 (#43).
+- **No two-second wait for a laptop's sleeping GPU.** Thanks to
+  @bulatwhu (#43).
+- **Smoother on Wayland, lighter on the GPU**, with Mandara's gpui
+  patches: a large paste no longer freezes the window, and each window
+  takes about 10 MB less. Thanks to @theHamdiz (#47).
+- **Copies through a link into a network folder** go as fast as copies
+  within it, and requests go through your proxy.
+
+### Fixed
+
+- **Your GTK accent is kept** over the portal's blue. Thanks to
+  @benabraham (#42, #44).
 - **A .deb opens with Linux Mint's installer**, and an application that
-  fails as it opens a file says so: thanks to @bulatwhu for it (#43).
-- **Copies through a link into a network folder go as fast as in it**,
-  by rsync, rclone, GVfs or KIO.
-- **Requests go through the proxy you set**: the update check, map
-  tiles and the model of meaning.
-- **The terminal panel follows PowerShell**, and follows the pane on
-  Windows too.
-- **Skwir asks, the first time you quit with several tabs, whether to
-  keep them for next time**: thanks to @Mak1319 for it (#48).
-- **Back to a search shows it at once**, as it stood, and searches
-  again in place; a search of many hits is quicker and lighter.
-- **Hidden files are dimmed, and go first or last if you like**:
-  thanks to @tstmax67 for it (#45, #46).
-- **Mermaid diagrams read on their page**, in Mermaid's colors or
-  Skwir's; one opens alone to zoom in, copies or saves as PNG or SVG,
-  and a .mmd file is previewed.
-- **An SFTP address with no folder opens where a login starts**, as
-  ssh and FileZilla do.
-- **Obsidian's embedded pictures show** wherever the vault keeps its
-  attachments.
-- **Keep Both says the name it gives**, and takes another you type.
-- **Skwir works with Mandara's desktop**: it wears the colors Mandara
-  writes and restarts to finish an update made while it ran, and each
-  release publishes patches for Mandara's updater and signs its
-  checksums: thanks to @theHamdiz for it (#47).
+  fails to open a file says so. Thanks to @bulatwhu (#43).
+- **Three Wasmtime advisories** in the plugin helper, by Wasmtime
+  48.0.12.
 
-**Changed from 0.9.3**: hidden files are dimmed when shown (Settings ›
-Folders and views › How hidden files look: Like other files draws them
-as before). An SFTP address with no folder (`sftp://me@host`) opens
-where a login starts, no longer at the server's top; a server kept at
-its top stays there. On a Mac, files have no Cut any more, as in
-Finder: Cmd+X and `clipboard_cut` are gone there; Cmd+C, then
-Option+Cmd+V (Move Item Here) moves what was copied, in Skwir and in
-Finder, and agents and scripts pass `move` to `clipboard_paste`. A
-Mac's drop takes Finder's keys: Option copies, Command moves, both
-link. On a Mac and Windows, plugins from outside, model packs and the
-map's places are moved as Skwir starts from `~/.local/share/skwir` to
-the system's folder, as are Windows' bookmarks and built grammars;
-Skwir's bookmarks on Windows are Quick Access's pins; the folders
-Explorer or Finder names in your language are shown so; Share generated
-thumbnails and KDE's lists of servers are Linux's alone (add servers
-kept there to Skwir's list again). On Windows a USB hard disk is
-written through, as a USB stick was. A folder shown that is put in the
-trash says so, where it was shown inside the trash. The AppImage needs
-the system's fontconfig and FreeType.
+### Changed
 
-**Windows and macOS builds to try** come with this release too, made on
-Linux and never run there: please [try them and tell us what
-happens](docs/HELP-WANTED.md).
+- **On a Mac, files have no Cut**, as in Finder: Cmd+C, then
+  Option+Cmd+V moves. Scripts pass `move` to `clipboard_paste`.
+- **Hidden files are dimmed when shown**: Settings › Folders and views ›
+  How hidden files look brings the old look back.
+- **An SFTP address with no folder** opens where a login starts, as ssh
+  does.
+- **The AppImage needs the system's fontconfig and FreeType.**
+
+---
+
+**Install**: [instructions](README.md#installing) for each distribution,
+the AppImage and the tarball. Windows and macOS builds come too, not yet
+run there: please [try them and tell us](docs/HELP-WANTED.md).
+
+**Already on Skwir?** Your package manager updates it, and Mandara
+updates its copy from Studio → About.
 
 ### All changes
 
@@ -468,8 +532,10 @@ happens](docs/HELP-WANTED.md).
   notice and the drive index's hourly timer included.
 - **Wasmtime 48.0.12**, which runs plugins from outside built as
   modules and grammars built as WebAssembly, fixes three advisories
-  (RUSTSEC-2026-0691 to RUSTSEC-2026-0693) where a module could
-  stop Skwir's helper or corrupt its memory.
+  (RUSTSEC-2026-0691 to RUSTSEC-2026-0693). Skwir was open to one at
+  most, where a module could stop its own helper: the one that could
+  corrupt memory needs Wasmtime's Winch compiler, which Skwir does not
+  use, and another needs its async support, which Skwir leaves off.
 - **Translations**: the release's new messages drafted in French,
   Italian, Simplified Chinese and Portuguese.
 

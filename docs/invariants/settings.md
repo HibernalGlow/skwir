@@ -29,7 +29,9 @@ the reasoning.
   later an id of its own, made from what it holds (never its place, so
   what comes above it moves nothing), kept at the list's next change,
   its secrets said kept no more (the keyring holds the original's), while
-  one the list is changed to is refused), or one
+  one the list is changed to is refused; a list of files is added to by
+  choosing them in the system's chooser, `adding_files`, a record each,
+  and edited as any other), or one
   Skwir starts filled (`starting_with`: its records' ids
   their places, `1`, `2`…; a preference, which Revert and Reset all give
   back, changed by its records, never by their ids,
@@ -197,6 +199,12 @@ the reasoning.
   names the ones it had
   (`Plugin::former_ids`): its toggle follows it from each, and it moves
   its own keys in `register` (the books plugin, once `epub`, ADR-106).
+
+- **What lets agents do more is changed by the user alone**
+  (`SettingSpec::for_the_user_alone`): `settings.apply` from an agent or
+  a script that would change it is refused (`check_save`), never asked
+  about. Give it to a switch that widens what an agent may ask for
+  (`encryption.agents`), beside what the exclusions already refuse.
 
 ## Where a setting goes
 
@@ -654,7 +662,9 @@ The key is the owner's; the page is the subject's (ADR-072).
   new kind of call of a helper explains its failures this way where they
   are reported, never for a cancellation.
 - Plugins that capture preferences at registration implement
-  `on_settings_changed` and refresh only the affected providers.
+  `on_settings_changed` and refresh only the affected providers. It is
+  told of the plugin's own settings, and of those of core's it names in
+  `follows_settings`: one it tests for without naming it never comes.
   Read-through preferences need no hook.
 - Lifecycle callbacks are serialized and must not enable or disable
   plugins recursively. Registry and settings locks are released before

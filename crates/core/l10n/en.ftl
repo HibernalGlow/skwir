@@ -420,6 +420,9 @@ app_back = Back
 
 app_back_description = Go to the previous location
 
+# A message the first time Skwir keeps previews of an encrypted drive, with a button opening the setting that chooses otherwise. drive: the drive's name.
+app_cache_key_written = Skwir wrote a small hidden file on { $drive }: the key that protects the previews it keeps of it
+
 # An action's name: cancel the copies, moves and other operations that touch a folder (a drive about to be unmounted).
 app_cancel_in = Cancel what runs in a folder
 
@@ -628,6 +631,9 @@ app_passphrase = Passphrase
 
 # What the empty field asking for a password (an archive's, a server's) says.
 app_password = Password
+
+# Read by agents: why the plan they wrote is refused. The identifier of a kind of step, as typed, and the title of the setting, off, that would let agents ask for it.
+app_plan_agents_off = a `{ $kind }` step is the user's alone: they can let agents ask for it with { $setting }, in Skwir's Settings
 
 # An action's name, for scripts and agents: say what each step of a plan would do, doing nothing.
 app_plan_diff = Preview plan
@@ -842,6 +848,59 @@ command_unknown = unknown command `{ $command }`
 
 # A command named with the arguments it runs with, where none of its forms names them (Sort (key name)). args: the arguments as a script writes them, never translated.
 command_with_args = { $title } ({ $args })
+
+encrypted_forget_previews = Forget an encrypted drive's previews
+
+encrypted_forget_previews_description = Delete the thumbnails and previews Skwir keeps of an encrypted drive or vault that is open, and the key that protects them, on the drive or in the keyring
+
+# An error: the previews kept of an encrypted drive can only be forgotten while it is open.
+encrypted_forget_previews_locked = This drive is locked or not connected
+
+# An encrypted drive's menu: deletes the thumbnails and previews kept of its files, and their key.
+encrypted_forget_previews_menu = Forget Cached Previews
+
+# An encrypted drive's menu, under Cached Previews: kept as the setting says for every drive.
+encrypted_previews_as_in_settings = As in Settings
+
+# An encrypted drive's menu: how the thumbnails and previews of its files are kept on this computer.
+encrypted_previews_choice = Cached Previews
+
+encrypted_previews_command = Choose how an encrypted drive's previews are kept
+
+encrypted_previews_command_description = Keep the thumbnails and previews of one encrypted drive or vault otherwise than the setting says, or as it says again
+
+# An encrypted drive's menu, under Cached Previews: encrypted, with a key in a hidden file on that drive.
+encrypted_previews_drive = Key on the Drive
+
+# A message once the thumbnails and previews kept of an encrypted drive are deleted. drive: the drive's name.
+encrypted_previews_forgotten = The previews kept of { $drive } are forgotten
+
+# An encrypted drive's menu, under Cached Previews: encrypted, with a key in the desktop's keyring.
+encrypted_previews_keyring = Key in My Keyring
+
+# A warning once Not Protected was chosen for an encrypted drive. drive: the drive's name.
+encrypted_previews_left_readable = The thumbnails of { $drive } and its files' names can now be read on this computer while it is locked
+
+# A warning once Not Protected was chosen for an encrypted drive that is not open now.
+encrypted_previews_left_readable_unnamed = The thumbnails of this drive and its files' names can now be read on this computer while it is locked
+
+# An encrypted drive's menu, under Cached Previews: in memory, while the drive is open.
+encrypted_previews_memory = Not Kept
+
+# An error. drive: the encrypted drive's name; error: why.
+encrypted_previews_not_forgotten = The previews kept of { $drive } were not forgotten: { $error }
+
+# An error: the choice made in an encrypted drive's menu holds until Skwir quits. error: why.
+encrypted_previews_not_saved = How this drive's previews are kept was not saved: { $error }
+
+# An error. system: macOS or Windows.
+encrypted_previews_not_yet = Protecting the previews of encrypted drives is not available on { $system } yet
+
+# An encrypted drive's menu, under Cached Previews: kept as any file's, readable while the drive is locked.
+encrypted_previews_open = Not Protected
+
+# An encrypted drive's menu: the row of the submenu choosing how the thumbnails and previews of its files are kept.
+encrypted_previews_submenu = Cached Previews
 
 # A note of a deletion's review: files deleted here have other names (hard links) elsewhere, so what they hold stays on the disk.
 entry_kept_elsewhere = { $count ->
@@ -1209,30 +1268,6 @@ exec_undo_held_waiting = { $title } cannot be undone alone: { $other }, asked af
 # Why an undo asked of an action does nothing: it was undone before. title: the action's title.
 exec_undone_already = { $title } is undone already
 
-# A notice as Skwir starts on macOS or Windows, with a Show button that opens the folder they stayed in: an earlier version kept model packs, plugins from outside, the map's places, Windows' bookmarks or the grammars' folder elsewhere, and these could not be moved where Skwir keeps them now because a program has a file of them open (an earlier Skwir still running, maybe). Nothing to do: the next start moves them. names: the files and folders left, each as named in the folder they stayed in (plugins/hex), the last maybe how many more.
-folders_left_in_use = { $count ->
-        [1] { $names } stayed where an earlier Skwir kept it: it is in use. Skwir moves it at its next start.
-       *[other] { $names } stayed where an earlier Skwir kept them: they are in use. Skwir moves them at its next start.
-    }
-
-# The last of the files and folders a notice names, those not named: how many.
-folders_left_more = { $count } more
-
-# The button of the notice of files an earlier version kept elsewhere and Skwir could not move: opens, in Skwir, the folder they stayed in.
-folders_left_show = Show
-
-# A notice as Skwir starts on macOS or Windows, with a Show button that opens the folder they stayed in: an earlier version kept model packs, plugins from outside, the map's places, Windows' bookmarks or the grammars' folder elsewhere, and these could not be moved to where Skwir keeps them now, a file or folder of the same name being there already. names: the files and folders left, each as named in the folder they stayed in (plugins/hex), the last maybe how many more.
-folders_left_taken = { $count ->
-        [1] { $names } stayed where an earlier Skwir kept it: where Skwir keeps it now already holds one of that name. Move or remove it yourself.
-       *[other] { $names } stayed where an earlier Skwir kept them: where Skwir keeps them now already holds one of each name. Move or remove them yourself.
-    }
-
-# A notice as Skwir starts on macOS or Windows, with a Show button that opens the folder they stayed in: an earlier version kept model packs, plugins from outside, the map's places, Windows' bookmarks or the grammars' folder elsewhere, and these could not be moved at all (another drive, or the system refused). names: the files and folders left, each as named in the folder they stayed in (plugins), the last maybe how many more. to: the path of the folder they go to.
-folders_left_unmoved = { $count ->
-        [1] { $names } stayed where an earlier Skwir kept it: it could not be moved to { $to }, where Skwir keeps it now. Move it there yourself to keep using it.
-       *[other] { $names } stayed where an earlier Skwir kept them: they could not be moved to { $to }, where Skwir keeps them now. Move them there yourself to keep using them.
-    }
-
 # Why Skwir will not keep its session's files (its sockets, its mounts) in a folder: someone else owns it. The folder's path.
 folders_not_private = { $path } is not the user's alone
 
@@ -1419,6 +1454,15 @@ keymap_where = Where
 
 # pane, selection, single, dir, file and folder are words the field takes: never translated.
 keymap_where_description = Where the keys work: empty for anywhere, pane for the file list, with conditions such as selection, single, dir, file, folder
+
+# Shown in place of a folder's files when a tab of before was on an encrypted drive not unlocked yet. volume: the drive's name.
+locked_place_locked = { $volume } is locked or not connected
+
+# A tab's name while the encrypted drive its folder is on is locked: the folder's own name is not said. volume: the drive's name.
+locked_place_title = A folder on { $volume }
+
+# The button under "… is locked or not connected": unlock the drive and show the folder. volume: the drive's name.
+locked_place_unlock = Unlock { $volume }
 
 # The mark that closes a name Skwir quotes in a sentence: your language's closing quotation mark, with the space it takes inside it, if any (in French, a narrow no-break space then »: { "\u202F" }»).
 name_quote_close = ”
@@ -2452,6 +2496,31 @@ settings_drop_asks_description = Files dropped in a folder with no key held open
 # Shift, Ctrl and Ctrl+Shift are keys, as the keyboard names them.
 settings_drop_asks_description_more = Turn this off to move them within a drive and copy them to another. Shift moves, Ctrl copies and Ctrl+Shift links, either way.
 
+settings_encrypted_previews = Previews of encrypted drives
+
+# A setting's description. Here: on this computer. A vault is an encrypted folder.
+settings_encrypted_previews_description = How Skwir keeps the thumbnails and previews of an encrypted drive or vault, so that nobody sees them here while it is locked.
+
+# What a setting's description says after its first sentence, in its tooltip. The key, the keyring and Not protected are its choices.
+settings_encrypted_previews_description_more = With the key on the drive, a small hidden file is written there; in your keyring, nothing is written on the drive. Not protected: the thumbnails and files' names can be seen here while the drive is locked.
+
+# A choice of how previews of encrypted drives are kept: encrypted, with a key in a hidden file on that drive.
+settings_encrypted_previews_drive = Key on the drive
+
+# A choice of how previews of encrypted drives are kept: encrypted, with a key in the desktop's keyring.
+settings_encrypted_previews_keyring = Key in my keyring
+
+# A choice of how previews of encrypted drives are kept: in memory, while the drive is open.
+settings_encrypted_previews_memory = Not kept
+
+settings_encrypted_previews_of = The encrypted drives whose previews are kept otherwise, by their id
+
+# A choice of how previews of encrypted drives are kept: as any file's, readable while the drive is locked.
+settings_encrypted_previews_open = Not protected
+
+# A warning under the setting Previews of encrypted drives, while Not protected is chosen.
+settings_encrypted_previews_warning = The thumbnails of encrypted drives and their files' names can be read on this computer while the drives are locked.
+
 # As a settings file writes a switch's value: true and false are its words.
 settings_expected_boolean = expected true or false
 
@@ -2856,6 +2925,9 @@ settings_unreadable_unsaved = { $file ->
         [data] Your saved searches, pinned tags and tags’ colours could not be read ({ $why }), so Skwir started without them, and saves nothing there this time.
        *[settings] Your settings could not be read ({ $why }), so Skwir started with its defaults, and saves nothing there this time.
     }
+
+# Said to an agent or a script that asked to change a setting that lets agents do more. setting: its title, quoted.
+settings_users_alone = only the user changes { $setting }, in Skwir's Settings
 
 # A quality of a smaller copy: nothing lost.
 shrink_lossless = Lossless

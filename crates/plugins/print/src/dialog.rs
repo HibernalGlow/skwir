@@ -239,6 +239,7 @@ const FOLDERS_KEY: &[u8] = b"save-folders";
 pub(crate) fn chosen_folders(app: &App) -> Vec<PathBuf> {
     app.cache
         .namespace(crate::ID)
+        .ours()
         .get(FOLDERS_KEY)
         .and_then(|bytes| serde_json::from_slice::<Vec<skwir_core::os_path::PathArg>>(&bytes).ok())
         .map(|kept| {
@@ -261,9 +262,13 @@ fn with_chosen(kept: &[PathBuf], chosen: &Path) -> Vec<PathBuf> {
 /// Keep `chosen` first among the folders chosen for PDFs, in the cache:
 /// one change at a time (each reads and writes the cache's file), on the
 /// dialog's worker. Nothing is said of it in the logs: where the user
-/// saves is theirs.
+/// saves is theirs. One on an encrypted volume is kept only until Skwir
+/// quits (`last`; ADR-172, 4).
 fn keep_chosen(app: &App, chosen: &Path) {
     static KEEPING: Mutex<()> = Mutex::new(());
+    if app.is_unrecorded(&skwir_core::location::Location::from_path(chosen)) {
+        return;
+    }
     let _one = KEEPING.lock().unwrap_or_else(PoisonError::into_inner);
     let kept: Vec<skwir_core::os_path::PathArg> = with_chosen(&chosen_folders(app), chosen)
         .into_iter()
@@ -271,7 +276,12 @@ fn keep_chosen(app: &App, chosen: &Path) {
         .collect();
     let written = serde_json::to_vec(&kept)
         .map_err(std::io::Error::other)
-        .and_then(|bytes| app.cache.namespace(crate::ID).put(FOLDERS_KEY, &bytes));
+        .and_then(|bytes| {
+            app.cache
+                .namespace(crate::ID)
+                .ours()
+                .put(FOLDERS_KEY, &bytes)
+        });
     if let Err(error) = written {
         tracing::warn!("the folders chosen for PDFs: {error}");
     }

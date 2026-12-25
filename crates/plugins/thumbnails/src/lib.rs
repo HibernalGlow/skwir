@@ -1,9 +1,10 @@
 //! skwir plugin: thumbnails. Registers, in order, the freedesktop cache
 //! (read and write-back), the in-process image decoder, the desktop's
 //! installed thumbnailers, and `ImageMagick` as the last resort, into the
-//! core thumbnail service. The same thumbnailers, then `ImageMagick`,
-//! preview the pictures skwir does not decode (`Pictures`). Thumbnailers
-//! and `ImageMagick` run isolated (ADR-031).
+//! core thumbnail service. The same thumbnailers (on macOS and Windows
+//! the system's own: Quick Look, the shell's), then `ImageMagick`, preview
+//! the pictures skwir does not decode (`Pictures`). Thumbnailers and
+//! `ImageMagick` run isolated (ADR-031).
 //!
 //! Settings: `thumbnails.write_cache` (bool, default true; where the
 //! desktop shares its cache, Linux's: on a Mac and Windows what Skwir
@@ -11,6 +12,8 @@
 //! (integer, default 64) and `thumbnails.imagemagick` (bool, default
 //! true).
 
+#[cfg(target_os = "linux")]
+use std::sync::PoisonError;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
@@ -35,6 +38,49 @@ const IMAGEMAGICK: &str = "thumbnails.imagemagick";
 #[derive(Default)]
 pub struct ThumbnailsPlugin {
     thumbnailers: Arc<Discovered>,
+    /// Looks for encrypted volumes opened, while the plugin is on.
+    #[cfg(target_os = "linux")]
+    sweeping: std::sync::Mutex<Option<Sweeping>>,
+}
+
+/// Called as a mount comes or goes.
+#[cfg(target_os = "linux")]
+type Sweeping = Arc<dyn Fn() + Send + Sync>;
+
+/// Remove from the desktop's cache, which anyone reads, the thumbnails
+/// Skwir left there of the encrypted volumes open now, before it kept them
+/// sealed (ADR-172, 6): once for each volume, as it is first seen. Each is
+/// noted in `slot`, by its id, hashed as every key there.
+#[cfg(target_os = "linux")]
+fn sweep(
+    cache: &skwir_platform::thumbnails::ThumbCache,
+    slot: &skwir_core::cache::CacheSlot,
+    cancel: &CancelToken,
+) {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let noted = |id: &str| format!("swept.{id}").into_bytes();
+    // Left as any folder's now, it is looked for again once it no longer is.
+    for (_, id) in slot.keeper().confidential_mounts().iter() {
+        if slot.keeper().chosen(id) == skwir_core::sealed::Keeping::Open {
+            let _ = slot.ours().remove(&noted(id));
+        }
+    }
+    let mut open = slot.keeper().private_mounts();
+    open.retain(|(_, id)| slot.ours().get(&noted(id)).is_none());
+    if open.is_empty() {
+        return;
+    }
+    let (points, ids): (Vec<_>, Vec<_>) = open.into_iter().unzip();
+    let Some(removed) = cache.remove_ours_below(&points, cancel) else {
+        return;
+    };
+    tracing::debug!(removed, "thumbnails of encrypted volumes removed");
+    for id in ids {
+        if let Err(error) = slot.ours().put(&noted(&id), b"1") {
+            tracing::debug!(%error, "an encrypted volume looked at is not noted");
+        }
+    }
 }
 
 /// The desktop's thumbnailers and `ImageMagick`. Finding them reads every
@@ -109,15 +155,21 @@ fn mime_of(req: &ThumbRequest) -> Option<String> {
 }
 
 /// Pictures skwir does not decode itself (HEIF and AVIF without the
-/// libheif helper, a raw file that carries no JPEG, told from its first
-/// bytes: `thumb_providers::decodes_file`, ADR-148)
-/// previewed as the desktop's thumbnailer draws them, else as
+/// HEIF helper, a raw file that carries no JPEG, told from its first
+/// bytes: `thumb_providers::decodes_file`, ADR-148; a Photoshop file)
+/// previewed as the desktop's thumbnailer draws them, or on macOS and
+/// Windows the system (Quick Look, the shell's thumbnail handlers, which
+/// no `.thumbnailer` file names: ADR-174), else as
 /// `ImageMagick` does, at the largest size the thumbnail cache knows, and
 /// kept there like any thumbnail so the next look, and other applications,
 /// find it drawn. A 3D model is one too (`pictured`): what f3d or Blender
 /// draws of it.
 struct Pictures {
     thumbnailers: Arc<Discovered>,
+    /// Whether the system draws thumbnails of its own
+    /// (`system_thumbs::AVAILABLE`: macOS, Windows), asked after the
+    /// desktop's thumbnailers and before `ImageMagick`, as the grid asks.
+    system: bool,
     /// Whether `ImageMagick` may draw what no thumbnailer does.
     magick: bool,
     /// The thumbnails' cache: the desktop's on Linux, Skwir's own
@@ -155,7 +207,16 @@ impl PreviewProvider for Pictures {
         req.mime.as_deref().is_some_and(|mime| {
             pictured(mime)
                 && !decoded(req, mime)
-                && (self.claimed(mime) || self.converted(mime).is_some())
+                && (self.claimed(mime) || self.system || self.converted(mime).is_some())
+        })
+    }
+
+    /// A picture skwir decodes but failed to (a photo the system's decoder
+    /// refused in the HEIF helper, which decoded a sample: ADR-174), drawn
+    /// as one it does not decode is.
+    fn draws_instead(&self, req: &PreviewRequest) -> bool {
+        req.mime.as_deref().is_some_and(|mime| {
+            pictured(mime) && (self.claimed(mime) || self.system || self.converted(mime).is_some())
         })
     }
 
@@ -222,9 +283,9 @@ impl Pictures {
     }
 
     /// The picture of the file at `path` drawn by its thumbnailer, else by
-    /// `ImageMagick` (when the thumbnailer failed too), each handed
-    /// `program` to read, and kept in the cache for `path` as it was at
-    /// `modified`.
+    /// the system (Quick Look, the shell), else by `ImageMagick` (when the
+    /// others failed too), each handed `program` to read, and kept in the
+    /// cache for `path` as it was at `modified`.
     fn draw(
         &self,
         path: &std::path::Path,
@@ -239,6 +300,16 @@ impl Pictures {
         if let Some(thumbnailers) = self.thumbnailers.found.get().filter(|t| t.claims(mime)) {
             match thumbnailers.draw(program, mime, pixels, cancel) {
                 Ok(image) => drawn = Some(image),
+                Err(error) => failed = Some(error),
+            }
+        }
+        // The system's answer is a picture or none: none, unless cancelled,
+        // leaves it to `ImageMagick`.
+        if drawn.is_none() && self.system {
+            match skwir_platform::system_thumbs::draw(program, pixels, cancel) {
+                Ok(Some(image)) => drawn = Some(Some(image)),
+                Ok(None) if cancel.is_cancelled() => drawn = Some(None),
+                Ok(None) => {}
                 Err(error) => failed = Some(error),
             }
         }
@@ -324,6 +395,9 @@ impl ThumbnailsPlugin {
             FreedesktopCache::desktop(app.settings.get::<bool>(WRITE_CACHE).unwrap_or(true));
         #[cfg(not(target_os = "linux"))]
         let cache = FreedesktopCache::own(&app.cache.namespace(ID));
+        // Whatever the cache, and whether or not it is written: a
+        // confidential volume's go to Skwir's, sealed (ADR-172).
+        let cache = cache.sealing_in(&app.cache.namespace(ID));
         app.thumbnails.register(ID, Arc::new(cache.clone()));
         app.thumbnails.register(ID, Arc::new(ImageDecoder));
         // The system's own (Quick Look, the Windows shell; ADR-041), where
@@ -347,6 +421,7 @@ impl ThumbnailsPlugin {
             ID,
             Arc::new(Pictures {
                 thumbnailers: Arc::clone(&self.thumbnailers),
+                system: skwir_platform::system_thumbs::AVAILABLE,
                 magick,
                 cache,
             }),
@@ -466,6 +541,24 @@ impl Plugin for ThumbnailsPlugin {
         );
         budget(app);
         self.providers(app);
+        #[cfg(target_os = "linux")]
+        if let Some(cache) = skwir_platform::thumbnails::ThumbCache::desktop() {
+            let (scheduler, slot) = (app.scheduler.clone(), app.cache.namespace(ID));
+            let lifetime = app.lifetime().child();
+            let look: Sweeping = Arc::new(move || {
+                let (cache, slot, cancel) = (cache.clone(), slot.clone(), lifetime.child());
+                scheduler.spawn(
+                    Priority::Background,
+                    "thumbnails.sweep",
+                    cancel.clone(),
+                    move || sweep(&cache, &slot, &cancel),
+                );
+            });
+            app.cache.keeper().tell_of_mounts(&look);
+            look();
+            let mut sweeping = (self.sweeping.lock()).unwrap_or_else(PoisonError::into_inner);
+            *sweeping = Some(look);
+        }
         if !self.thumbnailers.started.swap(true, Ordering::AcqRel) {
             let discovered = Arc::clone(&self.thumbnailers);
             let service = Arc::clone(&app.thumbnails);
@@ -503,6 +596,12 @@ impl Plugin for ThumbnailsPlugin {
             );
         }
     }
+
+    #[cfg(target_os = "linux")]
+    fn on_disable(&self, _app: &App) {
+        let mut sweeping = (self.sweeping.lock()).unwrap_or_else(PoisonError::into_inner);
+        *sweeping = None;
+    }
 }
 
 #[cfg(test)]
@@ -518,6 +617,44 @@ mod tests {
     };
     use std::path::PathBuf;
     use std::time::{Duration, Instant};
+
+    /// What Skwir left in the desktop's cache of an encrypted volume goes
+    /// as the volume is first seen open, and is looked for once; not of one
+    /// the user leaves as any folder.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_encrypted_volumes_old_thumbnails_go_once() {
+        use skwir_core::sealed::Keeping;
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = skwir_platform::thumbnails::ThumbCache::at(tmp.path().join("thumbnails"));
+        let drive = tmp.path().join("a drive");
+        std::fs::create_dir(&drive).unwrap();
+        let photo = drive.join("photo.jpg");
+        std::fs::write(&photo, "x").unwrap();
+        let at = std::fs::metadata(&photo).unwrap().modified().unwrap();
+        let store = || cache.store_failed(&photo, at, "tools").unwrap();
+        let ours = skwir_core::cache::Cache::new(tmp.path().join("cache"));
+        let slot = ours.namespace(ID);
+        let cancel = CancelToken::new();
+        store();
+        sweep(&cache, &slot, &cancel);
+        assert!(cache.failed(&photo, "tools"), "nothing told it apart");
+        (ours.keeper()).stand_in_at([(drive.clone(), "a-drive".to_owned())]);
+        ours.keeper().choose_by(|_| Keeping::Open);
+        sweep(&cache, &slot, &cancel);
+        assert!(cache.failed(&photo, "tools"), "left as any folder's");
+        ours.keeper().choose_by(|_| Keeping::Drive);
+        sweep(&cache, &slot, &cancel);
+        assert!(!cache.failed(&photo, "tools"), "gone");
+        store();
+        sweep(&cache, &slot, &cancel);
+        assert!(cache.failed(&photo, "tools"), "looked for once");
+        ours.keeper().choose_by(|_| Keeping::Open);
+        sweep(&cache, &slot, &cancel);
+        ours.keeper().choose_by(|_| Keeping::Drive);
+        sweep(&cache, &slot, &cancel);
+        assert!(!cache.failed(&photo, "tools"), "left readable meanwhile");
+    }
 
     fn images10k() -> Option<PathBuf> {
         let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../bench-data/images10k");
@@ -724,6 +861,7 @@ mod tests {
         let cache = skwir_platform::thumbnails::ThumbCache::at(dir.path().join("cache"));
         let pictures = Pictures {
             thumbnailers: discovered,
+            system: false,
             magick: false,
             cache: FreedesktopCache::at(cache.clone(), true),
         };
@@ -767,6 +905,91 @@ mod tests {
         );
     }
 
+    /// On macOS and Windows a picture Skwir reads no other way is previewed
+    /// as the system draws its thumbnail (Quick Look, the shell; ADR-174),
+    /// with no thumbnailer or `ImageMagick` installed: a HEIC no helper
+    /// reads, as in issue 51, the archive's member alike (it is handed by
+    /// a path as any file). Quick Look draws one on every Mac Skwir runs
+    /// on; Windows only with Microsoft's HEIF extension, and without it the
+    /// error that nothing drew it is right too. Wine's shell answers any
+    /// file with one blank pixel (its `GetImage` is a stub).
+    #[cfg(any(target_os = "macos", windows))]
+    #[test]
+    fn a_picture_skwir_cannot_decode_is_previewed_as_the_system_draws_it() {
+        // SAFETY: set before anything of this test's process reads its
+        // environment on another thread: nextest runs each test in a
+        // process of its own. No HEIF helper reads the HEIC.
+        #[allow(unsafe_code)]
+        unsafe {
+            std::env::set_var("SKWIR_HEIF_WORKER", "/nonexistent/skwir-heif-worker");
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("a photo’s name \u{e9}t\u{e9}.heic");
+        std::fs::copy(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../heif-worker/tests/data/synthetic-gradient.heic"),
+            &photo,
+        )
+        .unwrap();
+        let cache = skwir_platform::thumbnails::ThumbCache::at(dir.path().join("cache"));
+        let pictures = Pictures {
+            thumbnailers: Arc::new(Discovered::default()),
+            system: true,
+            magick: false,
+            cache: FreedesktopCache::at(cache.clone(), true),
+        };
+        let request = |mime: &str| PreviewRequest {
+            entry: EntryRef::from_path(&photo).unwrap(),
+            mime: Some(mime.into()),
+            page: 1,
+            seconds: None,
+            max_side: 2048,
+            text_size: None,
+            fit: None,
+            held: skwir_core::preview::HeldSlot::default(),
+        };
+        assert!(
+            !pictures.accepts(&request("image/png")),
+            "skwir decodes a PNG itself"
+        );
+        assert!(
+            !pictures.accepts(&request("text/plain")),
+            "text is read, not pictured"
+        );
+        let heic = request("image/heic");
+        assert!(pictures.accepts(&heic), "the system is asked");
+        if skwir_core::system::under_wine("a shell drawing thumbnails") {
+            return;
+        }
+        let preview = match pictures.render(&heic, &CancelToken::new()) {
+            Ok(preview) => preview,
+            Err(error) if cfg!(windows) => {
+                eprintln!("the shell drew no HEIC here: {error:#}");
+                return;
+            }
+            Err(error) => panic!("Quick Look drew no HEIC: {error:#}"),
+        };
+        let (width, height) = (preview.image.width, preview.image.height);
+        assert!(width.max(height) <= PICTURE_SIZE.pixels());
+        assert!(
+            width.abs_diff(height * 3 / 2) <= 2,
+            "the picture's proportions, 3:2: {width} × {height}"
+        );
+        let rgba = &preview.image.rgba;
+        let at = |x: u32, y: u32| {
+            let i = ((y * width + x) * 4) as usize;
+            [rgba[i], rgba[i + 2]]
+        };
+        let [r, b] = at(width / 2, 1);
+        assert!(r > 150 && b < 110, "the top is red: {r} {b}");
+        let [r, b] = at(width / 2, height - 2);
+        assert!(r < 110 && b > 150, "the bottom is blue: {r} {b}");
+        assert!(
+            cache.lookup(&photo, PICTURE_SIZE).is_some(),
+            "kept in the cache, as the next look finds it"
+        );
+    }
+
     /// A camera's raw file is skwir's where it may carry a JPEG, and the
     /// thumbnailer's where its directories name none, as a phone's DNG of
     /// uncompressed pictures (ADR-148 amended): told file by file.
@@ -806,6 +1029,7 @@ mod tests {
             }]));
         let pictures = Pictures {
             thumbnailers: discovered,
+            system: false,
             magick: false,
             cache: FreedesktopCache::none(),
         };
@@ -852,6 +1076,7 @@ mod tests {
             }]));
         let pictures = Pictures {
             thumbnailers: discovered,
+            system: false,
             magick: false,
             cache: FreedesktopCache::none(),
         };
@@ -950,6 +1175,7 @@ mod tests {
 
         let pictures = |magick| Pictures {
             thumbnailers: Arc::clone(&discovered),
+            system: false,
             magick,
             cache: FreedesktopCache::none(),
         };

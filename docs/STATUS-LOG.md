@@ -32934,3 +32934,603 @@ both, the second shown, `core.restart_windows` gone from the state.
 Not checked: the refusals in the window (the plan check is Quit's own,
 `finishing::under_way`), the button pressed on the notice (no update
 made on Xvfb), macOS and Windows (compiled only).
+
+## 2026-12-19: a control's frame faint again under a desktop's outline (ADR-071)
+
+`control_edge`, the desktop's outline at 3:1, had been given to every
+control the day before; under Mandara the view buttons and Settings'
+choices stood framed among the shell's own, which have no such frame.
+It is now drawn only where the edge alone shows a control: fields
+(Rename's and the key recorder's too), a switch's track when off, a
+slider's track. Buttons, segments, dropdowns, chips, the omnibox's
+pieces, the menu's icon choices, the clashes' choices and a form's cards
+are framed in `border`. More contrast still draws both at 3:1.
+
+Checked: lint-changed and test-changed (1317 passed); a debug build on
+Xvfb with the light colors Mandara writes: the view buttons' and a
+dropdown's frame at 1.37:1 on the ground, a field's edge at 4.25:1. The
+chosen segment's fill stands at 1.23:1 from the others, as the selection
+does everywhere, its words in the selection's ink: not changed here.
+Not checked: a switch off and a slider in the window (their code is as
+it was), a dark look, the window under Mandara itself.
+
+## 2026-12-20: Russian, drafted again from a settled glossary (#50)
+
+The pull request's catalogs were a machine translation taken as reviewed:
+keys translated by their other meaning (Space as «Космос»), the search
+language's words translated, sentences cut at their arguments. Every
+message (8,013, 55 catalogs) was drafted again by a model on the pull
+request's branch, from its glossary rewritten in English and settled
+first (`docs/glossary-ru.md`): its terms, typography, plurals, and each
+place's gender and `genitive`, `accusative` and `in+` forms (`ru` in
+`tools/words/grammar`; `in+` holds its preposition, «в Корзине», «на
+Полке»). Each is marked `# draft`, Russian is offered as `ru draft`, and
+`ru.po`'s messages are fuzzy. Each catalog was then read beside its
+English by another drafter than its own.
+
+Left: a Russian speaker's review (the glossary's "For the reviewer"); a
+saved search's name where the Places plugin is off («в Домашняя папка»:
+`query_home` is no noun in the code, wrong alike in French, Italian and
+Portuguese).
+
+Checked: `just words --check`'s and `--release`'s runs and the tool's 26
+tests; `tools/package/linux/l10n.sh check` (neither
+desktop-file-validate nor appstreamcli there to validate what it
+merged); core's words and locale tests on the final text (86 passed),
+every catalog held to its English among them; a debug build on Xvfb in
+Russian: the grid, the list, a folder's menu, the question before
+deleting for good, Settings' first page, the palette, the shortcuts,
+Properties, a toast. Seen there and changed: Nearby, cut in the sidebar,
+is «Устройства рядом»; Properties' mode «Режим доступа», its Opens with
+«Приложение». Two pages of Settings («Изображения и медиа»,
+«Конфиденциальность») are cut in DejaVu Sans, said whole when pointed
+at.
+Not checked: the other plugins' panels, the terminal, a Mac and Windows
+in Russian. Of core's whole suite (1,440), one test of another area
+failed once, `what_a_plan_brings_through_a_link_is_read_in_its_server_s_lane`:
+alone it passed 800 runs, and failed 9 of 400 with 24 at once; its cause
+is not found.
+
+## 2026-12-20: what the Russian draft left: a flaky test, Home as a noun
+
+`what_a_plan_brings_through_a_link_is_read_in_its_server_s_lane` was at
+fault itself, not the lanes. It held the server's lane with a job, then
+asked a plan whose read goes there, without waiting for the job to
+begin; of two jobs waiting with one priority the newest runs first, so on
+a loaded machine the read could run before what was to hold it. It now
+waits for the job to begin, as the other tests that rely on a held lane
+do.
+
+`query_home`, the home folder as the query plugin names it where no
+place does (the Places plugin off), is a `noun`, with the grammar of
+`places_home` in French, Italian, Brazilian Portuguese and Russian.
+French's `query_named_in` takes its place with its article, as its
+glossary has it, which it lacked with the Places plugin on too. Both
+messages are drafts still.
+
+Checked: the test before and after, 40 runs with slow workers (5 to 40
+ms, seeds 1 to 40): 2 failed before, none after; 800 runs with 24 at
+once: 50 failed before, none after. The tests of core, the query plugin
+and the program (1,948 passed), a new one among them saying a search of
+the home folder in the four languages; clippy on the three;
+`just words --check` and `--release`.
+Not checked: the names in the window; the crates that depend on core,
+whose code did not change outside its tests.
+
+## 2026-12-20: what a locked volume leaves in the cache (ADR-172)
+
+Asked what Skwir could do with installed encryption tools, the thumbnail
+cache was found, in the source, to ask nothing of where a file is; then
+tried. A 96 MiB LUKS image (a loop device, unlocked, formatted ext4 and
+mounted through udisks, no administrator asked) and a gocryptfs 2.6.1
+folder each held a photo, a film, a Markdown page with a diagram, a text
+and a Word document. The release build (its thumbnail code as at HEAD)
+showed both in the grid on Xvfb, every folder it writes its own; each
+file of the LUKS volume was then selected with the preview open. Both
+were locked, and every file left was read.
+
+Left, for both: the photo's and the film's thumbnails (128 pixels, their
+path in `Thumb::URI`) and failure markers naming the text and the Word
+document. From the previews: the film's frame, 512 by 288, under a hashed
+name in `media`. The four fields kept said `null`. Nothing of the
+diagram, the text or the document was found, nor any of the names in the
+state file.
+
+Not checked: Properties, tags, the Map, a search of contents or the
+indexes there; a document LibreOffice converts; recent folders and
+zoxide; macOS and Windows. The reproduction is not in the tree: ADR-172's
+step A has a test of it. age 1.4.0 and GnuPG 2.4.9 were tried on
+synthetic files for the ADR; udisks' VeraCrypt path, VeraCrypt,
+Cryptomator, `hdiutil` and Windows' images were read about only.
+
+## 2026-12-20: what is kept of an encrypted drive is sealed (ADR-172, A)
+
+Built on Linux: the rule (`fs::confidential`), the keys and the sealing
+(`sealed`), and a cache that is asked of which file it keeps something
+(`CacheSlot::of`, `ours`): its plain `get` and `put` are gone, so a caller
+that does not say fails to build. Thumbnails of such files, and the notes
+that one has none, go to Skwir's cache, never to the desktop's. A setting
+on the Privacy page (Previews of encrypted drives), and a notice as a key
+is first written on a drive.
+
+Checked on a 96 MiB LUKS image (ext4, through udisks) and a gocryptfs
+2.6.1 folder, each with a photo, a film, a Markdown page with a diagram, a
+text and a Word file, shown in the grid with the preview open by a debug
+build on an X display of its own, both locked while it ran: both volumes
+let go at once; of 24 files in the cache none held a name, a word or a
+picture of theirs, and the desktop's cache was not made. Unlocked again in
+another run, all 18 sealed files were used and none was written again. A
+first try wrote 5 again: what was asked while the key was being read was
+told to do without it; it waits now, and a test asks eight at once.
+
+Tests: 5,595 passed over the 75 crates the change reaches, then core's,
+the platform's and the thumbnails' again after that fix; clippy on the
+same.
+Not checked: a real keyring; a drive nothing can be written on; btrfs,
+VeraCrypt and CryFS beyond a made-up sysfs and mount table; LibreOffice's
+conversion (nothing was kept of the Word file in either round). What is
+left is in PLAN.md.
+
+## 2026-12-20: what is taken out of an encrypted file (ADR-172, A)
+
+An archive's member shown and a track's cover are written in the
+session's runtime folder where the file's volume is confidential
+(`Keeper::scratch`, in a folder of the volume's), in the cache else. What
+is taken out of such a member is as private, and what is kept of it stays
+in memory. The folder goes as the volume does. The tools previews and
+thumbnails run (ffmpeg, LibreOffice, Pandoc, ImageMagick, thumbnailers)
+worked in the temporary folder, on a disk on many systems: they work in
+memory now, as a document's pages did, and so does what a program is told
+and answers (`process::run`).
+
+Checked as the sealing was, a ZIP archive holding a photo and another
+archive added on both volumes: each member shown was in the runtime
+folder, under its volume's, and none was left once the volumes were
+locked with Skwir running. A watch of the temporary folder, which saw a
+file made there to try it, saw none of Skwir's while five work folders
+were made in memory. Unlocked again, the 18 sealed files were used and
+none was made again.
+
+Not checked: a cover in a window (by the rule's test alone, as a track
+played would be heard), LibreOffice, Pandoc and ImageMagick run on such a
+file in a window, and a member at Full preview's bound where the runtime
+folder is small.
+
+## 2026-12-20: an encrypted volume open is private (ADR-172, A and 15)
+
+An open confidential volume is as private as a Secrets folder
+(`Keeper::private_points`, asked by `Privacy`), unless the user chose to
+leave it as any file's: no index of contents reads it, what one had read
+goes at its next run, and its files are named to no agent and no plugin
+from outside. Told from the mount table and sysfs alone, so a volume that
+does not answer holds nobody. A folder indexed is walked again only where
+a volume is opened in it or around it.
+
+The tags index keeps what it learns there in an index of its own, in
+memory, gone with the volume; what it had written of one before is
+forgotten as the volume is first told apart. A volume is counted from its
+own folder: the tags of a folder above no longer count its files. A tag
+met only there is offered while a volume is open and never written. A
+file moved across takes its tags along.
+
+Files a program's dialog chose there are no longer added to the desktop's
+recent files.
+
+Checked by tests of each rule, a volume standing in, and for the tags on
+a LUKS image and a gocryptfs folder, tagged files on both and their tags
+shown as places: nothing of the cache, the state nor the runtime folder
+named one of their tags or files once locked, while an ordinary file's
+tag was written; the names were forgotten 0.2 s after the lock. Not
+checked on such a drive: the contents' index, an agent's call, a dialog's
+choice.
+
+## 2026-12-20: a tab on an encrypted volume is kept sealed (ADR-172, 4)
+
+The windows kept for the next start name no folder of a confidential
+volume: its tabs are `locked:` addresses, saying the volume and holding
+the place sealed with its key. Opened while it is locked, one says so,
+with the sidebar's Unlock where the drive is plugged in, and it is the
+folder once the volume is mounted, wherever that is, whoever mounted it.
+A tab left there as its volume was locked is still kept so. The folders
+dialogs and printing offer, the searches run and the folders unfolded in
+the sidebar are not written of such a volume.
+
+Checked in the window on a LUKS image: the folder's name is in no file
+Skwir keeps, with the drive open, locked, and after quitting; the next
+start says "A folder on" the drive, and the tab is its folder once the
+drive is unlocked by another program. Not checked so: a vault, a search
+kept in a tab, a volume mounted elsewhere the second time (tests alone).
+
+## 2026-12-20: what was left before of an encrypted volume (ADR-172, 6)
+
+As a confidential volume is first seen open, the thumbnails and the
+failures Skwir left of its files in the desktop's cache are removed, told
+by what each says of itself (`Software`, `Thumb::URI`): another program's
+stay, whatever it is of. Once for each volume, on a worker. What Skwir's
+own cache kept before is under hashed names, which tell no volume: it
+stays until the cache is cleared.
+
+A plugin from outside is given no file of such a volume, as it is given
+none of a Secrets folder, so it has nothing of one to keep.
+
+Checked in the window on a LUKS image: a thumbnail said to be Skwir's of
+a file there goes, another program's of the same file stays.
+
+## 2026-12-20: an encrypted drive's own choice (ADR-172, 3)
+
+An encrypted volume's place, while it is open, has *Cached Previews* (as
+in Settings, key on the drive, key in my keyring, not kept, not
+protected) and *Forget Cached Previews* in its menu
+(`skwir_core::sealed_choice`). The choice is kept by the volume's id and
+applies at once. Forgetting removes the key, on the volume and in the
+keyring, then what it sealed, told by the key's tag at the end of its
+names. A tab there is sealed anew once the key is another.
+
+*Not protected* is warned of: under the setting while it is chosen, and
+in a message as one drive is left so. Left so for a while, then
+protected again, what Skwir wrote of it in the desktop's cache meanwhile
+is removed as what was left before is.
+The tags index and the tags suggested forget as much: its files, and the
+names of tags no other file known has, found still written in the window
+check on a LUKS image (2026-12-20) and mended. So does the index of
+contents, at once, where the drive is a folder indexed: the next run may
+find it locked.
+
+The key's file is among the Secrets (`keys.skwir-cache-anywhere`), and a
+folder copied, or merged into another, leaves it where it is.
+
+Checked in the window on a LUKS image: its previews sealed with the key on
+the drive; left unprotected, kept in the desktop's cache; protected again,
+removed from there with its tags, another program's thumbnail left alone;
+not kept, nothing more written; forgotten, the key and all it sealed gone,
+and another key made for what came after. Its menu was looked at. Not
+checked on a real drive: the keyring, and the index of contents, which a
+test covers.
+
+## 2026-12-20: no index of names of an encrypted drive (ADR-172, 2)
+
+skwird keeps the names on a removable drive once its user says yes. An
+encrypted one was asked about as any other, and its index would have
+named its files while it was locked. It is no longer asked about nor
+offered in its menu, and `skwird.keep_volume` refuses it; one kept before
+keeps its index until it is forgotten, from its menu or the Index page.
+Left unprotected by its user, it is as any drive. What a machine's own
+skwird service indexes is that service's configuration, not Skwir's.
+
+## 2026-12-20: files encrypted alone, and other systems' encrypted drives (ADR-172, 1)
+
+A file its filesystem encrypts one by one (an fscrypt folder on Linux,
+EFS on Windows) where the cache's folder is not has what Skwir keeps of
+it in memory, with no volume to hold a key: told by the stat that
+already asks its device (`stat::device_and_flags`, one `statx` on
+Linux), private to agents and indexes (`Checker::holds`, which keeps a
+path asking only that where the rule is empty), and a file not written
+yet there is as its folder. The setting chooses for it as for every
+drive; Not protected keeps it as any file's.
+
+macOS and Windows tell their encrypted volumes through the platform
+(`skwir_platform::encrypted_volumes`, installed by the binary as
+`confidential::Finder`; core runs no program): on a Mac, the APFS
+volumes `diskutil apfs list` says are behind a passphrase, the encrypted
+images `hdiutil info` lists, and FUSE vaults by their mount's source
+(DiskArbitration and IOKit carry no such mark); on Windows, a drive the
+shell's `System.Volume.BitLockerProtection` says is protected, and a
+VeraCrypt drive by its device. Asked on a worker as the mounts change,
+what was said last on the window's thread. The setting and a drive's
+menu are offered wherever the system tells them.
+
+The new messages of ADR-172 are drafted in French, Italian, Brazilian
+and European Portuguese, Russian and Simplified Chinese
+(`words --release` passes).
+
+Checked on Linux in the window, on an ext4 image of the check's own
+mounted by udisks, a folder there given an fscrypt v2 policy and key by
+ioctl: a picture outside it gets its thumbnail in the desktop's cache;
+the one inside is drawn, and nothing of it is written, plain or sealed,
+nor a key on the drive, nor its name in any file of Skwir's. The
+plists' and the devices' readers are tested on every system; the
+drives are asked under Wine, which has neither BitLocker nor VeraCrypt.
+Compiled only: macOS, and Windows' answers on a real drive; `diskutil`'s
+and `hdiutil`'s plists are read as Apple documents them, never seen.
+What is kept in memory of an fscrypt folder stays until the mounts
+change or Skwir quits, though its key was removed; the tags index
+learns the tags of files encrypted alone as any.
+
+## 2026-12-21: encrypted files, vaults and disk images (ADR-172, B to F; ADR-173)
+
+A plugin of its own, `encryption` (Tools), and the places plugin's disk
+images. What each does is in the guide; what was decided, in ADR-172
+(7 to 12) and ADR-173.
+
+- **Tools.** age 1.4 and GnuPG 2.4, run by `process::run_with_secret`: a
+  secret goes through a pipe alone, never an argument, the environment or
+  a file. age's passphrase plugin reads descriptor 3 (given 0, it hangs:
+  age talks to its plugin there); Windows gives no numbered descriptor,
+  so age's passphrase files say `not_yet` there. GnuPG is read by its
+  status lines, and never fetches a key (2.4 asked a server for an
+  unknown recipient's until told `--auto-key-locate local`).
+- **Types.** age files have a type of Skwir's own behind the databases
+  (`application/vnd.age`; xdg-mime patch 0005), as have a vault's files
+  and VeraCrypt's.
+- **Disk images.** udisks lets go of a loop device it was asked to clear
+  by itself as soon as its own probe of it closes, so a LUKS image was
+  gone before its passphrase was asked: it is asked to only once
+  something holds the device, and until then `places::Loop` lets go of
+  it.
+
+Checked on Linux with the real tools: age by passphrase (a wrong one
+asked again) and by identity; GnuPG decrypting, and signatures good, bad
+and without the key, in homes of the tests' own; an edit saved for two
+OpenPGP keys, each opening it after; a gocryptfs vault opened, refused
+while a program uses it, then locked; a LUKS image through udisks,
+locked, a wrong passphrase refused, unlocked, and its loop device gone
+after.
+
+Driven in the window (a display and folders of its own), which showed
+what no test had:
+
+- a vault shown in a pane could not be locked: Skwir's own listing held
+  it open. It lets go first, as Eject does (`App::release`);
+- the notice of an edit, whose Done ends it, went after a few seconds. It
+  stays until it is answered (`App::ask_quietly`);
+- a vault's row traded places with the drives' in the sidebar, the
+  plugin contributing last coming last. An owner that contributes again
+  keeps its place (`Contributions::replace_owner`), whatever the list;
+- an encrypted file's card said "0 B unpacked": a weight is said only
+  where one is known.
+
+A review by another session, on the code alone, found a file for two age
+keys encrypted again for the user's alone by an edit's first save (age
+names no key, and equal stanzas were read as one): every recipient is
+counted now, and a file whose recipients are not all named is refused.
+Its other points: a copy left with no marker by a kill while it is
+decrypted; quitting that could wait for good (5 s now); a read-only
+file's tags lost by a save; another program's change replaced in the
+last moment; a bad signature hidden by a good one after it; an edit
+begun after the plugin was turned off. Each has its test but the wait of
+quitting and the last-moment change. A second round was on the images:
+
+- one opened to be written in is changed by it, and its checksum with
+  it: a plain image is attached read only, LUKS alone to be written in;
+- an image of a whole disk, which udisks could only fail to mount, says
+  that it holds partitions, which Skwir does not open yet;
+- `.dmg`, `.vhd` and `.vhdx` were offered on Linux, whose loop device
+  reads none: the menu offers what the system opens, and the command
+  says the rest is not available there yet.
+
+Looked at in the window again: a plain image opened read only, its bytes
+the same once ejected; a LUKS image, a wrong passphrase asked again; the
+vault locked while shown, no row of the sidebar moving; an edit's notice
+still there after its two saves, and Done removing the copy; an
+encryption by passphrase, then one given up at its second question. Not
+tried there: GnuPG's passphrases, Cryptomator and VeraCrypt.
+Three faults it showed, fixed:
+
+- an image unlocked that holds no filesystem was left unlocked, its
+  device attached: it is locked before the device is let go of;
+- udisks said that as an interface it lacks: a volume with no filesystem
+  the system knows says so, a drive's as well;
+- a folder gone (a drive ejected, a vault locked) left "Loading…" in the
+  preview for good, whatever the folder: read and not there is told from
+  not read yet (`Shell::here`).
+
+The steps are tested through their commands: encrypted and decrypted,
+undone and redone, a name taken left as it is, a passphrase not given
+leaving nothing; `Unmake` by itself, no folder of the tests keeping no
+trash. The dev shell brings age and GnuPG, without which these tests
+passed having checked nothing on a runner; not gocryptfs, whose test
+needs FUSE there and says it is skipped.
+
+## 2026-12-21: pictures the system decodes (ADR-174, issue 51)
+
+An AVIF on a Mac said "no HEIF helper" in the preview, in an archive and
+out of one: nothing asked Quick Look there. The preview now asks the
+system's thumbnail for what Skwir does not decode, and for a picture
+whose own decode failed (`Previews::instead_of_own`). The HEIF helper
+decodes with ImageIO on macOS and WIC on Windows, carried by both
+packages, a family's types read only where a sample of it decodes as
+Skwir runs the helper.
+
+Checked here: clippy for Linux, macOS (without the UI) and Windows; on
+Linux, the helper's and the thumbnails plugin's tests (24), core's
+previews (11), the platform's pictures (55) and the UI's previews (60);
+under Wine, the helper's size, pixels and region of a PNG through WIC.
+
+On GitHub's runners (full workflow, run 50763456945, at 7918aa60c):
+
+- **macOS** (26.7.3, Apple silicon, a virtual machine): the native job
+  passes whole. Its "HEIF helper" step passes, 16 tests of 16: ImageIO
+  in `sandbox-exec` decodes the HEIC and AVIF fixtures, cuts regions,
+  turns them and keeps an AVIF's alpha; off Windows these tests fail
+  where nothing decodes. In its "Test" step (4923 passed) Quick Look
+  drew a HEIC for the preview, no helper there
+  (`a_picture_skwir_cannot_decode_is_previewed_as_the_system_draws_it`).
+- **Windows**: the "HEIF helper" step passes, 15 of 15, a PNG through
+  WIC. "Test" fails on two tests of the encrypted cache, not of this
+  change (`a_folder_there_is_kept_sealed`,
+  `everyone_asking_as_a_drive_opens_has_its_key`).
+- **Lint** fails on the packages' notices alone, to be made again once
+  merged.
+
+The run before (50697081002, at 182a2ed6e) found ImageIO giving a small
+PNG itself as the thumbnail it carries: a "thumbnail" as large as its
+picture is now taken for none. It also failed `notes_stores`
+`tags_added_reach_a_name_holding_tags_once_it_is_set_to_follow_them`
+once on the Mac, which passed in the later run; its cause is not known.
+
+Not seen: a picture whose own decode fails, in the window; a full-size
+photo on a real Mac, where the hardware decoder may be asked and the
+sandbox refuse it (the runner is a virtual machine); a HEIC or an AVIF
+on Windows, whose runner's tests of them pass without decoding where no
+extension is; the packages with the helper in them, not built since.
+The issue's JPEG XL was no fault: the picture was a gradient.
+
+## 2026-12-21: tags shown in the reader's language (ADR-175, issue 52)
+
+A tag is drawn by the label the user's dictionaries give it: CSV or JSON
+files listed in order in the settings (`tags.labels`), the first that has
+a tag naming it. Shown as the label, the label and the tag, or the tag
+(`tags.shown`). Files, queries, plans, agents and exports have the tag.
+
+Checked, on Linux:
+
+- `just test-changed main` (76 crates): 5,663 of 5,664 tests passed. The
+  one that failed read the order before the filter (`listed_order`) where
+  it meant what the pane shows (`order`); corrected, its file's 4 tests
+  pass. `just lint-changed main` is clean.
+- 100,000 labels are made in 318 ms and one is found in 2.4 µs, in a debug
+  build.
+- **In the window** (a display of its own, lavapipe, the debug build),
+  two dictionaries, the first a JSON object of one entry: the
+  three ways of showing a tag, on tiles, in a wide and a narrow list, in
+  the sidebar and in Properties, which says both names whatever is chosen.
+  The first file listed names a tag both have. The settings list each
+  file by its name over its folder, and a search there finds the setting.
+
+With both shown, an entry's tags first lost their names: in a narrow list
+and on tiles, chips as long as `天蓝发 azure_hair` left room for dots
+alone. The strip now draws the labels alone before it makes any tag a dot
+(`ChipStrip::or_shorter`).
+
+Not checked: a dictionary on a server (its lane is `Reads`', as other
+files'); macOS and Windows, compiled only at the release's full check;
+the chooser that Add File opens; a dictionary of a community's in use;
+the drafts of the new messages, by a speaker of each language.
+
+## 2026-12-21: the user's answers on encryption (ADR-172, ADR-173)
+
+Four of the ten choices left to the user, built as answered:
+
+- **Leaving while a file is edited** (ADR-173, 5): Quit, and closing the
+  last window, ask first; the last save is an action under way, finished
+  without the window. One that cannot be encrypted keeps the program,
+  which asks for the user, where it ended with nothing said.
+- **Passwords of vaults and encrypted images** may be kept in the
+  keyring (ADR-172, 12 and 13), as ADR-088's volumes: off each time,
+  only once it opened, forgotten from the menu.
+- **Agents may ask to decrypt and to edit** (ADR-172, 15), a setting off
+  until the user turns it on, which no agent nor script changes.
+- **The original to the Trash**, offered once its copy is encrypted
+  (ADR-172, 8).
+
+Tried in the real window, on a display and a keyring of its own:
+
+- Quit while editing, each answer; a save arriving while it asks,
+  encrypted; the last window closed with the age key moved away: the
+  copy kept, and offered at the next start.
+- A vault: remembered, a wrong password asked again, opened unasked,
+  forgotten, asked again. A LUKS image through the system's udisks: the
+  same, its loop device let go each time. The password is found in clear
+  in none of Skwir's folders, nor its log.
+- The original moved to the Trash and brought back by Undo; changed since
+  it was encrypted, nothing is moved, and why is said.
+- Over MCP, the setting off: decrypt is listed as no tool and refused;
+  the setting refused to an agent and to `skwir cmd`. On: a proposal
+  reviewed, an edit allowed once, the edited copy's folder refused.
+
+That last showed a fault older than this: an agent's change of a setting
+it may never change (this one, the folders private from agents) asked the
+user, whose yes then changed nothing. A command now says what it refuses
+before anyone is asked (`Declared::refuses_first`).
+
+The review found that `apply_plan`, which builds any registered step
+from data, let an agent propose decrypting with the switch off, under a
+title and a note of its own; a kind of step now carries what its command
+asks (`OpRegistry::for_agents_where`). A test showed it before the fix.
+
+The window showed another: a save that failed was said for a moment, then
+"each save is encrypted again" stood in its place. What stays said is
+now the failure, until a save is encrypted.
+
+Not seen: a Mac's encrypted image kept in its Keychain, compiled only; a
+session's end while a file is edited.
+
+## 2026-12-21: the arrows walk the files over a film in peek (issue #53)
+
+A film or a track arriving in peek or a viewer's window took the
+keyboard, arrows included: Down lowered its volume, unseen, and the walk
+through the files stopped there. Up and Down now always go to the next
+file there; Left and Right do too until the user plays or clicks what is
+shown, then they seek (ADR-164, 8). With Ctrl, Cmd on a Mac, the arrows
+seek and set the volume at once. The panel and the whole screen keep the
+player's keys.
+
+Seen before the change, in a viewer's window: Down over a film changed
+nothing shown, Right sought to 0:05. Tried since in real windows on a
+display of its own (debug build, synthetic films, a track, pictures):
+
+- Peek: Left, Right and Down over a film not played go on; after Space,
+  Right seeks and Down goes on; back on it, Right goes on again.
+- The same in a viewer's window, a film played, left and come back to.
+- `media.autoplay` on: a film playing by itself is walked past with Down,
+  Right and Left; after one click, Right seeks.
+- The whole screen, and the panel's player once clicked: Down goes to no
+  other file, and in the panel Right seeks.
+- An archive's track: the list keeps the arrows, Space plays and M mutes.
+
+That last was wrong at first: the list kept the keyboard and Space closed
+peek, where its hint said it plays. The list now hands the player Space
+and M (`plays`), and the hint says the keys of the side that has the
+keyboard. F1 said Ctrl+Left twice over a film, bound once as `ctrl-left`
+and once as `secondary-left`: it now compares keys as the keymap does
+(`keymap::normal_keys`).
+
+`just lint-changed` and `just frames-check` pass. `just test-changed`:
+1,327 of 1,328, the one failure a test's own ssh-agent asked before it
+listened (`remote_keys`), which passed three times out of three after.
+
+Not tried: a Mac or Windows, a video inside an archive, a screen reader.
+Seen and left: F1's "Select" row shows Left and Right alone in peek
+though Up and Down do the same (a family's row shows one key for each
+action), and a track read from an archive is named "member", with the
+picture of a member shown before it as its cover.
+
+## 2026-12-21: 0.11.0 prepared
+
+Before the release commit, on the code it holds:
+
+- What a start runs was traced again (`just startup-order`, 16 traces):
+  15,850 functions, 16.7 MiB of code.
+- Idle memory, on a hidden sway drawn by the Intel GPU, a session bus of
+  its own: 93.2 MiB of Skwir's own share, the median of three starts
+  (90.4, 94.0, 93.2), of 100 allowed; the first frame in 55 to 61 ms; no
+  CPU used idle. Not measured on the NVIDIA GPU nor on the session's
+  display.
+- GitHub's full checks on 01231f5e8, before issue #53's fix, passed but
+  for the Mac's job, which had no runner and was asked again.
+- `remote_keys`' test of a key's login waited for ssh-agent's socket's
+  file, which is there before the agent listens; it waits for an answer
+  now. The failure, seen once, was not reproduced.
+- The checks on the release commit stopped twice, on tests alone:
+  - `every_diagram_of_a_page_is_drawn`: twelve flowcharts took the
+    unoptimized helper past the ten seconds it gives a page's diagrams,
+    the machine compiling beside it (1.1 s alone; the same failure on one
+    crowded core, the helper saying "the page's diagrams took too long";
+    the release build's helper takes 0.1 s). It draws pies now, a tenth
+    of the work.
+  - `a_picture_skwir_cannot_decode_is_previewed_as_the_system_draws_it`,
+    never run under Wine before: Wine's shell answers any file with one
+    blank pixel (its `GetImage` is a stub). It stops there under Wine and
+    runs whole on Windows, where it passed on GitHub's runner.
+- GitHub's full checks passed whole on that commit (run 50882404854),
+  macOS and arm64 included.
+- On the release commit with those tests fixed (856ffdba3),
+  `release-check` passed whole here (54 min; under Wine one test passed
+  on its second try, Wine crashing as it ended). GitHub's full checks
+  (run 50908475204) passed but for the Mac's job, where
+  `notes_stores`' `tags_added_reach_a_name_holding_tags_once_it_is_set_to_follow_them`
+  failed again, the selection empty after the rename: asked again.
+- GitHub's Mac job on 856ffdba3 passed on its third run: the second
+  failed on `skwir-extend`'s
+  `modules_on_protocol_1_and_2_side_by_side_in_the_reader_s_language`
+  (no module where the build said it put it), the first on the test of
+  tags above.
+- The packages (`release-build`, 3 h 51 min) passed on the second try.
+  The first stopped at arm64's: its build root, moved from another tree,
+  kept that tree's compiled units, older by their dates than a file
+  changed here, so Cargo took them as current (`add_definitions` not
+  found); they were removed. `package-try arch` stood still for about 50
+  minutes: its compilers, about 18, had filled the build queue's swap (4
+  GB) above its memory's soft limit, held there with no error; given 12
+  GB of swap, the limit unchanged, it went on (1 h 37 min).
+- The draft has 100 files, each checked against GitHub's copy.

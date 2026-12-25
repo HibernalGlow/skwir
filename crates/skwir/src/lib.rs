@@ -12,7 +12,7 @@ pub mod view;
 /// Every plugin, in registration order. Each registers its commands,
 /// bindings, menus and places, and can be toggled at runtime through
 /// `plugins.<id>.enabled` in settings. A start of the program takes them
-/// through [`at_start`], which moves what is installed first.
+/// through [`at_start`].
 pub fn plugins() -> Vec<Arc<dyn Plugin>> {
     let mut plugins = built_in();
     // Then those from outside skwir its folders of plugins hold, each
@@ -23,63 +23,42 @@ pub fn plugins() -> Vec<Arc<dyn Plugin>> {
     plugins
 }
 
-/// Where a start says what it could not move ([`at_start`]): among the
-/// window's notices, or on standard error for a start without a window
-/// (`skwir cmd`, `skwir index`), in English, as the command line says
-/// everything.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Told {
-    Notices,
-    StandardError,
-}
-
-/// The plugins a start of the program adds ([`plugins`]), once what an
-/// earlier Skwir kept on a Mac and Windows where this one keeps it no more
-/// is moved (`folders::move_earlier`). Every start takes its plugins
-/// here, the window's, `skwir cmd`'s and `skwir index`'s alike: one that
-/// took them from [`plugins`] alone would look for plugins and read packs
-/// where nothing is yet. [`plugins`] alone is the tests', whose folders
-/// are not the user's.
-pub fn at_start(app: &skwir_core::App, told: Told) -> Vec<Arc<dyn Plugin>> {
-    move_earlier(app, told);
+/// The plugins a start of the program adds ([`plugins`]), once the cache's
+/// keys are where they are to be kept ([`keep_keys`]). Every start takes
+/// its plugins here, the window's, `skwir cmd`'s and `skwir index`'s
+/// alike; [`plugins`] alone is the tests', whose keyring is not the
+/// user's.
+pub fn at_start(app: &skwir_core::App) -> Vec<Arc<dyn Plugin>> {
+    keep_keys(app);
     plugins()
 }
 
-/// [`viewer_plugins`] for a viewer's start, once moved as [`at_start`]
-/// moves: none looks for plugins from outside, but the map reads its
-/// places.
+/// [`viewer_plugins`] for a viewer's start, the keys kept as [`at_start`]
+/// keeps them.
 pub fn viewer_at_start(app: &skwir_core::App) -> Vec<Arc<dyn Plugin>> {
-    move_earlier(app, Told::Notices);
+    keep_keys(app);
     viewer_plugins()
 }
 
-/// Move what an earlier Skwir kept on a Mac and Windows where this one
-/// keeps it no more (`folders::move_earlier`: model packs, plugins from
-/// outside, the map's places), before plugins are looked for and anything
-/// reads what moved, naming what stayed: in a notice whose Show opens the
-/// folder it stayed in, a warning where the user must act and a note where
-/// the next start moves it (`Left::said`), or on standard error, that
-/// folder's path on the line after. Once moved, a start asks whether each old folder is there,
-/// no more. Nothing on Linux. To be let go of at 0.11.0.
-fn move_earlier(app: &skwir_core::App, told: Told) {
-    #[cfg(not(target_os = "linux"))]
-    for left in skwir_core::folders::move_earlier() {
-        for (level, said) in left.said() {
-            match told {
-                Told::Notices => app.notify_with_action(
-                    level,
-                    said,
-                    skwir_core::folders::Left::show_label(),
-                    left.show(),
-                ),
-                Told::StandardError => {
-                    eprintln!("skwir: {}\n  {}", said.english(), left.folder.display());
-                }
-            }
-        }
-    }
-    #[cfg(target_os = "linux")]
-    let _ = (app, told);
+/// Keep the keys of what the cache keeps of encrypted drives in the
+/// desktop's keyring, where they are to be (ADR-172, 3). A drive nothing
+/// can be written on has its key there only where the keyring holds its
+/// passphrase already (ADR-088). A test's app has no keyring.
+fn keep_keys(app: &skwir_core::App) {
+    let weak = app.weak();
+    let opens = move |id: &str| {
+        // Its container's UUID: the kernel writes it without dashes.
+        weak.upgrade().is_some_and(|app| {
+            app.settings
+                .get::<Vec<String>>(skwir_plugin_places::REMEMBERED)
+                .unwrap_or_default()
+                .iter()
+                .any(|uuid| uuid.replace('-', "") == id)
+        })
+    };
+    app.cache
+        .keeper()
+        .use_keyring(Arc::new(skwir_platform::secrets::CacheKeys::new(opens)));
 }
 
 /// What a viewer's program registers (`skwir view`, ADR-151): the plugins
@@ -152,6 +131,7 @@ fn built_in() -> Vec<Arc<dyn Plugin>> {
         Arc::new(skwir_plugin_hex::PreviewPlugin),
         Arc::new(skwir_plugin_git::GitPlugin::default()),
         Arc::new(skwir_plugin_checksums::ChecksumsPlugin::default()),
+        Arc::new(skwir_plugin_encryption::EncryptionPlugin::default()),
         // Duplicates, empty folders, stale downloads: plans to review that
         // trash (ADR-095).
         Arc::new(skwir_plugin_cleaners::CleanersPlugin::default()),

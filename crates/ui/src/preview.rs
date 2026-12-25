@@ -11,6 +11,7 @@ use std::time::SystemTime;
 use skwir_core::inspection::TooLarge;
 use skwir_core::op::EntryRef;
 use skwir_core::preview::{Held, HeldSlot, PreviewInfo, PreviewRequest, WHOLE, WHOLE_FULL};
+use skwir_core::sealed::Scratch;
 use skwir_core::words;
 use skwir_core::words::{Name, Words};
 use skwir_core::workspace::PaneId;
@@ -1171,6 +1172,9 @@ pub struct Autoplay {
     pub pane: PaneId,
     pub id: EntryId,
     pub member: Option<String>,
+    /// Whether the user asked for it (Play, a step from a track playing),
+    /// not `media.autoplay` as it was selected (`MediaState::take_up`).
+    pub asked: bool,
 }
 
 /// Marker type for dragging the panel's left edge (panel at the right).
@@ -2140,7 +2144,7 @@ impl PreviewState {
         content: &EntryRef,
         modified: Option<SystemTime>,
         whole: bool,
-        scratch: PathBuf,
+        scratch: Scratch,
     ) -> HeldSlot {
         let keeps = if whole { WHOLE_FULL } else { WHOLE };
         if let Some((entry, at, slot)) = &self.held
@@ -3135,20 +3139,23 @@ fn picture_written(mime: &str, own: &PreviewRequest) -> bool {
 }
 
 /// Where this process keeps the members it extracted: in the one deletable
-/// cache, under its own pid, so that what a killed process left behind can be
-/// told from what a running one still shows.
-pub(crate) fn members_dir(cache: &Path) -> PathBuf {
-    cache
-        .join("preview-members")
-        .join(std::process::id().to_string())
+/// cache, or the session's runtime folder for a confidential volume's
+/// (ADR-172, 5), under its own pid, so that what a killed process left
+/// behind can be told from what a running one still shows.
+pub(crate) fn members(app: &skwir_core::App) -> Scratch {
+    app.cache.keeper().scratch(MEMBERS)
 }
 
-/// Remove what processes that no longer run left in the cache's per-process
-/// directories: extracted members, and the covers of what they played.
+const MEMBERS: &str = "preview-members";
+
+/// Remove what processes that no longer run left in their own directories,
+/// in the cache and the session's runtime folder: extracted members, and the covers of what they played.
 /// Filesystem work: call it from a worker.
 pub fn sweep_members(cache: &Path) {
-    for directory in ["preview-members", crate::player::COVERS] {
-        sweep(&cache.join(directory));
+    for name in [MEMBERS, crate::player::COVERS] {
+        for directory in skwir_core::sealed::left_behind(cache, name) {
+            sweep(&directory);
+        }
     }
 }
 
@@ -3175,13 +3182,19 @@ fn extract_member(
     request: &PreviewRequest,
     view: &skwir_core::inspection::InspectRequest,
     target: &str,
-    members: &Path,
+    members: &Scratch,
     cancel: &CancelToken,
 ) -> anyhow::Result<Option<Arc<Nested>>> {
-    std::fs::create_dir_all(members)?;
+    // A decrypted file's goes in memory, whatever holds the container
+    // (ADR-172, 5).
+    let within = if previews.members_private(request, view, cancel)? {
+        members.private_of(&request.entry.path)?
+    } else {
+        members.of(&request.entry.path)?
+    };
     let directory = tempfile::Builder::new()
         .prefix("member-")
-        .tempdir_in(members)?;
+        .tempdir_in(within)?;
     let Some(member) = previews.extract(request, view, target, directory.path(), cancel)? else {
         return Ok(None);
     };
@@ -3261,6 +3274,49 @@ fn compute(
         },
         Drawn::Nothing => PreviewContent::Generic,
     }
+}
+
+/// What a provider's picture of `request`'s file is shown as.
+fn provided(preview: skwir_core::preview::Preview, request: &PreviewRequest) -> PreviewContent {
+    let Some(image) = crate::thumbs::to_render_image(&preview.image) else {
+        return PreviewContent::Error(invalid_preview_image());
+    };
+    match preview.info {
+        // Drawn by another program: its own size, not the one drawn, is
+        // what 100% and Properties say.
+        PreviewInfo::Picture { width, height } => PreviewContent::Image {
+            image,
+            width,
+            height,
+            detail: None,
+            document: None,
+            facts: request
+                .held()
+                .map(|held| skwir_platform::exif::details(&held))
+                .unwrap_or_default(),
+            pixels: Pixels::Drawn,
+            ink: crate::backdrop::ink(&preview.image.rgba),
+        },
+        info => PreviewContent::Image {
+            image,
+            width: preview.image.width,
+            height: preview.image.height,
+            detail: Some(info),
+            document: None,
+            facts: Vec::new(),
+            pixels: Pixels::Own,
+            ink: crate::backdrop::ink(&preview.image.rgba),
+        },
+    }
+}
+
+/// Whether the panel decodes `request`'s file itself as a picture
+/// (`drawn_here`): what it may fail to, a provider then asked to draw it
+/// instead.
+fn own_picture(request: &PreviewRequest) -> bool {
+    request
+        .held()
+        .is_ok_and(|held| drawn_here(request.mime.as_deref(), held.head()) == Drawn::Picture)
 }
 
 /// What the panel draws itself of a file no provider showed (`compute`).
@@ -4316,7 +4372,7 @@ impl Shell {
                 .location_title(&skwir_core::Location::from_path(&key.path))
                 .say()
         } else {
-            crate::views::entry::DrawnName::of(entry.shown_name()).to_string()
+            crate::views::entry::DrawnName::of(entry.drawn_name()).to_string()
         };
         // Its name on disk, as Properties says it (ADR-139, 16), wherever
         // the header names it otherwise (a folder the system names, Home, a
@@ -4501,7 +4557,7 @@ impl Shell {
                 .as_deref()
                 .is_some_and(crate::fullscreen::is_picture_type);
             self.preview.info = Info {
-                name: crate::views::entry::DrawnName::of(entry.shown_name()).to_string(),
+                name: crate::views::entry::DrawnName::of(entry.drawn_name()).to_string(),
                 on_disk: crate::views::entry::DrawnName::of(&entry.name).to_string(),
                 type_fallback: crate::typenames::fallback_of(&entry),
                 mime,
@@ -4529,6 +4585,7 @@ impl Shell {
                     pane: key.pane,
                     id: key.id,
                     member: None,
+                    asked: false,
                 });
             }
             self.preview.version = Some(version.clone());
@@ -4879,9 +4936,15 @@ impl Shell {
         let Some(here) = self.preview.here.as_ref() else {
             return Target::Nothing;
         };
-        // Gone to and not read yet: not known.
+        // Gone to and not read yet: not known. Read, and not there any more
+        // (a drive let go of, a vault locked): nothing, never a wait that
+        // nothing ends.
         let Some(entry) = here.entry.clone() else {
-            return Target::NotYet;
+            return if here.answers == 0 {
+                Target::NotYet
+            } else {
+                Target::Nothing
+            };
         };
         let seen = listing_version
             .wrapping_mul(31)
@@ -5096,7 +5159,7 @@ impl Shell {
         // Playing on whatever its new name says (ADR-136): what it decides
         // is the new name's.
         self.preview.named = Some(Named::of(entry));
-        self.preview.info.name = crate::views::entry::DrawnName::of(entry.shown_name()).to_string();
+        self.preview.info.name = crate::views::entry::DrawnName::of(entry.drawn_name()).to_string();
         self.preview.info.on_disk = crate::views::entry::DrawnName::of(&entry.name).to_string();
         // A folder's icon may be its name's (one named for what it holds).
         self.preview.info.icon = self.icons.entry_icon(entry, || Some(key.path.clone()), 48);
@@ -5212,8 +5275,13 @@ impl Shell {
                     }
                 );
             let autoplay = !picture && self.preview.autoplay_matches();
-            if autoplay {
-                self.preview.autoplay = None;
+            let asked = if autoplay {
+                self.preview.autoplay.take().is_some_and(|wish| wish.asked)
+            } else {
+                false
+            };
+            if asked && matches!(result.media, Some(Media::Opened(_) | Media::Pinned)) {
+                self.preview.media.take_up();
             }
             match result.media {
                 Some(Media::Opened(session)) => {
@@ -5377,7 +5445,10 @@ impl Shell {
             self.preview.media.state.position = at;
         }
         let focus = cx.focus_handle();
+        // Not from a container's list of members (an archive's), whose
+        // arrows go on through them; but to pause what was asked to play.
         if self.preview.peek
+            && (self.preview.media.is_taken_up() || !self.container_has_keyboard(window, cx))
             && self
                 .preview
                 .peek_focus
@@ -5491,7 +5562,7 @@ impl Shell {
             &content,
             version.modified,
             self.preview.inspection.request.whole,
-            members_dir(self.app.cache.root()),
+            members(&self.app),
         );
         // A book laid out into pages is at the size chosen for it, else at
         // Reading's (ADR-117); what a request that opens it asks is what it
@@ -5573,7 +5644,7 @@ impl Shell {
         let nested_tx = self.preview.nested_tx.clone();
         let stand_in_tx = self.preview.stand_in_tx.clone();
         let app = Arc::clone(&self.app);
-        let members = members_dir(self.app.cache.root());
+        let members = members(&self.app);
         let previews = Arc::clone(&self.app.previews);
         let wake = self.waker();
         let is_dir = entry.is_dir();
@@ -6194,36 +6265,7 @@ impl Shell {
                     previews.render(&request, &cancel)
                 };
                 let content = match result {
-                    Ok(Some(preview)) => match crate::thumbs::to_render_image(&preview.image) {
-                        // Drawn by another program: its own size, not the
-                        // one drawn, is what 100% and Properties say.
-                        Some(image) => match preview.info {
-                            PreviewInfo::Picture { width, height } => PreviewContent::Image {
-                                image,
-                                width,
-                                height,
-                                detail: None,
-                                document: None,
-                                facts: request
-                                    .held()
-                                    .map(|held| skwir_platform::exif::details(&held))
-                                    .unwrap_or_default(),
-                                pixels: Pixels::Drawn,
-                                ink: crate::backdrop::ink(&preview.image.rgba),
-                            },
-                            info => PreviewContent::Image {
-                                image,
-                                width: preview.image.width,
-                                height: preview.image.height,
-                                detail: Some(info),
-                                document: None,
-                                facts: Vec::new(),
-                                pixels: Pixels::Own,
-                                ink: crate::backdrop::ink(&preview.image.rgba),
-                            },
-                        },
-                        None => PreviewContent::Error(invalid_preview_image()),
-                    },
+                    Ok(Some(preview)) => provided(preview, &request),
                     Ok(None) => compute(
                         &request,
                         &path,
@@ -6269,6 +6311,26 @@ impl Shell {
                         &cancel,
                     ),
                     Err(e) => failure_content(e),
+                };
+                let content = match content {
+                    // A picture the panel failed to decode itself (a photo
+                    // the system's decoder refused in the HEIF helper,
+                    // which decoded a sample of its kind), drawn as one it
+                    // does not decode is, where a provider draws it
+                    // (ADR-174); else what the failure says.
+                    PreviewContent::Error(error)
+                        if !is_dir && !cancel.is_cancelled() && own_picture(&request) =>
+                    {
+                        match previews.instead_of_own(&request, &cancel) {
+                            Ok(Some(preview)) => provided(preview, &request),
+                            Ok(None) => PreviewContent::Error(error),
+                            Err(drawn) => {
+                                tracing::debug!("a picture not drawn instead: {drawn:#}");
+                                PreviewContent::Error(error)
+                            }
+                        }
+                    }
+                    content => content,
                 };
                 let content = match content {
                     // A picture not drawn, written as text (an SVG): its
@@ -7525,6 +7587,7 @@ impl Shell {
             }
             // Same gate as the seek bar: a non-seekable stream ignores keys.
             if self.preview.media.state.seekable {
+                self.preview.media.take_up();
                 self.media_send(
                     skwir_core::media::Control::Seek(
                         (self.preview.media.state.position + delta).max(0.),
@@ -9277,7 +9340,7 @@ pub(crate) fn frame(shell: &Shell, interactive: bool) -> gpui::Stateful<gpui::Di
         })
         .when_some(
             shell.preview.media.focus.as_ref().filter(|_| interactive),
-            |d, focus| d.track_focus(focus).key_context("MediaPlayer"),
+            |d, focus| d.track_focus(focus).key_context(shell.player_keys()),
         )
 }
 
@@ -9407,9 +9470,13 @@ pub(crate) fn content_area(
             shell.preview.media.focus.as_ref().filter(|_| interactive),
             |d, focus| {
                 let focus = focus.clone();
-                d.on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                    window.focus(&focus, cx);
-                })
+                d.on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _, window, cx| {
+                        this.preview.media.take_up();
+                        window.focus(&focus, cx);
+                    }),
+                )
             },
         )
         .child(inner)
@@ -11483,7 +11550,7 @@ impl PeekPress {
 }
 
 /// The centered peek overlay, or `None`.
-pub fn render_peek(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
+pub fn render_peek(shell: &Shell, window: &Window, cx: &mut Context<Shell>) -> Option<AnyElement> {
     if !shell.preview.peek {
         return None;
     }
@@ -11492,11 +11559,25 @@ pub fn render_peek(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement>
     }
     let theme = cx.global::<Theme>().clone();
     let focus = shell.preview.peek_focus.clone()?;
-    let hint = if shell.shows_player() {
+    // Beside a container's list, every arrow is the list's while it has the
+    // keyboard, and the player's once that has it (`Shell::player_keys`).
+    let listed = shell.members_play();
+    let hint = if listed && !shell.container_has_keyboard(window, cx) {
         words!(
             preview_peek_player_keys =
                 "Space play/pause · arrows seek · M mute · F fullscreen · Escape exit",
-            note = "What a screen reader hears of peek playing a sound or a film: what its keys do. Space, M, F and Escape are keys."
+            note = "What a screen reader hears of peek playing a sound or a film of an archive: what its keys do. Space, M, F and Escape are keys."
+        )
+    } else if shell.shows_player() && shell.preview.media.is_taken_up() && !listed {
+        words!(
+            preview_peek_player_seek_keys = "Space play/pause · Left and Right seek · Up and Down to move · M mute · F fullscreen · Escape exit",
+            note = "What a screen reader hears of peek playing a sound or a film: what its keys do; to move is to the next file. Space, Left, Right, Up, Down, M, F and Escape are keys."
+        )
+    } else if shell.shows_player() {
+        words!(
+            preview_peek_player_walk_keys =
+                "Space play/pause · arrows to move · M mute · F fullscreen · Escape exit",
+            note = "What a screen reader hears of peek showing a sound or a film not played yet: what its keys do; to move is to the next file. Space, M, F and Escape are keys."
         )
     } else if shell.fullscreen_shows().is_some() {
         words!(
@@ -11745,6 +11826,38 @@ mod tests {
         zoomed_offset,
     };
     use skwir_core::workspace::{PaneId, Selection};
+
+    /// What a skwir cut short left written in the clear goes as the next
+    /// one starts (ADR-172, 5), wherever the system has it written; what a
+    /// running one shows stays.
+    #[test]
+    fn what_a_killed_skwir_wrote_out_is_removed_and_a_running_ones_kept() {
+        let tmp = tempfile::tempdir().unwrap();
+        #[allow(clippy::disallowed_methods)] // A test's own program, ended.
+        let mut ended = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("--list")
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        ended.wait().unwrap();
+        // The session's folder too: both are swept alike.
+        let left = skwir_core::sealed::left_behind(tmp.path(), super::MEMBERS);
+        assert_eq!(left.len(), 2, "the cache, and where it is in the clear");
+        let of = |directory: &std::path::Path, pid: u32| {
+            let folder = directory.join(pid.to_string());
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join("a member"), b"clear").unwrap();
+            folder
+        };
+        for directory in left {
+            let killed = of(&directory, ended.id());
+            let running = of(&directory, std::process::id());
+            super::sweep(&directory);
+            assert!(!killed.exists(), "{killed:?}");
+            assert!(running.exists(), "{running:?}");
+            std::fs::remove_dir_all(running).unwrap();
+        }
+    }
 
     /// A switch to another file holds what the file left shows
     /// (`Showing`): traded out of the state and back whole, drawn as the
@@ -12161,7 +12274,7 @@ mod tests {
     #[test]
     fn flipping_between_two_files_reads_neither_again() {
         let dir = tempfile::tempdir().unwrap();
-        let scratch = dir.path().join("scratch");
+        let scratch = super::Scratch::from(dir.path().join("scratch"));
         let (a, b) = (dir.path().join("l'été.txt"), dir.path().join("b c.txt"));
         std::fs::write(&a, "one").unwrap();
         std::fs::write(&b, "two").unwrap();
@@ -12828,7 +12941,7 @@ mod tests {
                 read_as,
                 "{which} in a folder"
             );
-            let members = dir.path().join("members");
+            let members = super::Scratch::from(dir.path().join("members"));
             let member = extract_member(
                 &previews,
                 &request,

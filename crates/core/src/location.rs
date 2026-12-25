@@ -941,9 +941,13 @@ impl Crumb {
         }
     }
 
-    /// The crumb, standing for `tag`.
+    /// The crumb, standing for `tag`: one that is its entry says it as a
+    /// tag is said (`Words::tag`), its name still the tag's own.
     #[must_use]
     pub fn of_tag(mut self, tag: crate::metadata::TagRef) -> Self {
+        if self.name.is_some() {
+            self.label = crate::words::Words::tag(tag.name.as_str());
+        }
         self.tag = Some(tag);
         self
     }
@@ -1408,11 +1412,22 @@ impl SortKey {
     /// is `metadata` (`needs`, `Needs::met_by`), or what it reads on
     /// demand (`field`); a name always. What a sort waits for, and asks to
     /// be read, is this alone, of an entry it applies to (`applies_to`): a
-    /// search's hits, stat-ed by its walk, sort by size at once.
+    /// search's hits, stat-ed by its walk, sort by size at once, and an
+    /// entry being created (`op::arriving`) already carries its dates
+    /// without a stat (`keys::SIZE` not set yet).
     pub fn has_read(self, metadata: &crate::entry::Metadata) -> bool {
-        match self.field() {
-            Some(field) => metadata.value(field).is_some(),
-            None => self.needs().met_by(metadata),
+        use crate::entry::keys;
+        if let Some(field) = self.field() {
+            return metadata.value(field).is_some();
+        }
+        if self.needs().met_by(metadata) {
+            return true;
+        }
+        match self {
+            SortKey::Modified => metadata.value(keys::MODIFIED).is_some(),
+            SortKey::Created => metadata.value(keys::CREATED).is_some(),
+            SortKey::Accessed => metadata.value(keys::ACCESSED).is_some(),
+            _ => false,
         }
     }
 

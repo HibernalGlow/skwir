@@ -43,7 +43,16 @@ places_mounting = A montar…
 places_no_passphrase_kept = O Skwir não guarda nenhuma frase-passe para este volume
 
 # draft
+places_open_image_description = Anexar uma imagem de disco (ISO, imagem de disco bruta, .dmg de Mac, disco virtual) como volume, desbloqueá-la onde estiver encriptada (LUKS, imagem encriptada de Mac), montá-la e mostrá-la; no Windows o sistema monta-a
+
+# draft
+places_open_in_veracrypt_description = Entregar um ficheiro de volume do VeraCrypt ao VeraCrypt, cuja própria janela pede a sua palavra-passe e o monta
+
+# draft
 places_open_locked_description = Desbloquear um volume encriptado com a frase-passe que o porta-chaves guarda para ele, ou com a que o utilizador escrever (propondo lembrá-la), ou pela caixa de diálogo do próprio sistema onde este a pede; em seguida, montá-lo e abri-lo
+
+# draft
+places_opening_image = A abrir…
 
 # draft
 places_passphrase_forgotten = A frase-passe foi esquecida

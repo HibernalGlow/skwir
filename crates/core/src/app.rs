@@ -643,6 +643,8 @@ pub struct App {
     /// the user gave them, and what is said (a language), each of which
     /// changes a root's row.
     roots_seen: parking_lot::Mutex<Option<(u64, u64, u64)>>,
+    /// The places on encrypted volumes this run keeps sealed.
+    pub(crate) locked: crate::locked::Kept,
 }
 
 /// What the rules were made from: the settings' revision and what the
@@ -747,8 +749,14 @@ impl App {
             lifetime,
             roots: Arc::default(),
             roots_seen: parking_lot::Mutex::new(None),
+            locked: crate::locked::Kept::default(),
         });
+        app.seal_by_choice();
         app.register_provider("core", Arc::new(PathProvider));
+        app.register_provider(
+            "core",
+            Arc::new(crate::locked::Provider::new(Arc::downgrade(&app))),
+        );
         // A folder listed follows what Skwir's own plans move, it or a
         // folder above it, where no watch tells.
         crate::fs::follow_plans_of(&app.executor);
@@ -906,6 +914,7 @@ impl App {
         // General's own settings before the tabs': a page shows its
         // settings in the order they are declared.
         crate::settings::register(&app);
+        crate::sealed_choice::register(&app);
         crate::orders::register(&app);
         crate::tabs::register(&app);
         crate::keymap::declare(&app.settings, app.weak());
@@ -1038,6 +1047,39 @@ impl App {
         self.notes.declared(owner, write);
         self.notes.register(owner, store);
         self.apply_notes_settings();
+    }
+
+    /// Keep what the cache keeps of encrypted drives' files as the user
+    /// chose, and say it the first time a key is written on one, which may
+    /// not be theirs (ADR-172, 3).
+    fn seal_by_choice(&self) {
+        use crate::sealed::Keeping;
+        use crate::settings::ENCRYPTED_PREVIEWS;
+        let keeper = self.cache.keeper();
+        let weak = self.weak();
+        keeper.choose_by(move |id| {
+            let Some(app) = weak.upgrade() else {
+                // Going: nothing more is written anywhere.
+                return Keeping::Memory;
+            };
+            crate::sealed_choice::chosen(&app, id)
+        });
+        let weak = self.weak();
+        keeper.on_written(move |volume| {
+            let (Some(app), Some(point)) = (weak.upgrade(), volume.points.first()) else {
+                return;
+            };
+            let name = point.file_name().unwrap_or(point.as_os_str());
+            app.notify_about_setting(
+                NotifyLevel::Info,
+                words!(
+                    app_cache_key_written = "Skwir wrote a small hidden file on { $drive }: the key that protects the previews it keeps of it",
+                    drive = crate::words::Folder(name.to_string_lossy().into_owned()),
+                    note = "A message the first time Skwir keeps previews of an encrypted drive, with a button opening the setting that chooses otherwise. drive: the drive's name."
+                ),
+                ENCRYPTED_PREVIEWS,
+            );
+        });
     }
 
     /// Bring the stores' policy in line with the Tags and notes page.
@@ -2068,6 +2110,10 @@ impl App {
         if going.is_cancelled() {
             return Ok(false);
         }
+        // A pane that waited for this volume shows its place in it.
+        let waited = self.waited_for(self.pane_location(pane), location);
+        let in_place = in_place || waited.is_some();
+        let location = waited.as_ref().unwrap_or(location);
         let location = &self.reached_in(pane, location)?;
         let opening = Opening {
             going: Some(going),
@@ -3947,8 +3993,8 @@ impl App {
     }
 
     /// The folders whose files never leave this machine, as the settings
-    /// say now (`permissions::Privacy`), a path on a remote looked at in
-    /// its lane.
+    /// say now (`permissions::Privacy`), and the encrypted volumes open; a
+    /// path on a remote looked at in its lane.
     pub fn privacy(&self) -> crate::permissions::Privacy {
         let now = self.ruled();
         let privacy = {
@@ -3964,7 +4010,9 @@ impl App {
                 }
             }
         };
-        privacy.looked_at_by(self.scheduler.clone())
+        privacy
+            .looked_at_by(self.scheduler.clone())
+            .with_volumes(Arc::clone(self.cache.keeper()))
     }
 
     /// What the rules are made from now.
@@ -5669,6 +5717,38 @@ pub struct ApplyPlanArgs {
     pub plan: PlanData,
 }
 
+/// The plan `data` says. An agent's is held to what the user lets agents
+/// ask (`op::OpRegistry::for_agents_where`), as the commands that make such
+/// steps are: refused while it is off, whatever the plan is called; on,
+/// always reviewed, under what allowing it means, not the agent's words.
+fn plan_given(app: &App, data: &crate::op::PlanData) -> anyhow::Result<Plan> {
+    let mut plan = Plan::from_data(data, &app.ops)?;
+    if crate::permissions::agent_call().is_none() {
+        return Ok(plan);
+    }
+    let mut note: Option<Words> = None;
+    for (kind, rule, steps) in app.ops.agents_where(data) {
+        let setting = app.settings.spec(rule.setting);
+        anyhow::ensure!(
+            setting.is_some() && app.settings.get::<bool>(rule.setting) == Some(true),
+            words!(
+                app_plan_agents_off = "a `{ $kind }` step is the user's alone: they can let agents ask for it with { $setting }, in Skwir's Settings",
+                kind = kind,
+                setting = words::Named(
+                    setting
+                        .map_or_else(|| Words::as_written(rule.setting), |setting| setting.title)
+                ),
+                note = "Read by agents: why the plan they wrote is refused. The identifier of a kind of step, as typed, and the title of the setting, off, that would let agents ask for it."
+            )
+        );
+        note.get_or_insert_with(|| (rule.note)(steps));
+    }
+    if let Some(note) = note {
+        plan = plan.with_note(note).asking_review();
+    }
+    Ok(plan)
+}
+
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct PlanDiffArgs {
     pub plan: PlanData,
@@ -7345,7 +7425,7 @@ mod builtin {
                 app_plan_diff_description = "Dry-run a plan and return what each step would do"
             ),
             |a, app| {
-                let plan = Plan::from_data(&a.plan, &app.ops)?;
+                let plan = plan_given(app, &a.plan)?;
                 Ok(Outcome::Value(serde_json::to_value(
                     plan.diff(&app.companions),
                 )?))
@@ -7363,7 +7443,7 @@ mod builtin {
             words!(
                 app_apply_plan_description = "Apply a plan given as data (plan): as any command's, the caller applies it, at once for the user's own gesture, after review for an agent"
             ),
-            |a, app| Ok(Outcome::Plan(Plan::from_data(&a.plan, &app.ops)?)),
+            |a, app| Ok(Outcome::Plan(plan_given(app, &a.plan)?)),
         )
         .plans();
 

@@ -32,17 +32,14 @@ Binding, from ADR-000 (AGENTS.md has the working rules):
 6. **Agent-ready:** commands are data, plans before apply, stable
    identity (ADR-049), metadata with provenance.
 
-## Current status (2026-12-15)
+## Current status (2026-12-21)
 
 - **Where:** named Skwir (skwir.org, application id `org.skwir.skwir`),
-  version 0.10.0 not released yet: prepared as 0.9.4, its checks passed
-  and its packages were built on 2026-12-15, after the reviews of
-  2026-12-12 and 2026-12-14 and the user's calls (a Mac's files with no
-  Cut); the user then held it back for more commits (STATUS-LOG,
-  2026-12-15), and on 2026-12-18 named it 0.10.0, as it breaks a Mac's
-  Cut and brings much; the move of what 0.9.3 kept elsewhere
-  (`folders::move_earlier`) goes from 0.11.0;
-  0.9.3 released 2026-12-11 on GitHub, the AUR and Homebrew's tap, its
+  version 0.11.0 being prepared: encrypted files, drives and vaults
+  (ADR-172, ADR-173), the system's picture decoders (ADR-174), tags shown
+  by labels (ADR-175), arm64 Linux (ADR-171), skwird 0.4.0;
+  0.10.0 released 2026-12-19, the first signed (ADR-170) and with patches
+  (ADR-169); 0.9.3 released 2026-12-11 on GitHub, the AUR and Homebrew's tap, its
   repositories with the site's next push, its search by meaning an
   unfinished preview, off by default; 0.9.2 2026-12-07; 0.9.1 2026-12-06; 0.9.0 2026-12-04; 0.8.0 2026-11-30, the first with the Linux packages split by
   group (ADR-041 amended); 0.7.2 2026-11-27, carrying skwird 0.3.0;
@@ -59,8 +56,8 @@ Binding, from ADR-000 (AGENTS.md has the working rules):
   closed, as is much that no phase planned ([Built beyond the
   plan](#built-beyond-the-plan)).
 - **Next:** the user's review of the French drafts and a
-  speaker's of the Simplified Chinese, the Italian, and the Brazilian
-  and European Portuguese ([words in every language](#words-in-every-language-adr-139), step G);
+  speaker's of the Simplified Chinese, the Italian, the Brazilian
+  and European Portuguese, and the Russian ([words in every language](#words-in-every-language-adr-139), step G);
   then skwird's steps (ADR-050) and
   Phase 7, which the user put after the release (2026-10-07). [Remote folders](#remote-folders)
   were built on 2026-10-21 (ADR-077): what they leave is in their
@@ -1713,6 +1710,11 @@ Xvfb (Alt+P, Alt+S twice, Alt+T, Escape, F6's round, Alt+M with nothing
 to play), a screenshot of the outline and the quiet selection; the UI's
 tests; clippy; the catalogs' check.
 
+Amended 2026-12-21 (issue #53): in peek and a viewer's window the arrows
+walk the files over a film or a track as over any file. Up and Down always;
+Left and Right until it is played or clicked, then they seek; with Ctrl
+they are the player's.
+
 ## Headings in the columns (ADR-131 amended, 2026-12-06)
 
 Asked by the user: the columns view grouped its files but drew no
@@ -1789,6 +1791,65 @@ Gathered on 2026-10-20 from the notes of this plan and of
 may have covered one: check the source before starting it. Work that
 closes an item removes its line; work that leaves one adds it here.
 
+**Encrypted files and vaults** (2026-12-20, ADR-172, accepted):
+
+- **Skwir leaves in its cache what a locked volume held:** thumbnails
+  and a film's frame, and markers naming files with none, of a LUKS
+  drive or a gocryptfs folder shown while open (reproduced 2026-12-20,
+  `docs/STATUS-LOG.md`). Step A of ADR-172 mends it, and comes first:
+  what is kept is sealed with a key on the drive, or in the
+  keyring, as the user chooses. Built on Linux: the rule, the sealing of
+  thumbnails, previews, frames, conversions and fields, and the setting.
+  Members and covers written out go in the session's runtime folder, and
+  tools work in memory. Files encrypted one by one (fscrypt, EFS) are
+  kept in memory, and macOS and Windows tell their encrypted volumes
+  through the platform (`diskutil`, `hdiutil`; the shell's BitLocker
+  property, VeraCrypt's device). Its messages are drafted in the six
+  languages offered. Left of it: what Skwir's own cache kept before of
+  such drives, under names that say nothing of them (only a new
+  `cache::LAYOUT` would clear it, for everyone); macOS and Windows are
+  compiled only (Wine has no BitLocker), and `diskutil`'s `FileVault`
+  key and `hdiutil`'s plist are read as Apple documents them, never
+  seen; what is kept in memory of a fscrypt folder stays until the
+  mounts change or Skwir quits, though its key was removed; and the
+  tags index learns the tags of such files as any (a drive's go apart).
+- **Steps B to F built** (2026-12-21, overnight, the user's word: the
+  most conservative choice taken where the ADR left one, each listed
+  for the user): a plugin of its own, `encryption` (Tools), and the
+  places plugin's images. An age or OpenPGP file's card (format, for
+  whom, whether a key is here; age's type is Skwir's own,
+  `application/vnd.age`, xdg-mime patch 0005) and its contents shown,
+  decrypted as the row opens into the runtime folder; signatures beside
+  a file checked by GnuPG with the keys here; Encrypt (a passphrase, or
+  for the user: their age identity, else their GnuPG key) and Decrypt
+  Here (the user's alone) as plans; gocryptfs vaults unlocked, shown in
+  Devices and locked by Eject, Cryptomator's handed to it; Open as
+  Volume for disk images (udisks' loop device, LUKS unlocked by its
+  passphrase; `hdiutil` on a Mac; Windows' own opener) and Open in
+  VeraCrypt; Edit Contents (ADR-173): a clear copy in memory, encrypted
+  again at each save. Checked with the real tools in scratch homes
+  (age's passphrase through descriptor 3, age identities, GnuPG
+  decrypting and signatures good, bad and without the key, a gocryptfs
+  vault opened, refused while in use and locked, a LUKS image attached
+  and unlocked through udisks), and in the window on a display of its
+  own, but gpg's passphrases, Cryptomator and VeraCrypt. Left of them: folders
+  encrypted (a tar streamed); New Vault…; a folder's recipients (`.age-recipients`, `.gpg-id`);
+  minisign; udisks' own TCRYPT unlock; an image of a whole disk, its
+  partitions shown as drives; `.dmg`, `.vhd` and `.vhdx` images on
+  Linux; the vault's test on GitHub's runners, which have no gocryptfs;
+  Undo of an edit (ADR-173, 6); OpenPGP files for a
+  passphrase edited; age's passphrase files and gocryptfs vaults on
+  Windows (`not_yet`); macOS and Windows compiled only.
+- **The user's answers to those choices built** (2026-12-21): a vault's
+  password and an encrypted image's passphrase remembered in the keyring
+  where asked (ADR-088's way, one code); leaving while a file is edited
+  asked about, its last save then under way as a copy is (ADR-173, 5);
+  a switch only the user turns that lets agents ask to decrypt and to
+  edit (ADR-172, 15); the original offered to the Trash once encrypted
+  (ADR-172, 8). Left: Forget for a Mac's image (its volume's place does
+  not know the image's UUID); a vault's password forgotten while it is
+  locked, which has no place to hold the menu (the command does it).
+
 **A file of the desktop's colors** (2026-12-18):
 
 - **Not seen in a real Mandara session** (ADR-071, amended
@@ -1800,11 +1861,8 @@ closes an item removes its line; work that leaves one adds it here.
 **Patches for copies others update** (2026-12-18, ADR-169,
 `docs/update-patches.md`):
 
-- **Not published yet:** 0.10.0 is the first release to carry the
-  `.tar.zst`, `update.json` and the sets (from 0.9.3 back to 0.7.2);
-  `release-build` has not run the step on a tag. Its parts were run
-  for real: the step on GitHub's releases with 0.9.3 standing for the
-  new one, and a set applied to an unpacked 0.9.2 by `skwir-delta apply`.
+- **Published since 0.10.0** (2026-12-19): the `.tar.zst`,
+  `update.json` and the sets, from 0.9.3 back to 0.8.0.
 - **A restart after an update is said, not offered** (ADR-142,
   amended 2026-12-18): the notice has no Restart button, as a new
   program started while this one ends would hand its launch to it. A Nix
@@ -1823,18 +1881,29 @@ closes an item removes its line; work that leaves one adds it here.
   encrypts them by scrypt under the password manager's. Signing and checking were run with keys of the tests'
   own, and the hand check of `docs/RELEASING.md` on a sums file signed
   so.
-- **The earlier releases' signatures:** `update-patches` checks what it
-  downloads against `SHA256SUMS` and GitHub's digest; from 0.11.0, whose
-  earlier releases are signed, it checks their signatures too.
 - **Mandara** verifies Ed25519 today (`ring`); its SLH-DSA check waits
   for its side (RustCrypto's `slh-dsa` verified ours).
-- **aarch64 Linux,** considered for 0.11.0 (the user's word, 2026-12-18,
-  asked by Mandara): the release is built on x86-64, its tarball and
-  AppImage carry native helpers built for it, its packages are tried in
-  x86-64 roots, and skwird would need its own; GitHub's arm64 runners
-  would try it. Proposed in ADR-171 (2026-12-18), with a lighter musl
-  tarball explored and measured before it is published; its choices
-  wait for the user.
+- **aarch64 Linux** (ADR-171, asked by Mandara; the user's choices of
+  2026-12-20): the AppImage and the tarball, cross-built here and tried
+  on GitHub's `ubuntu-22.04-arm` runner, passed there on 2026-12-21.
+  Left: `smoke`, `a11y-check`, `frames-check` and the test suite on
+  arm64 (`check.py` alone runs there); a machine with a GPU, as the
+  runner has none; the `.deb`, `.rpm` and `skwir-bin`; skwird, once a
+  release of it publishes arm64. The lighter musl tarball is explored
+  and measured before anything of it is published.
+- **What 0.11.0's build found** (2026-12-22, STATUS-LOG):
+  - `package-try arch` builds with every core (makepkg's cargo, about 18
+    compilers), past the build queue's memory; the AppImage's build is
+    held to 4 (`CARGO_BUILD_JOBS`). Held to a few too, and the queue's
+    swap for its exclusive jobs (4 GB) looked at again.
+  - A build root moved from another tree kept Cargo's units of that
+    tree, older by their dates than files changed here: `appimage.sh`
+    copies the tree with its files' dates, so Cargo took them as current.
+    A root goes to another tree without its `target`s.
+  - On a Mac, `skwir-extend`'s
+    `modules_on_protocol_1_and_2_side_by_side_in_the_reader_s_language`
+    once found no module where a build said it put it (`common::built`):
+    tests building one module side by side, most likely.
 - **Mandara's updater reads no set yet:** its `update.json` schema 1
   names one file a release; a set (`kind: "tree"`) needs its updater to
   apply the entries to the folder (issue #47).
@@ -1948,20 +2017,14 @@ compiled only, the readers tested on Linux). Step 4, the guard at
 compile time (ADR-035 amended, 6): `skwir_core::xdg`'s folders compile
 on Linux alone, so `check-cross` named every caller elsewhere and each
 answers its system's way; what stays every system's says why by its
-name (the type database's, the tools' that keep `~/.config` on a Mac,
-Skwir's own files `until_moved`); Usage's reclaim marks on a Mac named
+name (the type database's, the tools' that keep `~/.config` on a Mac); Usage's reclaim marks on a Mac named
 its caches and trash on the way. Then plugins, model packs and the
 map's places in the system's folder off Linux (`folders::installed`:
-Application Support, the local application data), 0.9.3's
-`~/.local/share/skwir` moved from as Skwir starts, Windows' bookmarks
-to Skwir's settings (`folders::bookmarks`) and its built grammars to
-the local folder (`folders::grammars`) alike; what stays is named, with
-Show, and only the new folders are read (2026-12-12).
+Application Support, the local application data), Windows' bookmarks
+in Skwir's settings (`folders::bookmarks`) and its built grammars in
+the local folder (`folders::grammars`), 2026-12-12; 0.10.0 alone moved
+there what 0.9.3 kept elsewhere, and 0.11.0 no longer does.
 Left, in the order the user approved:
-- from 0.11.0, let go of that move
-  (`folders::move_earlier`, which every start asks through
-  `skwir::at_start` and `viewer_at_start`, the user's word of
-  2026-12-12, its release named 2026-12-18): a start until then asks whether the old folder is there;
 - the table's rows built 2026-12-12 (STATUS-LOG), most compiled only,
   to be tried on GitHub's runners once pushed (the user's call): the
   index's While idle pace and the harvest's lowest priority off Linux;
@@ -2309,7 +2372,8 @@ kept file is not held to its own file.
   `RENAME_PARTNER` (2026-12-03): passed run again; not read. Again on
   2026-12-15 (run 49541495196): `notes_stores`'
   `tags_added_reach_a_name_holding_tags_once_it_is_set_to_follow_them`,
-  the selection empty 5 s after a plan renamed the file.
+  the selection empty 5 s after a plan renamed the file; again on
+  2026-12-21, on 0.11.0's release commit (run 50908475204).
 
 **Phase 7 after the review before 0.9.0** (2026-12-04, at the freeze,
 9c66e764; Phase 7's own status says what was built). The index: texts already kept in the fields' cache for files of a folder made
@@ -2878,6 +2942,26 @@ sharpened as a zoom (`Cover::Side`), not decoded for that room; a page
 of a document at 400 % checked at two device pixels a pixel (its parts
 drawn, none refused), the zoom back out not tried in a window.
 
+**Tags shown in the reader's language (ADR-175, issue 52)**: built
+2026-12-21. CSV or JSON files the user lists in order (`tags.labels`) say
+what tags are called; they are drawn by it, alone or with the tag
+(`tags.shown`), and found by either; the tag stays the data everywhere.
+Left: a printed listing and a metadata column's text name the tag itself;
+labels typed in Skwir, tag by tag, not wanted so far.
+
+**Pictures the system decodes (ADR-174, issue 51)**: built 2026-12-20,
+the night it was asked. The preview of a picture Skwir reads no other way
+asks the system's thumbnail (Quick Look, the shell's) on macOS and
+Windows; the HEIF helper decodes with ImageIO and WIC there, carried by
+both packages; a family's types read only where a picture of it decodes
+as Skwir runs the helper. Left: the helper on Windows tried on a PNG
+alone (no HEIF, HEVC or AV1 extension on GitHub's runner or under
+Wine); a region of a tiled HEIC decoded whole on macOS and Windows; the
+system's other types (JPEG 2000, a raw file ImageIO develops, a
+Photoshop file's composite) at full size by the same helper, previewed
+by the system's thumbnail meanwhile; a full-size photo on a real Mac
+(issue 51's reporter offers to try a build on Apple silicon).
+
 **Pictures at the pixels they cover: the next one** (comic and PDF pages done as ADR-147, the formats below as ADR-148, 2026-11-22; asked by the user
 on 2026-11-21, to be done right after the preview's pictures, steps 1–4
 of `docs/STATUS-LOG.md` 2026-11-21). Measured that day: in release, a
@@ -2896,8 +2980,7 @@ time).
   is the one a picture of one tile takes, which the tests take), nor a
   picture its file crops (`clap`, decoded whole: no fixture writes one);
   the AppImage's helper tried only in its Ubuntu 22.04 root (its check),
-  not on other distributions; Windows' WIC and macOS's ImageIO for HEIC
-  and AVIF; a raw file whose JPEG hides in its maker note (Olympus's
+  not on other distributions; a raw file whose JPEG hides in its maker note (Olympus's
   ORF), Canon's CRW, Sigma's X3F; a raw file never tried from a real
   camera (synthetic containers laid out as each maker's are); the AVIF
   decoder never tried on Debian's split plugins. After the reviews of
@@ -3632,7 +3715,8 @@ drafts and `it.po` (`docs/glossary-it.md`'s "For the reviewer"; #14,
 which the next release's notes name, and of the European Portuguese
 drafts and `pt_PT.po` (`docs/glossary-pt-PT.md`'s "For the reviewer";
 2026-12-03), a regional catalog over the Brazilian one, which no one
-who speaks it has read; Hosted Weblate, on
+who speaks it has read, and of the Russian drafts and `ru.po`
+(`docs/glossary-ru.md`'s "For the reviewer"; #50, 2026-12-20); Hosted Weblate, on
 hold until its Libre plan can be asked (a project three months old with
 contributors), translations coming as pull requests meanwhile; a real
 right-to-left catalog and its review (only the pseudo-language `ar-XB`
@@ -4521,6 +4605,8 @@ ADR-102)**:
 **From F1 by topic** (ADR-100, 2026-10-27):
 - F1 is not walked by `just a11y-check`: what a screen reader hears of it
   is unchecked.
+- A row of several actions shows one key for each: "Select" in peek shows
+  Left and Right, though Up and Down do the same there (seen 2026-12-21).
 
 **From the menus' overhaul** (ADR-099, 2026-10-27):
 - A submenu's row is not said to open one on Linux: AccessKit's AT-SPI
@@ -4595,6 +4681,9 @@ above; each with the design its fixer proposed):
   into its folder (ADR-059 amended 2026-11-14) extracts the whole archive
   into its staging folder however little it places (the helper takes no
   list of members); the dialog gives no time for a folder it makes.
+- A track in an archive (seen 2026-12-21, issue #53): shown as "member",
+  the name of the file it is extracted to, not its own; its cover is the
+  picture of a member shown before it, found beside it.
 - Text documents (2026-10-03, ADR-030): `.fodt`, presentations and
   spreadsheets as text, find beyond the part shown, links to bookmarks in
   another part.
@@ -6848,9 +6937,15 @@ agents' English, data or what leaves the window (`Words::say_plain`).
   otherwise, over the Brazilian catalog, in `tools/words/regions` with
   the Brazilian words it says otherwise, drafted by four agents from
   `docs/glossary-pt-PT.md`; a reader's catalogs follow CLDR's parent
-  locales (Angola and Mozambique read Portugal's). Left: the user's
+  locales (Angola and Mozambique read Portugal's). Russian came as a
+  pull request on 2026-12-19 (#50: the glossary, every `ru.ftl`,
+  `ru.po`), its catalogs drafted again the next day by a model from the
+  glossary, settled first (`docs/glossary-ru.md`, `ru` in
+  `tools/words/grammar` with its `in+` form: «в Корзине», «на Полке»),
+  for a speaker of Russian to review. Left: the user's
   review of the French drafts in the window (and `fr.po`'s nine), a
-  review of the Chinese, the Italian and both Portuguese, Weblate.
+  review of the Chinese, the Italian, both Portuguese and the Russian,
+  Weblate.
   - A glossary settled with the user first: Skwir's terms, and French
     typography (« », U+202F before `; : ! ?`).
   - Every crate's `fr.ftl`, drafted by a model crate by crate as each is

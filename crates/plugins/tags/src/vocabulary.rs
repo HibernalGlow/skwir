@@ -6,7 +6,7 @@
 //! user gave, and writes only when a tag is used or a new one is seen, on
 //! a worker.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -42,6 +42,10 @@ struct Known {
     /// The color a file last gave it (a Mac's Finder tag's), by name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     given: Option<String>,
+    /// Seen or given on encrypted volumes alone (ADR-172, 15): never
+    /// written, and forgotten as a volume goes.
+    #[serde(skip)]
+    apart: bool,
 }
 
 impl Known {
@@ -55,6 +59,8 @@ struct Inner {
     /// By the tag's lowercase form: tags ignore case.
     known: HashMap<String, Known>,
     loaded: bool,
+    /// Forgotten before the cache answered: not taken from it.
+    forgotten: HashSet<String>,
     /// Moves whenever what [`Vocabulary::known`] answers may have: a
     /// caller keeping what it made of it keys on it.
     generation: u64,
@@ -100,11 +106,15 @@ impl Vocabulary {
         let stored: Vec<Known> = self
             .slot
             .as_ref()
-            .and_then(|slot| slot.get(KEY))
+            .and_then(|slot| slot.ours().get(KEY))
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default();
         let mut inner = self.inner.lock();
+        let forgotten = std::mem::take(&mut inner.forgotten);
         for k in stored {
+            if forgotten.contains(&k.name.to_lowercase()) {
+                continue;
+            }
             let entry = inner.known.entry(k.name.to_lowercase());
             let known = entry.or_insert_with(|| k.clone());
             known.used = known.used.max(k.used);
@@ -119,21 +129,53 @@ impl Vocabulary {
 
     /// Tags a listing showed. Writes only when one is new.
     pub fn saw(self: &Arc<Self>, tags: &[String]) {
-        if self.touch(tags, false) {
+        if self.touch(tags, false, false) {
             self.write_soon();
         }
+    }
+
+    /// Tags seen (or given, `used`) on an encrypted volume: known while it
+    /// is open, never written.
+    pub fn met_apart(&self, tags: &[String], used: bool) {
+        self.touch(tags, used, true);
+    }
+
+    /// An encrypted volume went: the tags only met on them are forgotten,
+    /// and met again where another still open shows them.
+    pub fn forget_apart(&self) {
+        let mut inner = self.inner.lock();
+        inner.known.retain(|_, known| !known.apart);
+        inner.generation += 1;
+    }
+
+    /// Forget `tags`, those of an encrypted volume that was as any folder
+    /// until now: offered again as one is met.
+    pub fn forget(self: &Arc<Self>, tags: &[String]) {
+        self.let_go(tags);
+        self.write_soon();
+    }
+
+    fn let_go(&self, tags: &[String]) {
+        let mut inner = self.inner.lock();
+        for tag in tags.iter().map(|tag| tag.to_lowercase()) {
+            inner.known.remove(&tag);
+            if !inner.loaded {
+                inner.forgotten.insert(tag);
+            }
+        }
+        inner.generation += 1;
     }
 
     /// Tags the user gave.
     pub fn used(self: &Arc<Self>, tags: &[String]) {
         if !tags.is_empty() {
-            self.touch(tags, true);
+            self.touch(tags, true, false);
             self.write_soon();
         }
     }
 
     /// Record `tags` now; whether one of them was new.
-    fn touch(&self, tags: &[String], used: bool) -> bool {
+    fn touch(&self, tags: &[String], used: bool, apart: bool) -> bool {
         let at = now();
         let mut inner = self.inner.lock();
         // When each was last seen or used orders what `known` answers.
@@ -147,8 +189,14 @@ impl Vocabulary {
                     used: 0,
                     seen: 0,
                     given: None,
+                    apart,
                 }
             });
+            // Met elsewhere too: kept as any other.
+            if known.apart && !apart {
+                known.apart = false;
+                new = true;
+            }
             if used {
                 known.used = at;
             } else {
@@ -183,7 +231,7 @@ impl Vocabulary {
                     && known.given.as_deref() != Some(*color)
                 {
                     known.given = Some((*color).to_owned());
-                    changed = true;
+                    changed |= !known.apart;
                 }
             }
             changed
@@ -210,6 +258,7 @@ impl Vocabulary {
         Arc::new(Vocabulary {
             inner: Mutex::new(Inner {
                 loaded: true,
+                forgotten: HashSet::new(),
                 ..Inner::default()
             }),
             slot: None,
@@ -266,11 +315,11 @@ impl Vocabulary {
             if !inner.loaded {
                 return;
             }
-            let known: Vec<&Known> = inner.known.values().collect();
+            let known: Vec<&Known> = inner.known.values().filter(|k| !k.apart).collect();
             serde_json::to_vec(&known)
         };
         if let Ok(bytes) = bytes
-            && let Err(error) = slot.put(KEY, &bytes)
+            && let Err(error) = slot.ours().put(KEY, &bytes)
         {
             tracing::debug!(%error, "tags: the vocabulary was not written");
         }
@@ -284,9 +333,8 @@ mod tests {
     fn vocabulary() -> Vocabulary {
         Vocabulary {
             inner: Mutex::new(Inner {
-                known: HashMap::new(),
                 loaded: true,
-                generation: 0,
+                ..Inner::default()
             }),
             slot: None,
             app: Weak::new(),
@@ -298,8 +346,8 @@ mod tests {
     #[test]
     fn used_tags_come_first_and_case_does_not_make_a_new_one() {
         let v = vocabulary();
-        assert!(v.touch(&["Work".into(), "home".into()], false));
-        assert!(!v.touch(&["work".into()], false), "the same tag");
+        assert!(v.touch(&["Work".into(), "home".into()], false, false));
+        assert!(!v.touch(&["work".into()], false, false), "the same tag");
         v.inner.lock().known.get_mut("home").unwrap().used = 5;
         assert_eq!(v.known(), ["home", "Work"]);
         v.inner.lock().known.get_mut("work").unwrap().used = 9;
@@ -311,7 +359,11 @@ mod tests {
     #[test]
     fn tags_alike_stand_as_names_are_ordered() {
         let v = vocabulary();
-        v.touch(&["Zeta".into(), "étoile".into(), "alpha".into()], false);
+        v.touch(
+            &["Zeta".into(), "étoile".into(), "alpha".into()],
+            false,
+            false,
+        );
         for known in v.inner.lock().known.values_mut() {
             known.seen = 1;
         }
@@ -321,7 +373,7 @@ mod tests {
     #[test]
     fn the_color_a_file_gave_a_tag_is_remembered_with_it() {
         let v = Arc::new(vocabulary());
-        v.touch(&["Rouge".into()], false);
+        v.touch(&["Rouge".into()], false, false);
         v.given(&[("ROUGE".into(), "red"), ("unknown".into(), "blue")]);
         assert_eq!(v.given_color("rouge").as_deref(), Some("red"));
         assert_eq!(v.given_color("unknown"), None, "only for a tag seen");
@@ -331,7 +383,7 @@ mod tests {
     fn it_forgets_the_oldest_past_its_bound() {
         let v = vocabulary();
         let tags: Vec<String> = (0..AT_MOST + 5).map(|i| format!("t{i}")).collect();
-        v.touch(&tags, false);
+        v.touch(&tags, false, false);
         assert_eq!(v.inner.lock().known.len(), KEPT);
     }
 
@@ -352,12 +404,13 @@ mod tests {
                         used: i + 1,
                         seen: 0,
                         given: None,
+                        apart: false,
                     },
                 );
             }
         }
         for i in 0..AT_MOST {
-            v.touch(&[format!("seen{i}")], false);
+            v.touch(&[format!("seen{i}")], false, false);
         }
         let inner = v.inner.lock();
         assert!(inner.known.len() <= AT_MOST);
@@ -382,11 +435,12 @@ mod tests {
                         used: u64::try_from(i).unwrap() + 1,
                         seen: 0,
                         given: None,
+                        apart: false,
                     },
                 );
             }
         }
-        v.touch(&["only seen".into()], false);
+        v.touch(&["only seen".into()], false, false);
         let inner = v.inner.lock();
         assert_eq!(inner.known.len(), KEPT);
         assert!(!inner.known.contains_key("only seen"), "seen alone: first");
@@ -409,18 +463,19 @@ mod tests {
                         used: 0,
                         seen: i as u64 + 1,
                         given: None,
+                        apart: false,
                     },
                 );
             }
         }
         let len = || v.inner.lock().known.len();
-        v.touch(&["new0".into()], false);
+        v.touch(&["new0".into()], false, false);
         assert_eq!(len(), KEPT);
         for i in 1..=AT_MOST - KEPT {
-            v.touch(&[format!("new{i}")], false);
+            v.touch(&[format!("new{i}")], false, false);
         }
         assert_eq!(len(), AT_MOST, "none forgotten below the bound");
-        v.touch(&["new-last".into()], false);
+        v.touch(&["new-last".into()], false, false);
         assert_eq!(len(), KEPT);
         let inner = v.inner.lock();
         assert!(inner.known.contains_key("new-last"));
@@ -429,5 +484,44 @@ mod tests {
             "the tags seen now outlive the old ones"
         );
         assert!(!inner.known.contains_key("old0"), "the oldest forgotten");
+    }
+
+    /// A tag met on encrypted volumes alone is offered while one is open,
+    /// never written, and forgotten as it goes; met elsewhere, it is a tag
+    /// like any other.
+    #[test]
+    fn a_tag_of_an_encrypted_volume_is_never_written() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = skwir_core::cache::Cache::new(tmp.path().to_path_buf());
+        let of = || Vocabulary {
+            slot: Some(cache.namespace("tags")),
+            ..vocabulary()
+        };
+        let v = of();
+        v.touch(&["work".into()], false, false);
+        v.met_apart(&["private".into(), "work".into()], true);
+        v.met_apart(&["both".into()], false);
+        v.touch(&["both".into()], false, false);
+        assert_eq!(v.known().len(), 3);
+        v.write();
+        let again = of();
+        again.load();
+        let mut kept = again.known();
+        kept.sort();
+        assert_eq!(kept, ["both", "work"]);
+        v.forget_apart();
+        assert_eq!(v.known().len(), 2, "gone with its volume");
+        // A volume told apart after its tags were kept as any: forgotten,
+        // before what is kept was read as after.
+        let again = of();
+        again.inner.lock().loaded = false;
+        again.let_go(&["Both".into()]);
+        again.load();
+        assert_eq!(again.known(), ["work"]);
+        again.let_go(&["work".into()]);
+        again.write();
+        let last = of();
+        last.load();
+        assert!(last.known().is_empty());
     }
 }

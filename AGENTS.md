@@ -440,11 +440,7 @@ working in an area, also read that area's rules (see
   (ADR-035, 6): a caller off Linux answers its system's way. What stays
   every system's says why by its name: `xdg::type_database_dirs` (the
   type database), `xdg::tools` (git, bat, Helix, fish, rclone: tools
-  that keep `~/.config` on a Mac too), `xdg::until_moved` (where 0.9.3
-  kept Skwir's own files as on Linux off Linux: what is installed, and
-  Windows' bookmarks; moved from as Skwir starts, `folders::move_earlier`,
-  name by name and nothing removed, Windows' bookmarks merged, or copied
-  where `XDG_CONFIG_HOME` makes GTK's file shared).
+  that keep `~/.config` on a Mac too).
   What is installed into Skwir (plugins, packs, the map's places, the
   grammars it builds) is in `folders::installed`, the system's folder.
   Windows' bookmarks are Skwir's own, kept with its settings
@@ -708,7 +704,10 @@ working in an area, also read that area's rules (see
   its text, or one the arrows chose), `planning` (while a plan is worked
   out for the window, `shell/planning.rs`), `choosing` (while the window
   answers another program's dialog, ADR-141), `typing` (while a name
-  typed to find a file shows), `folders` (on a folder unfolding in the
+  typed to find a file shows), `walks` and `unplayed` (a player in peek or
+  a viewer, whose arrows walk the files: Up and Down, and all four until
+  it is played, `docs/invariants/media.md`), `plays` (an archive's list
+  of files beside the player of one of them), `folders` (on a folder unfolding in the
   sidebar, the Folders pane's, ADR-154 and ADR-155, in place of `split`), and a place by its
   token (`pane`, `address`, `palette`, `sidebar`,
   `preview`, `menu`…, each listed once in `keymap::PLACES` with its key

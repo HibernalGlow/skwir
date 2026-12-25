@@ -4207,6 +4207,9 @@ keymap_flag_place = 在标签或其他位置上
 keymap_flag_planning = 正在制定计划时
 
 # draft
+keymap_flag_plays = 显示其中的视频或音频时
+
+# draft
 keymap_flag_reference = 在说明其接受内容的字段中
 
 # draft
@@ -4232,6 +4235,12 @@ keymap_flag_sweep = 随光标移动而选择时
 
 # draft
 keymap_flag_typing = 键入名称以查找文件时
+
+# draft
+keymap_flag_unplayed = 在速览或文件查看器中尚未播放时
+
+# draft
+keymap_flag_walks = 在速览或文件查看器中
 
 # draft
 keymap_go_home = 转到您的主文件夹
@@ -4693,6 +4702,21 @@ layout_split_rows = 上下分屏
 
 # draft
 layout_split_side = 左右分屏
+
+# draft
+leaving_editing_close = 结束编辑并关闭
+
+# draft
+leaving_editing_detail = Skwir 只有在运行时才会加密您在那里保存的内容。请先保存更改并关闭该应用程序：之后在那里保存的内容都会丢失。
+
+# draft
+leaving_editing_keys = 按 Enter 结束编辑
+
+# draft
+leaving_editing_question = 仍在编辑：{ $files }
+
+# draft
+leaving_editing_quit = 结束编辑并退出
 
 # draft
 links_inside_folder = { $path }是{ $container }中的文件夹
@@ -6048,6 +6072,12 @@ preview_peek_keys = 空格或 Esc：关闭 · 方向键：移动
 preview_peek_player_keys = 空格：播放/暂停 · 方向键：跳转 · M：静音 · F：全屏 · Esc：退出
 
 # draft
+preview_peek_player_seek_keys = 空格：播放/暂停 · 左右键：跳转 · 上下键：切换文件 · M：静音 · F：全屏 · Esc：退出
+
+# draft
+preview_peek_player_walk_keys = 空格：播放/暂停 · 方向键：切换文件 · M：静音 · F：全屏 · Esc：退出
+
+# draft
 preview_peek_said = { $facts }。{ $hint }
 
 # draft
@@ -6906,6 +6936,9 @@ records_edit = 编辑
 records_edit_title = 编辑{ $record }
 
 # draft
+records_file_not_text = 未添加 { $file }：其名称不是文本，设置无法保存
+
+# draft
 records_filter = 筛选
 
 # draft
@@ -7042,6 +7075,9 @@ renamebulk_title = 重命名 { $count } 个项目
 
 # draft
 restart_dialog = 另一个程序正在等待其“打开”或“保存”对话框的回应，Skwir 无法重新启动：请先回应它
+
+# draft
+restart_editing = 正在编辑加密文件时 Skwir 无法重新启动：请先结束编辑
 
 # draft
 restart_no_program = Skwir 无法确定其程序所在位置：请退出后自行启动它

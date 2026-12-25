@@ -463,6 +463,9 @@ app_back = Indietro
 app_back_description = Vai alla posizione precedente
 
 # draft
+app_cache_key_written = Skwir ha scritto un piccolo file nascosto su { $drive }: la chiave che protegge le anteprime che ne conserva
+
+# draft
 app_cancel_in = Annulla ciò che è in corso in una cartella
 
 # draft
@@ -695,6 +698,9 @@ app_passphrase = Passphrase
 
 # draft
 app_password = Password
+
+# draft
+app_plan_agents_off = un passaggio `{ $kind }` è riservato all’utente: può permettere agli agenti di chiederlo con { $setting }, nelle Impostazioni di Skwir
 
 # draft
 app_plan_diff = Anteprima piano
@@ -935,6 +941,63 @@ command_unknown = comando sconosciuto `{ $command }`
 
 # draft
 command_with_args = { $title } ({ $args })
+
+# draft
+encrypted_forget_previews = Dimentica le anteprime di un’unità crittografata
+
+# draft
+encrypted_forget_previews_description = Elimina le miniature e le anteprime che Skwir conserva di un’unità o di una cassaforte crittografata aperta, e la chiave che le protegge, sull’unità o nel portachiavi
+
+# draft
+encrypted_forget_previews_locked = Questa unità è bloccata o non collegata
+
+# draft
+encrypted_forget_previews_menu = Dimentica anteprime in cache
+
+# draft
+encrypted_previews_as_in_settings = Come nelle impostazioni
+
+# draft
+encrypted_previews_choice = Anteprime in cache
+
+# draft
+encrypted_previews_command = Scegli come conservare le anteprime di un’unità crittografata
+
+# draft
+encrypted_previews_command_description = Conserva le miniature e le anteprime di un’unità o di una cassaforte crittografata diversamente da quanto dice l’impostazione, o di nuovo come dice
+
+# draft
+encrypted_previews_drive = Chiave sull’unità
+
+# draft
+encrypted_previews_forgotten = Le anteprime conservate di { $drive } sono state dimenticate
+
+# draft
+encrypted_previews_keyring = Chiave nel mio portachiavi
+
+# draft
+encrypted_previews_left_readable = Le miniature di { $drive } e i nomi dei suoi file ora possono essere letti su questo computer mentre l’unità è bloccata
+
+# draft
+encrypted_previews_left_readable_unnamed = Le miniature di questa unità e i nomi dei suoi file ora possono essere letti su questo computer mentre è bloccata
+
+# draft
+encrypted_previews_memory = Non conservate
+
+# draft
+encrypted_previews_not_forgotten = Le anteprime conservate di { $drive } non sono state dimenticate: { $error }
+
+# draft
+encrypted_previews_not_saved = Il modo in cui sono conservate le anteprime di questa unità non è stato salvato: { $error }
+
+# draft
+encrypted_previews_not_yet = La protezione delle anteprime delle unità crittografate non è ancora disponibile su { $system }
+
+# draft
+encrypted_previews_open = Non protette
+
+# draft
+encrypted_previews_submenu = Anteprime in cache
 
 # draft
 entry_kept_elsewhere = { $count ->
@@ -1303,12 +1366,6 @@ exec_undo_held_waiting = { $title } non può essere annullato da solo: { $other 
 exec_undone_already = { $title } è già annullato
 
 # draft
-folders_left_in_use = { $count ->
-        [1] { $names } è rimasto dove lo teneva una versione precedente di Skwir: è in uso. Skwir lo sposta al prossimo avvio.
-       *[other] { $names } sono rimasti dove li teneva una versione precedente di Skwir: sono in uso. Skwir li sposta al prossimo avvio.
-    }
-
-# draft
 folders_not_private = { $path } non è riservata al solo utente
 
 # draft
@@ -1508,6 +1565,15 @@ keymap_where = Dove
 
 # draft
 keymap_where_description = Dove funzionano i tasti: vuoto per ovunque, pane per l’elenco dei file, con condizioni come selection, single, dir, file, folder
+
+# draft
+locked_place_locked = { $volume } è bloccato o non collegato
+
+# draft
+locked_place_title = Una cartella su { $volume }
+
+# draft
+locked_place_unlock = Sblocca { $volume }
 
 # draft
 name_quote_close = »
@@ -2595,6 +2661,33 @@ settings_drop_asks_description = I file rilasciati in una cartella senza alcun t
 settings_drop_asks_description_more = Disattiva per spostarli all’interno di un’unità e copiarli su un’altra. In entrambi i casi Maiusc sposta, Ctrl copia e Ctrl+Maiusc collega.
 
 # draft
+settings_encrypted_previews = Anteprime delle unità crittografate
+
+# draft
+settings_encrypted_previews_description = Come Skwir conserva le miniature e le anteprime di un’unità o di una cassaforte crittografata, affinché nessuno le veda qui mentre è bloccata.
+
+# draft
+settings_encrypted_previews_description_more = Con la chiave sull’unità, vi viene scritto un piccolo file nascosto; nel tuo portachiavi, sull’unità non viene scritto nulla. Non protette: le miniature e i nomi dei file possono essere visti qui mentre l’unità è bloccata.
+
+# draft
+settings_encrypted_previews_drive = Chiave sull’unità
+
+# draft
+settings_encrypted_previews_keyring = Chiave nel mio portachiavi
+
+# draft
+settings_encrypted_previews_memory = Non conservate
+
+# draft
+settings_encrypted_previews_of = Le unità crittografate le cui anteprime sono conservate diversamente, per il loro identificativo
+
+# draft
+settings_encrypted_previews_open = Non protette
+
+# draft
+settings_encrypted_previews_warning = Le miniature delle unità crittografate e i nomi dei loro file possono essere letti su questo computer mentre le unità sono bloccate.
+
+# draft
 settings_expected_boolean = atteso true o false
 
 # draft
@@ -3039,6 +3132,9 @@ settings_unreadable_unsaved = { $file ->
         [data] Le tue ricerche salvate, le etichette fissate e i colori delle etichette non hanno potuto essere letti ({ $why }), quindi Skwir è partito senza di essi e questa volta non salva nulla lì.
        *[settings] Le tue impostazioni non hanno potuto essere lette ({ $why }), quindi Skwir è partito con quelle predefinite e questa volta non salva nulla lì.
     }
+
+# draft
+settings_users_alone = solo l’utente cambia { $setting }, nelle Impostazioni di Skwir
 
 # draft
 shrink_lossless = Senza perdite
@@ -3612,24 +3708,3 @@ op_trash_holds_another = il cestino ora contiene un altro { $name }
 
 # draft
 op_trash_needs_access = Skwir ha bisogno dell’Accesso completo al disco per leggere il cestino: attivalo per Skwir in Impostazioni di Sistema, poi riapri Skwir
-
-# draft
-folders_left_more = { $count ->
-        [1] un altro
-       *[other] altri { $count }
-    }
-
-# draft
-folders_left_show = Mostra
-
-# draft
-folders_left_taken = { $count ->
-        [1] { $names } è rimasto dove lo teneva una versione precedente di Skwir: dove Skwir lo tiene ora ce n’è già uno con quel nome. Spostalo o rimuovilo tu.
-       *[other] { $names } sono rimasti dove li teneva una versione precedente di Skwir: dove Skwir li tiene ora ce n’è già uno per ciascun nome. Spostali o rimuovili tu.
-    }
-
-# draft
-folders_left_unmoved = { $count ->
-        [1] { $names } è rimasto dove lo teneva una versione precedente di Skwir: non è stato possibile spostarlo in { $to }, dove Skwir lo tiene ora. Spostalo tu per continuare a usarlo.
-       *[other] { $names } sono rimasti dove li teneva una versione precedente di Skwir: non è stato possibile spostarli in { $to }, dove Skwir li tiene ora. Spostali tu per continuare a usarli.
-    }

@@ -539,6 +539,92 @@ configuration names is run, and nothing is written to it.
   drive mounted for you has an eject button, which writes out what is
   pending and unmounts it; while a copy of Skwir's is still under way
   there, Eject names it and unmounts nothing.
+- **What an encrypted drive or vault leaves here.** Skwir
+  keeps thumbnails and previews of its files as it does of any, encrypted,
+  so that they are there at once the next time and nobody reads them
+  while the drive is locked. Their key is a small hidden file on the
+  drive (`.skwir-cache-key`). For a drive that is somebody else's, choose
+  Key in my keyring, which writes nothing on it, or Not kept: in Settings,
+  Previews of encrypted drives, for every drive, or in one drive's menu,
+  Cached Previews. Forget Cached Previews there deletes the key and what
+  it protects. Not protected keeps them as any file's: pictures and names
+  can then be read here while the drive is locked. A tab left on such a
+  drive is kept for the next start by the drive's name alone. Its files
+  are in no index and shown to no agent, and it has no Index Its Names.
+  Thumbnails an earlier Skwir left in the desktop's cache are deleted as
+  the drive is first opened; deleting is not erasing, and a backup of
+  your home folder may still hold them. Other programs keep their own.
+  Files encrypted one by one (an fscrypt folder on Linux, EFS on
+  Windows) have their previews kept in memory alone, unless the setting
+  says Not protected. On macOS and Windows this is new and less tried:
+  a drive is known encrypted as `diskutil` and `hdiutil` (a Mac) or
+  Explorer (BitLocker's padlock) and VeraCrypt say.
+- **Encrypted files** (with age or GnuPG installed; the Encryption
+  plugin, among Tools). A file encrypted with age (`.age`) or OpenPGP
+  (`.gpg`, `.pgp`, `.asc`) says in its preview for whom it is
+  encrypted, and whether a key here opens it; open its row to see what
+  it holds, asked its passphrase if one opens it. It is written out in
+  memory on Linux; on macOS and Windows a readable copy is on the system
+  disk, in your own temporary folder, while it is shown or edited (as
+  what you open inside an archive on an encrypted drive is). Encrypt, in a file's menu, makes an
+  encrypted copy beside it: With a Passphrase…, or For Me (the age
+  identity chosen in Settings, Privacy, else your GnuPG key); age is
+  used unless Settings says GnuPG or age is missing. Decrypt Here
+  writes a readable copy beside it; Undo puts that copy in the Trash,
+  where it stays readable until emptied. Edit Contents opens what an
+  encrypted file holds in its usual application, and each time you
+  save there, the file is encrypted again as it was; Done, in the
+  notice that stays meanwhile, ends it and removes the readable copy,
+  as quitting Skwir does (closed, Edit Contents brings the notice
+  back). If the encrypted file was changed by another program meanwhile,
+  or cannot be written, your changes are kept and a notice shows them,
+  at the next start too. A file that could not be encrypted again for
+  everyone who opens it cannot be edited: one for several age keys, as
+  age does not say whose they are, one for a key that is not in your
+  keyring, or one GnuPG made for a passphrase. Use Decrypt Here, then
+  Encrypt. Quitting Skwir, or closing its last window, while you edit
+  such a file asks first: save and close it in its application, then
+  choose Finish editing. If Skwir is stopped before your last save was
+  encrypted, the readable copy is kept and offered at each start: on
+  Linux until you log out, on macOS and Windows until you move or delete
+  it, readable on the system disk meanwhile. The original of a file you
+  encrypt stays readable where it was. Move Original to Trash, beside
+  Undo once it is encrypted, moves it there, unless it changed since or
+  its encrypted copy is gone; it can be read in the Trash until you empty
+  it, and a deleted file can sometimes still be recovered.
+  Agents and scripts can encrypt (a plan, reviewed). An agent cannot
+  decrypt or edit unless you turn on Let agents ask to decrypt files, in
+  Settings, Privacy: it then asks each time, you allow each request and
+  type any passphrase, and once a file is decrypted in a folder the agent
+  can read it. It never sees the copy you edit. The switch covers agents
+  connected to Skwir, not scripts or programs run on this computer, which
+  can decrypt with your keys as you can. Folders cannot be encrypted yet.
+- **Signatures.** A file with a signature beside it (`.sig`, `.asc`)
+  says in Properties whether GnuPG finds it signed, by whom, and
+  whether the file changed since; only keys already in your keyring
+  are used, none is fetched. A file over 256 MiB, or on a server, is
+  checked when you press Check.
+- **Vaults.** A gocryptfs vault opens from its `gocryptfs.conf`'s menu
+  (Unlock Vault), its password asked; Remember in the keyring keeps it
+  there, and the vault then opens without asking while your keyring is
+  open, for any program of your session too. Forget Password, in the open
+  vault's menu, removes it. A vault moved elsewhere is asked again. It
+  shows among the devices, and
+  its eject button locks it again (refused while a program uses it).
+  A Cryptomator vault (`vault.cryptomator`) opens in Cryptomator.
+  Turning the plugin off locks what is not in use. Skwir does not open
+  gocryptfs vaults on Windows yet.
+- **Disk images.** Open as Volume, in an image's menu, attaches it as a
+  drive and shows it: `.iso` and `.img` everywhere, `.dmg` on a Mac,
+  `.vhd` and `.vhdx` on Windows. On Linux it is udisks that does, its
+  passphrase asked where it is LUKS; on a Mac `hdiutil`; on Windows,
+  Explorer's own. Remember in the keyring keeps an image's passphrase as
+  a drive's, for copies of that image too; on a Mac, remove it in
+  Keychain Access, as Skwir cannot forget it there yet. A plain
+  image is opened read only on Linux and a Mac, as opening it otherwise
+  changes the file; an encrypted one can be written in. An image of a
+  whole disk, with its partitions, is not opened yet. A VeraCrypt file (`.hc`, `.tc`) opens in
+  VeraCrypt (Open in VeraCrypt), whose window asks its password.
 - **A folder whose drive or server goes** stays in its pane, which says
   the drive was unmounted or removed, or the server disconnected, with
   Mount (Unlock for a locked drive, Connect for a server) and Go Home.
@@ -785,6 +871,21 @@ and the comment.
     ("With sub-tags"; at the top, every tagged file). Words filter as
     you type; `content:` and other terms that read the files search the
     tag when you press `Enter`.
+- **Tags in your language.** Where files are tagged in another language
+  (`blue_hair`), add a dictionary in Settings › Tags and notes › Tag
+  translations (under More settings), and Skwir shows its translations
+  (`蓝发`) wherever it draws a tag. Your files keep their tags, and so do
+  searches: typing either one after `#`, or in the tag editor, finds the
+  tag. Translated tags shows the translation, both, or the tag; pointing
+  at a tag always says both. Skwir comes with no dictionary.
+  - A dictionary is a file of yours, read again when it changes: a CSV
+    file (UTF-8) with a tag and its translation on each line, or a JSON
+    object of them. With more columns, the first line names them: `tag`
+    or `name`, and `translation`, `label` or `description`; a JSON list
+    of records names its fields the same.
+  - Add several, and the first in the list that has a tag names it: put a
+    file of your own corrections above a large one. Drag them to change
+    their order.
 - **Copies keep them**: tags, rating, comment and where a download came
   from, even onto a drive without attributes (Settings › Tags and
   notes). A move always keeps them.
@@ -800,7 +901,8 @@ and the comment.
 ## Previews
 
 `Space` peeks at a file (the arrows walk the files, `Space` or `Escape`
-closes); held, it peeks until let go. `F11` (or `Ctrl+Shift+Space`) opens the preview panel, which
+closes; on a film or a track `Space` plays it instead, and
+[its keys](previews.md#keys) say the rest); held, it peeks until let go. `F11` (or `Ctrl+Shift+Space`) opens the preview panel, which
 follows the selection. Each kind of file has its tools in the panel's
 bar. Skwir previews text and code, Markdown, tables, structured data,
 PDFs and office documents, books, comics, e-mail, notebooks, pictures,
@@ -988,7 +1090,8 @@ steps do; for the AppImage, make a link named `skw` to it. Windows has
 none: run `skwir.exe view` from the folder Skwir is installed in.
 
 - **Stepping:** the arrows go to the next file of its folder, in the
-  order Skwir shows that folder in. Given several files
+  order Skwir shows that folder in (over a film or a track you play,
+  Up and Down do, and Left and Right seek). Given several files
   (`skw *.jpg`), they go through those.
 - **Back and Forward:** a link in a document to another file shows that
   file there; `Alt+←` goes back to the one you came from, and `Alt+→`
@@ -1114,7 +1217,7 @@ Settings are grouped by subject, whichever plugin brings them:
 | General | The language Skwir speaks (Automatic, your system's, else English; French, Italian, Brazilian and European Portuguese and Simplified Chinese are drafts so far, which the window says), what Skwir does at startup and with folders other programs open in it, on Linux whether it is the default file manager and answers other programs' Open and Save dialogs ([below](#skwir-for-other-programs)), with tabs, the split and the path above the files, with what you drag and drop, and what is new after an update (Updates) |
 | Appearance | How it looks: theme, your desktop's colors or Skwir's palettes, the font, the text's size (the whole window's, and the file views' of their own), icons, dates |
 | Folders and views | The order of folders and files, how sizes are counted (Decimal, a thousand bytes to a kilobyte as disks are sold; or Binary, 1024), the grid, the list's columns, thumbnails |
-| Tags and notes | The tags the sidebar suggests, tags kept when copying, companion files, and where tags, ratings and comments are read and written |
+| Tags and notes | The tags the sidebar suggests, tags kept when copying, companion files, dictionaries of your tags in your language, and where tags, ratings and comments are read and written |
 | Reading | How documents, books, comics, Markdown, text and code read, and the engine that reads each kind |
 | Pictures and media | The slideshow, audio and video playback, 3D models, the maps' background |
 | Terminal | The terminal's shell and history, and the shell commands on the selection run in |
@@ -1536,14 +1639,14 @@ Settings › General › Updates turns that off.
 | Settings | `~/.config/skwir/settings.toml` |
 | The window as you left it: its shape, tabs, the hints shown. What the Updates plugin keeps: the newest version you ran (What's new), and for a copy downloaded from the website, when it was first seen, asked and checked, and the new version it told | `~/.local/state/skwir/state.toml` |
 | What you made in Skwir: saved searches, pinned tags, tags' colours and exclusive categories | `~/.local/share/skwir/data.toml`, kept even when the settings file is read-only |
-| The cache | `~/.cache/skwir`: delete it whenever you like, Skwir rebuilds what it needs |
+| The cache | `~/.cache/skwir`: delete it whenever you like, Skwir rebuilds what it needs; what it holds of an encrypted drive is encrypted |
 | Thumbnails it makes | On Linux, the desktop's cache (`~/.cache/thumbnails`), shared unless Thumbnails › Share generated thumbnails is off; on a Mac and Windows, Skwir's cache, which keeps 512 MB of them at most |
 | Tags, ratings, comments | On the files (see above) |
 | Bookmarks, default applications, the default file manager among them | The desktop's own files (`~/.config/mimeapps.list` for the applications) |
 | While Skwir is the default file manager, on Linux: how the session bus starts it for other programs' Show in Folder | `~/.local/share/dbus-1/services/org.freedesktop.FileManager1.service`, removed once another is chosen ([before removing Skwir](#skwir-for-other-programs)) |
 | Open and save dialogs answered by Skwir, on Linux | Your desktop portal's configuration, in `~/.config/xdg-desktop-portal/` |
 | A tile server's key | The desktop's keyring |
-| Plugins from outside Skwir, model packs, the map's places (`plugins/`, `models/`, `places/`) | `~/.local/share/skwir/`; on a Mac `~/Library/Application Support/skwir/`, on Windows `%LOCALAPPDATA%\skwir\`, where those earlier releases kept in `~/.local/share/skwir/` are moved from as Skwir starts |
+| Plugins from outside Skwir, model packs, the map's places (`plugins/`, `models/`, `places/`) | `~/.local/share/skwir/`; on a Mac `~/Library/Application Support/skwir/`, on Windows `%LOCALAPPDATA%\skwir\` (0.10.0 alone moves there what 0.9.3 and before kept in `~/.local/share/skwir/`) |
 
 Skwir keeps no database and runs no daemon of its own. skwird, its index
 of names, is a program of its own (installed apart, or beside Skwir's

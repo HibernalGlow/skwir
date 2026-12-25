@@ -26,6 +26,7 @@ pub mod finder;
 mod follow;
 mod hints;
 pub mod index;
+mod labels;
 pub mod location;
 mod sidebar;
 mod vocabulary;
@@ -50,7 +51,7 @@ use skwir_core::registry::{ChoiceLook, KeyBinding, MenuItem, MenuSource};
 use skwir_core::scheduler::Priority;
 use skwir_core::settings::SettingSpec;
 use skwir_core::words;
-use skwir_core::words::{List, Name, Words};
+use skwir_core::words::{List, Tag, Words};
 use skwir_core::workspace::PaneId;
 
 pub use attrs::tags_of;
@@ -327,7 +328,7 @@ fn has_tag(e: &skwir_core::Entry, tag: &str) -> bool {
 /// Tags named in a sentence: each its name, all of them a list (“a”, “b”
 /// and “c”).
 pub(crate) fn tag_list(tags: &[String]) -> List {
-    List::and(tags.iter().cloned().map(Name))
+    List::and(tags.iter().map(|tag| Tag::quoted(tag.as_str()).in_full()))
 }
 
 /// "add tag “work”", "remove tags “a” and “b”", "add tag “x” and remove
@@ -370,11 +371,24 @@ fn edit_title(add: &[String], remove: &[String]) -> Words {
     }
 }
 
+/// The user gave `tags` to `refs`: offered again first, but written
+/// nowhere where every file is on an encrypted volume (ADR-172, 15).
+fn gave(app: &App, vocabulary: &Arc<Vocabulary>, tags: &[String], refs: &[EntryRef]) {
+    let points = app.cache.keeper().private_points();
+    let apart = |r: &EntryRef| points.iter().any(|point| r.path.starts_with(point));
+    if !points.is_empty() && refs.iter().all(apart) {
+        vocabulary.met_apart(tags, true);
+    } else {
+        vocabulary.used(tags);
+    }
+}
+
 fn edit_plan(app: &App, vocabulary: &Arc<Vocabulary>, a: EditArgs) -> anyhow::Result<Outcome> {
     let add = parse_tags(&a.add.join(","));
     let remove = parse_tags(&a.remove.join(","));
     let exclusive = fields::exclusive(app);
-    vocabulary.used(&add);
+    let refs = app.targets(a.pane, a.entries)?;
+    gave(app, vocabulary, &add, &refs);
     // What each file holds is read when the plan is applied, where a file
     // that would not change is skipped: nothing is read here, on the
     // thread that dispatched it.
@@ -384,11 +398,9 @@ fn edit_plan(app: &App, vocabulary: &Arc<Vocabulary>, a: EditArgs) -> anyhow::Re
         exclusive,
         ..Default::default()
     };
-    per_entry(
-        app.targets(a.pane, a.entries)?,
-        edit_title(&add, &remove),
-        |r| Some(app.notes.edit(r).change_tags(change.clone())),
-    )
+    per_entry(refs, edit_title(&add, &remove), |r| {
+        Some(app.notes.edit(r).change_tags(change.clone()))
+    })
 }
 
 /// `tags.selected`: what the tag editor starts from.
@@ -466,9 +478,13 @@ impl skwir_core::suggest::SuggestSource for TagSuggestions {
             .into_iter()
             .filter_map(|tag| {
                 let leaf = skwir_core::metadata::tag_leaf(&tag).to_lowercase();
-                let rank = if leaf.starts_with(&words) {
+                let label = skwir_core::tag_labels::label(&tag).map(|l| l.to_lowercase());
+                let called = |by: fn(&str, &str) -> bool| {
+                    label.as_deref().is_some_and(|label| by(label, &words))
+                };
+                let rank = if leaf.starts_with(&words) || called(|l, w| l.starts_with(w)) {
                     0
-                } else if tag.to_lowercase().contains(&words) {
+                } else if tag.to_lowercase().contains(&words) || called(|l, w| l.contains(w)) {
                     1
                 } else {
                     return None;
@@ -483,7 +499,7 @@ impl skwir_core::suggest::SuggestSource for TagSuggestions {
             .enumerate()
             .map(|(i, (rank, tag))| {
                 let location = skwir_core::location::Location::parse(&sidebar_location(&tag));
-                let mut row = Suggestion::new(Section::Go, Words::as_written(skwir_core::metadata::tag_leaf(&tag).to_owned()))
+                let mut row = Suggestion::new(Section::Go, Words::tag(tag.as_str()))
                     .detail(words!(
                         tags_suggestion_detail = "Tag · { $tag }",
                         tag = tag.as_str(),
@@ -817,6 +833,8 @@ pub struct TagsPlugin {
     lifetime: Mutex<Option<CancelToken>>,
     /// What the sidebar shows is made of, while registered.
     sidebar: Mutex<Option<Sidebar>>,
+    /// What the user's dictionaries call their tags.
+    dictionaries: labels::Followed,
 }
 
 impl std::fmt::Debug for TagsPlugin {
@@ -871,8 +889,16 @@ impl Plugin for TagsPlugin {
         if let Some(state) = self.sidebar.lock().take() {
             state.shown.forget();
         }
+        self.dictionaries.close();
     }
     fn on_settings_changed(&self, app: &App, keys: &[String]) {
+        if keys
+            .iter()
+            .any(|k| k == labels::FILES_SETTING || k == labels::SHOWN_SETTING)
+            && let Some(lifetime) = self.lifetime.lock().clone()
+        {
+            self.dictionaries.follow(app, &lifetime);
+        }
         if keys.iter().any(|k| k == index::LIMIT_SETTING) {
             let state = self.sidebar.lock().clone();
             if let Some(state) = state {
@@ -913,6 +939,7 @@ impl Plugin for TagsPlugin {
             previous.cancel();
         }
         let vocabulary = Vocabulary::new(Some(app.cache.namespace(ID)), app, lifetime.clone());
+        labels::declare(app);
         // Where a download came from, on Windows: read when Properties
         // asks (`zone`).
         #[cfg(windows)]
@@ -938,6 +965,14 @@ impl Plugin for TagsPlugin {
             .section(skwir_core::settings::section::TAGS),
         );
         let index = index::TagIndex::new(Some(app.cache.namespace(ID)), app, lifetime.clone());
+        {
+            let vocabulary = Arc::clone(&vocabulary);
+            index.on_gone(move || vocabulary.forget_apart());
+        }
+        {
+            let vocabulary = Arc::clone(&vocabulary);
+            index.on_left(move |tags| vocabulary.forget(tags));
+        }
         // The tags whose names go with words typed in the address field,
         // each going to its folder of tagged files (ADR-098).
         app.registry.suggesters.add(
@@ -1184,6 +1219,8 @@ impl Plugin for TagsPlugin {
             );
         }
         *self.sidebar.lock() = Some(state.clone());
+        self.dictionaries.lists(&state.places);
+        self.dictionaries.follow(app, &lifetime);
         let sidebar = state;
         app.settings.declare(
             SettingSpec::integer(
@@ -1313,7 +1350,8 @@ impl Plugin for TagsPlugin {
                 ),
                 move |a, app| {
                     let tags = parse_tags(&a.tags.join(","));
-                    v.used(&tags);
+                    let refs = app.targets(a.pane, a.entries)?;
+                    gave(app, &v, &tags, &refs);
                     let title = if tags.is_empty() {
                         words!(tags_remove_all_plan = "remove tags", note = "A plan's title.")
                     } else {
@@ -1328,7 +1366,7 @@ impl Plugin for TagsPlugin {
                         )
                     };
                     // A file that has them already is skipped when applied.
-                    per_entry(app.targets(a.pane, a.entries)?, title, |r| {
+                    per_entry(refs, title, |r| {
                         Some(app.notes.edit(r).tags(tags.clone()))
                     })
                 },

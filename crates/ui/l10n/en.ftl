@@ -3835,6 +3835,9 @@ keymap_flag_place = on a tag or another place
 
 keymap_flag_planning = while a plan is worked out
 
+# Where keys work: a condition of the keys of an archive's or a message's list of files, while one of these files is shown in the media player; said after “Files of an archive or a message”.
+keymap_flag_plays = while a video or audio file among them is shown
+
 keymap_flag_reference = in a field that says what it takes
 
 # Where keys work: a list (a tag's, the shelf) whose Delete takes a file out of it, leaving the file.
@@ -3855,6 +3858,12 @@ keymap_flag_sweep = selecting as the cursor moves
 
 # Where keys work: while what was typed in the file list to reach a file by its name shows at its foot.
 keymap_flag_typing = while a name is typed to find a file
+
+# Where keys work: a condition of the media player's keys, until the film or the track shown is played or clicked.
+keymap_flag_unplayed = in peek or the file viewer until played
+
+# Where keys work: a condition of the media player's keys, where the arrows go from file to file.
+keymap_flag_walks = in peek or the file viewer
 
 # A key that goes to the home folder.
 keymap_go_home = Go to your home folder
@@ -4291,6 +4300,21 @@ layout_split_rows = Split panes one above the other
 
 # The Split toggle's tooltip: what it makes.
 layout_split_side = Split panes side by side
+
+# A button of the question asked as the user closes the last window while encrypted files are open in another application: encrypt them a last time, then close it.
+leaving_editing_close = Finish editing and close
+
+# Under the question asked as the user leaves while encrypted files are open in another application. there, the application: the one the files are open in.
+leaving_editing_detail = Skwir encrypts what you save there only while it runs. Save your changes and close the application first: anything saved there afterwards is lost.
+
+# The keys of the question asked as the user leaves while encrypted files are open in another application.
+leaving_editing_keys = Enter to finish editing
+
+# Asked as the user quits, or closes the last window, while encrypted files are open in another application. files: their names, quoted, as a list.
+leaving_editing_question = Still being edited: { $files }
+
+# A button of the question asked as the user quits while encrypted files are open in another application: encrypt them a last time, then quit.
+leaving_editing_quit = Finish editing and quit
 
 # A link of a document inside an archive names a folder of it; path: the folder's path in it; container: the archive's name.
 links_inside_folder = { $path } is a folder of { $container }
@@ -5538,8 +5562,14 @@ preview_peek_fullscreen_keys = Space or Escape to close · arrows to move · F f
 # What a screen reader hears of peek: what its keys do. Space and Escape are keys.
 preview_peek_keys = Space or Escape to close · arrows to move
 
-# What a screen reader hears of peek playing a sound or a film: what its keys do. Space, M, F and Escape are keys.
+# What a screen reader hears of peek playing a sound or a film of an archive: what its keys do. Space, M, F and Escape are keys.
 preview_peek_player_keys = Space play/pause · arrows seek · M mute · F fullscreen · Escape exit
+
+# What a screen reader hears of peek playing a sound or a film: what its keys do; to move is to the next file. Space, Left, Right, Up, Down, M, F and Escape are keys.
+preview_peek_player_seek_keys = Space play/pause · Left and Right seek · Up and Down to move · M mute · F fullscreen · Escape exit
+
+# What a screen reader hears of peek showing a sound or a film not played yet: what its keys do; to move is to the next file. Space, M, F and Escape are keys.
+preview_peek_player_walk_keys = Space play/pause · arrows to move · M mute · F fullscreen · Escape exit
 
 # What a screen reader hears of peek: the type, size and date of the file shown, then what its keys do.
 preview_peek_said = { $facts }. { $hint }
@@ -6448,6 +6478,9 @@ records_edit = Edit
 # The title of the form editing a record of a list in the settings: record is its name, as the user wrote it.
 records_edit_title = Edit { $record }
 
+# Said under a list of files in the settings when one whose name holds bytes that are no text is added.
+records_file_not_text = { $file } was not added: the settings cannot keep its name, which is not text
+
 # The placeholder of a long list's filter in the settings.
 records_filter = Filter
 
@@ -6591,6 +6624,9 @@ renamebulk_title = { $count ->
 
 # Why Restart did nothing: a window of Skwir's answers another program's Open or Save dialog.
 restart_dialog = Skwir cannot restart while another program waits for its Open or Save dialog: answer it first
+
+# Why Restart did nothing: an encrypted file is open in another application, whose saves Skwir encrypts.
+restart_editing = Skwir cannot restart while an encrypted file is being edited: finish editing it first
 
 # Why Restart did nothing: the system did not say which file Skwir was started from.
 restart_no_program = Skwir cannot tell where its program is: quit and start it yourself
@@ -6890,7 +6926,7 @@ settings_activity_unfold_description = How long an operation you asked runs befo
 # What a setting's description says after its first sentence, in its tooltip.
 settings_activity_unfold_description_more = Until then, and for anything quicker, the footer's strip says how it goes.
 
-# The button of the system's folder chooser opened by a list's Add Folder in the settings.
+# The button of the system's folder or file chooser opened by a list's Add Folder or Add File in the settings.
 settings_add_folder_choose = Add
 
 # A badge on a setting whose change takes effect at the next start.

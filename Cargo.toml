@@ -68,7 +68,7 @@ default-members = [
 exclude = ["spikes", "vendor/zed", "vendor/skwird-protocol", "vendor/skwird-client"]
 
 [workspace.package]
-version = "0.10.0"
+version = "0.11.0"
 edition = "2024"
 license = "Apache-2.0"
 rust-version = "1.97"
@@ -130,6 +130,7 @@ skwir-plugin-geo = { path = "crates/plugins/geo" }
 skwir-plugin-map-tiles = { path = "crates/plugins/map-tiles" }
 skwir-plugin-vim = { path = "crates/plugins/vim" }
 skwir-plugin-checksums = { path = "crates/plugins/checksums" }
+skwir-plugin-encryption = { path = "crates/plugins/encryption" }
 skwir-plugin-print = { path = "crates/plugins/print" }
 skwir-plugin-shrink = { path = "crates/plugins/shrink" }
 skwir-plugin-updates = { path = "crates/plugins/updates" }
@@ -214,6 +215,9 @@ schemars = "1"
 thiserror = "2"
 dirs = "7"
 blake3 = "1"
+# What the cache keeps of an encrypted volume, sealed (ADR-172); the TLS
+# of the platform's HTTP client brings it already.
+ring = "0.17"
 trash = "5"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

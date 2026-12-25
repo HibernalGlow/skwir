@@ -4368,6 +4368,9 @@ keymap_flag_place = sur une étiquette ou un autre emplacement
 keymap_flag_planning = pendant l’élaboration d’un plan
 
 # draft
+keymap_flag_plays = pendant qu’une vidéo ou un son parmi eux est affiché
+
+# draft
 keymap_flag_reference = dans un champ qui dit ce qu’il accepte
 
 # draft
@@ -4393,6 +4396,12 @@ keymap_flag_sweep = quand la sélection suit le curseur
 
 # draft
 keymap_flag_typing = pendant qu’un nom est tapé pour trouver un fichier
+
+# draft
+keymap_flag_unplayed = dans le coup d’œil ou la visionneuse avant la lecture
+
+# draft
+keymap_flag_walks = dans le coup d’œil ou la visionneuse
 
 # draft
 keymap_go_home = Aller au dossier personnel
@@ -4858,6 +4867,21 @@ layout_split_rows = Diviser en panneaux superposés
 
 # draft
 layout_split_side = Diviser en panneaux côte à côte
+
+# draft
+leaving_editing_close = Terminer la modification et fermer
+
+# draft
+leaving_editing_detail = Skwir ne chiffre ce que vous y enregistrez que tant qu’il est ouvert. Enregistrez vos modifications et fermez d’abord l’application : tout ce qui y serait enregistré ensuite est perdu.
+
+# draft
+leaving_editing_keys = Entrée pour terminer la modification
+
+# draft
+leaving_editing_question = Encore en cours de modification : { $files }
+
+# draft
+leaving_editing_quit = Terminer la modification et quitter
 
 # draft
 links_inside_folder = { $path } est un dossier de { $container }
@@ -6256,6 +6280,12 @@ preview_peek_keys = Espace ou Échap pour fermer · flèches pour changer de fic
 preview_peek_player_keys = Espace pour lire ou suspendre · flèches pour avancer ou reculer · M pour couper le son · F pour le plein écran · Échap pour quitter
 
 # draft
+preview_peek_player_seek_keys = Espace pour lire ou suspendre · Gauche et Droite pour avancer ou reculer · Haut et Bas pour changer de fichier · M pour couper le son · F pour le plein écran · Échap pour quitter
+
+# draft
+preview_peek_player_walk_keys = Espace pour lire ou suspendre · flèches pour changer de fichier · M pour couper le son · F pour le plein écran · Échap pour quitter
+
+# draft
 preview_peek_said = { $facts }. { $hint }
 
 # draft
@@ -7161,6 +7191,9 @@ records_edit = Modifier
 records_edit_title = Modifier { $record }
 
 # draft
+records_file_not_text = { $file } n’a pas été ajouté : les réglages ne peuvent pas garder son nom, qui n’est pas du texte
+
+# draft
 records_filter = Filtrer
 
 # draft
@@ -7300,6 +7333,9 @@ renamebulk_title = { $count ->
 
 # draft
 restart_dialog = Skwir ne peut pas redémarrer pendant qu’un autre programme attend la réponse à sa boîte de dialogue Ouvrir ou Enregistrer : répondez-y d’abord
+
+# draft
+restart_editing = Skwir ne peut pas redémarrer pendant la modification d’un fichier chiffré : terminez-la d’abord
 
 # draft
 restart_no_program = Skwir ne sait pas où se trouve son programme : quittez-le et relancez-le vous-même

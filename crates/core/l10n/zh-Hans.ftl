@@ -463,6 +463,9 @@ app_back = 后退
 app_back_description = 转到上一个位置
 
 # draft
+app_cache_key_written = Skwir 在{ $drive }上写入了一个隐藏的小文件：保护其所存预览的密钥
+
+# draft
 app_cancel_in = 取消文件夹中正在进行的操作
 
 # draft
@@ -695,6 +698,9 @@ app_passphrase = 密码短语
 
 # draft
 app_password = 密码
+
+# draft
+app_plan_agents_off = `{ $kind }` 步骤仅供用户使用：用户可以在 Skwir 的“设置”中通过{ $setting }允许智能体请求它
 
 # draft
 app_plan_diff = 预览计划
@@ -935,6 +941,63 @@ command_unknown = 未知命令 `{ $command }`
 
 # draft
 command_with_args = { $title }（{ $args }）
+
+# draft
+encrypted_forget_previews = 忘记加密驱动器的预览
+
+# draft
+encrypted_forget_previews_description = 删除 Skwir 为已打开的加密驱动器或保险库保存的缩略图和预览，以及保护它们的密钥（在驱动器上或密钥环中）
+
+# draft
+encrypted_forget_previews_locked = 此驱动器已锁定或未连接
+
+# draft
+encrypted_forget_previews_menu = 忘记缓存的预览
+
+# draft
+encrypted_previews_as_in_settings = 与设置一致
+
+# draft
+encrypted_previews_choice = 缓存的预览
+
+# draft
+encrypted_previews_command = 选择如何保存加密驱动器的预览
+
+# draft
+encrypted_previews_command_description = 以不同于设置的方式保存某个加密驱动器或保险库的缩略图和预览，或重新按设置保存
+
+# draft
+encrypted_previews_drive = 密钥存于驱动器
+
+# draft
+encrypted_previews_forgotten = 已忘记{ $drive }保存的预览
+
+# draft
+encrypted_previews_keyring = 密钥存于我的密钥环
+
+# draft
+encrypted_previews_left_readable = 现在，{ $drive }锁定时，其缩略图和文件名可在这台电脑上读取
+
+# draft
+encrypted_previews_left_readable_unnamed = 现在，此驱动器锁定时，其缩略图和文件名可在这台电脑上读取
+
+# draft
+encrypted_previews_memory = 不保存
+
+# draft
+encrypted_previews_not_forgotten = 未能忘记{ $drive }保存的预览：{ $error }
+
+# draft
+encrypted_previews_not_saved = 未能保存此驱动器预览的保存方式：{ $error }
+
+# draft
+encrypted_previews_not_yet = { $system } 上尚不支持保护加密驱动器的预览
+
+# draft
+encrypted_previews_open = 不保护
+
+# draft
+encrypted_previews_submenu = 缓存的预览
 
 # draft
 entry_kept_elsewhere = { $count } 个文件在别处还有其他名称：磁盘上仍保留其所占的 { $size }
@@ -1297,12 +1360,6 @@ exec_undo_held_waiting = 无法单独撤销{ $title }：在它之后请求、正
 exec_undone_already = { $title }已撤销
 
 # draft
-folders_left_in_use = { $count ->
-        [1] { $names } 仍留在早期版本的 Skwir 存放它的位置：它正在使用中。Skwir 会在下次启动时移动它。
-       *[other] { $names } 仍留在早期版本的 Skwir 存放它们的位置：它们正在使用中。Skwir 会在下次启动时移动它们。
-    }
-
-# draft
 folders_not_private = { $path } 并非仅归该用户所有
 
 # draft
@@ -1496,6 +1553,15 @@ keymap_where = 作用范围
 
 # draft
 keymap_where_description = 按键生效的位置：留空表示任何位置，pane 表示文件列表，还可加上 selection、single、dir、file、folder 等条件
+
+# draft
+locked_place_locked = { $volume }已锁定或未连接
+
+# draft
+locked_place_title = { $volume }上的一个文件夹
+
+# draft
+locked_place_unlock = 解锁{ $volume }
 
 # draft
 name_quote_close = ”
@@ -2553,6 +2619,33 @@ settings_drop_asks_description = 未按住任何键将文件拖放到文件夹�
 settings_drop_asks_description_more = 关闭此项后，同一驱动器内的文件会被移动，拖到其他驱动器则会被复制。无论哪种情况，Shift 移动，Ctrl 复制，Ctrl+Shift 创建链接。
 
 # draft
+settings_encrypted_previews = 加密驱动器的预览
+
+# draft
+settings_encrypted_previews_description = Skwir 如何保存加密驱动器或保险库的缩略图和预览，使其锁定时无人能在此看到。
+
+# draft
+settings_encrypted_previews_description_more = 密钥存于驱动器时，会在其上写入一个隐藏的小文件；存于密钥环时，驱动器上不写入任何内容。不保护：驱动器锁定时，可在此看到缩略图和文件名。
+
+# draft
+settings_encrypted_previews_drive = 密钥存于驱动器
+
+# draft
+settings_encrypted_previews_keyring = 密钥存于我的密钥环
+
+# draft
+settings_encrypted_previews_memory = 不保存
+
+# draft
+settings_encrypted_previews_of = 预览以其他方式保存的加密驱动器，按其标识
+
+# draft
+settings_encrypted_previews_open = 不保护
+
+# draft
+settings_encrypted_previews_warning = 加密驱动器锁定时，其缩略图和文件名可在这台电脑上读取。
+
+# draft
 settings_expected_boolean = 应为 true 或 false
 
 # draft
@@ -2997,6 +3090,9 @@ settings_unreadable_unsaved = { $file ->
         [data] 无法读取您已保存的搜索、固定的标签和标签颜色（{ $why }），因此 Skwir 启动时未加载它们，本次也不会向其中保存任何内容。
        *[settings] 无法读取您的设置（{ $why }），因此 Skwir 以默认设置启动，本次也不会向其中保存任何内容。
     }
+
+# draft
+settings_users_alone = 只有用户可以在 Skwir 的“设置”中更改{ $setting }
 
 # draft
 shrink_lossless = 无损
@@ -3570,21 +3666,3 @@ op_trash_holds_another = 回收站中现在是另一个{ $name }
 
 # draft
 op_trash_needs_access = Skwir 需要“完全磁盘访问权限”才能读取回收站：请在“系统设置”中为 Skwir 打开它，然后重新打开 Skwir
-
-# draft
-folders_left_more = 另外 { $count } 个
-
-# draft
-folders_left_show = 显示
-
-# draft
-folders_left_taken = { $count ->
-        [1] { $names } 仍留在早期版本的 Skwir 存放它的位置：Skwir 现在存放它的位置已有同名项。请自行移动或删除它。
-       *[other] { $names } 仍留在早期版本的 Skwir 存放它们的位置：Skwir 现在存放它们的位置已有各自的同名项。请自行移动或删除它们。
-    }
-
-# draft
-folders_left_unmoved = { $count ->
-        [1] { $names } 仍留在早期版本的 Skwir 存放它的位置：无法将它移到 Skwir 现在存放它的 { $to }。请自行将它移过去，以便继续使用。
-       *[other] { $names } 仍留在早期版本的 Skwir 存放它们的位置：无法将它们移到 Skwir 现在存放它们的 { $to }。请自行将它们移过去，以便继续使用。
-    }

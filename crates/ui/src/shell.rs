@@ -4260,8 +4260,8 @@ impl Shell {
         }
     }
 
-    /// Quit, its tabs' question answered or not to be asked
-    /// (`leaving.rs`).
+    /// Quit, its tabs' question answered or not to be asked: the edits
+    /// going on in other applications asked of first (`leaving.rs`).
     pub(crate) fn quit_asked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.embedded {
             if let Some(cb) = self.on_close.clone() {
@@ -4269,6 +4269,13 @@ impl Shell {
             }
             return;
         }
+        if !self.ask_end_edits(leaving::Leaving::Quit, window, cx) {
+            self.ask_of_what_runs(window, cx);
+        }
+    }
+
+    /// Quit, once nothing is being edited: asked of what runs, else done.
+    pub(crate) fn ask_of_what_runs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if crate::finishing::under_way(&self.app) {
             self.give_way_to_quit(window, cx);
             let question = self.quit_question();
@@ -4469,6 +4476,9 @@ impl Shell {
     /// what is remembered for the next start (`finishing::closed`), but
     /// viewers' windows, which their launches wait on (ADR-151, 4).
     pub(crate) fn close_every_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // The user leaves: what is edited in other applications ends as
+        // tasks, a viewer's window staying or not (`leaving`).
+        self.app.plugins.end_edits(&self.app);
         self.close_windows(false, window, cx);
     }
 
@@ -5923,8 +5933,11 @@ impl Shell {
                     .commands
                     .get(&request.name)
                     .filter(|spec| {
-                        skwir_core::permissions::for_agent_call(spec, &request.args)
-                            == skwir_core::permissions::AgentGate::Runs
+                        skwir_core::permissions::for_agent_call(
+                            &self.app.settings,
+                            spec,
+                            &request.args,
+                        ) == skwir_core::permissions::AgentGate::Runs
                     })
                     .map(|_| request.name.to_string());
                 self.elsewhere = true;
@@ -6757,7 +6770,7 @@ impl Render for Shell {
             crate::tags::render(self, cx),
             renamebulk::render(self, window, cx),
             palette::render(self, cx),
-            preview::render_peek(self, cx),
+            preview::render_peek(self, window, cx),
             review::render(self, cx),
         ];
 

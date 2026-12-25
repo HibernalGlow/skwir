@@ -77,6 +77,7 @@ fn take_kept(app: &App) {
     if let Some(kept) = app
         .cache
         .namespace("ui")
+        .ours()
         .get(KEPT)
         .and_then(|bytes| serde_json::from_slice::<DesktopStyle>(&bytes).ok())
     {
@@ -106,7 +107,7 @@ fn said_now(app: &App, style: DesktopStyle, asked: Option<u64>) {
     let bytes = serde_json::to_vec(&style);
     if keep(style, heard) {
         if let Ok(bytes) = bytes {
-            let _ = app.cache.namespace("ui").put(KEPT, &bytes);
+            let _ = app.cache.namespace("ui").ours().put(KEPT, &bytes);
         }
         app.wake();
     }
@@ -716,8 +717,8 @@ mod tests {
         theme.as_cards();
         let edge = theme.card_edge.expect("outlined as cards");
         assert!(ratio(edge, theme.frame) < 1.6, "a card's edge faint too");
-        // A control's edge is the outline as the desktop drew it, to be
-        // seen; Skwir's own look draws its controls' edges in its lines.
+        // A field's edge is the outline as the desktop drew it, to be
+        // seen; Skwir's own look draws its fields' edges in its lines.
         assert_eq!(theme.control_edge, outline);
         assert_eq!(own.control_edge, own.border);
         // More contrast asks for lines that are seen: the outline, guarded.
@@ -856,7 +857,7 @@ mod tests {
             ..DesktopStyle::default()
         })
         .unwrap();
-        app.cache.namespace("ui").put(KEPT, &bytes).unwrap();
+        app.cache.namespace("ui").ours().put(KEPT, &bytes).unwrap();
         take_kept(&app);
         assert_eq!(look_for(Light), Dark);
         assert!(Theme::look(None, &colors(&app.settings), look_for(Light)));
@@ -891,7 +892,7 @@ mod tests {
         // Dark when skwir last ran, light since: the window opens Light, as
         // gpui's does before its own reading, and the guess is worn.
         let bytes = serde_json::to_vec(&look(Some(true))).unwrap();
-        app.cache.namespace("ui").put(KEPT, &bytes).unwrap();
+        app.cache.namespace("ui").ours().put(KEPT, &bytes).unwrap();
         take_kept(&app);
         assert_eq!(look_for(Light), Dark);
         // gpui's reading answers Light, as the window opened: nothing new.
@@ -937,7 +938,7 @@ mod tests {
             ..DesktopStyle::default()
         })
         .unwrap();
-        app.cache.namespace("ui").put(KEPT, &bytes).unwrap();
+        app.cache.namespace("ui").ours().put(KEPT, &bytes).unwrap();
         take_kept(&app);
         assert_eq!(look_for(Light), Light);
         assert_eq!(look_for(Dark), Dark);
@@ -958,7 +959,7 @@ mod tests {
             ..teal()
         };
         let bytes = serde_json::to_vec(&kept).unwrap();
-        app.cache.namespace("ui").put(KEPT, &bytes).unwrap();
+        app.cache.namespace("ui").ours().put(KEPT, &bytes).unwrap();
         take_kept(&app);
         assert_eq!(look_for(Light), Dark);
         let before = revision();
@@ -1345,7 +1346,7 @@ mod tests {
         assert!(revision() > before);
         said_now(&app, accent(0.1), Some(1));
         assert_eq!(said().and_then(|said| said.accent), Some([0.2, 0.5, 0.5]));
-        let kept = app.cache.namespace("ui").get(KEPT).expect("kept");
+        let kept = app.cache.namespace("ui").ours().get(KEPT).expect("kept");
         let kept: DesktopStyle = serde_json::from_slice(&kept).unwrap();
         assert_eq!(kept.accent, Some([0.2, 0.5, 0.5]));
         // A follower's, in turn.

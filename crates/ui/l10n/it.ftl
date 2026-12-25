@@ -4377,6 +4377,9 @@ keymap_flag_place = su un’etichetta o un’altra posizione
 keymap_flag_planning = mentre si elabora un piano
 
 # draft
+keymap_flag_plays = mentre è mostrato un video o un audio tra questi
+
+# draft
 keymap_flag_reference = in un campo che indica cosa accetta
 
 # draft
@@ -4402,6 +4405,12 @@ keymap_flag_sweep = selezionando mentre il cursore si sposta
 
 # draft
 keymap_flag_typing = mentre si digita un nome per trovare un file
+
+# draft
+keymap_flag_unplayed = nello sguardo rapido o nel visualizzatore di file prima della riproduzione
+
+# draft
+keymap_flag_walks = nello sguardo rapido o nel visualizzatore di file
 
 # draft
 keymap_go_home = Vai alla tua cartella personale
@@ -4866,6 +4875,21 @@ layout_split_rows = Dividi i riquadri uno sopra l’altro
 
 # draft
 layout_split_side = Dividi i riquadri affiancati
+
+# draft
+leaving_editing_close = Termina la modifica e chiudi
+
+# draft
+leaving_editing_detail = Skwir cifra ciò che vi salvi solo finché è in esecuzione. Salva prima le modifiche e chiudi l’applicazione: ciò che vi viene salvato dopo va perso.
+
+# draft
+leaving_editing_keys = Invio per terminare la modifica
+
+# draft
+leaving_editing_question = Ancora in modifica: { $files }
+
+# draft
+leaving_editing_quit = Termina la modifica ed esci
 
 # draft
 links_inside_folder = { $path } è una cartella di { $container }
@@ -6264,6 +6288,12 @@ preview_peek_keys = Spazio o Esc per chiudere · frecce per spostarsi
 preview_peek_player_keys = Spazio riproduci/pausa · frecce per spostarsi · M silenzia · F schermo intero · Esc esci
 
 # draft
+preview_peek_player_seek_keys = Spazio riproduci/pausa · Sinistra e Destra per avanzare o tornare indietro · Su e Giù per cambiare file · M silenzia · F schermo intero · Esc esci
+
+# draft
+preview_peek_player_walk_keys = Spazio riproduci/pausa · frecce per cambiare file · M silenzia · F schermo intero · Esc esci
+
+# draft
 preview_peek_said = { $facts }. { $hint }
 
 # draft
@@ -7168,6 +7198,9 @@ records_edit = Modifica
 records_edit_title = Modifica { $record }
 
 # draft
+records_file_not_text = { $file } non è stato aggiunto: le impostazioni non possono conservarne il nome, che non è testo
+
+# draft
 records_filter = Filtro
 
 # draft
@@ -7310,6 +7343,9 @@ renamebulk_title = { $count ->
 
 # draft
 restart_dialog = Skwir non può riavviarsi mentre un altro programma attende la risposta alla sua finestra Apri o Salva: rispondi prima
+
+# draft
+restart_editing = Skwir non può riavviarsi mentre un file cifrato è in modifica: termina prima la modifica
 
 # draft
 restart_no_program = Skwir non sa dove si trova il suo programma: esci e avvialo tu

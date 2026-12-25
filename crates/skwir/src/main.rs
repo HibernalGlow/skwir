@@ -50,6 +50,10 @@ fn main() -> anyhow::Result<()> {
     if let Some(test) = skwir_platform::mime::package_test() {
         skwir_core::package::set_test(test);
     }
+    // Which drives are read with a key, as the system's tools tell it
+    // (ADR-172, 1): Linux's core reads it itself.
+    #[cfg(any(target_os = "macos", windows))]
+    skwir_core::fs::confidential::set_finder(skwir_platform::encrypted_volumes::find);
     // Run by ssh (`SSH_ASKPASS`) or rclone (`--password-command`) while the
     // window connects to a server (ADR-077): ask the window over the
     // connection's socket, print the answer, and nothing else.
@@ -237,7 +241,7 @@ fn main() -> anyhow::Result<()> {
     // decided once, here alone: stock is taken before they are added, what
     // was found kept after.
     app.plugins.take_stock(&app, env!("CARGO_PKG_VERSION"));
-    for plugin in skwir::at_start(&app, skwir::Told::Notices) {
+    for plugin in skwir::at_start(&app) {
         app.plugins.add(plugin, &app);
     }
     app.plugins.found_all(&app);

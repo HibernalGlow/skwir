@@ -1610,6 +1610,9 @@ keymap_flag_package = num pacote
 keymap_flag_place = numa etiqueta ou noutro local
 
 # draft
+keymap_flag_plays = enquanto um vídeo ou som entre eles está a ser mostrado
+
+# draft
 keymap_flag_reference = num campo que diz o que aceita
 
 # draft
@@ -1629,6 +1632,12 @@ keymap_flag_sweep = a selecionar à medida que o cursor se move
 
 # draft
 keymap_flag_typing = enquanto um nome é escrito para encontrar um ficheiro
+
+# draft
+keymap_flag_unplayed = na espreitadela ou no visualizador de ficheiros antes de reproduzir
+
+# draft
+keymap_flag_walks = na espreitadela ou no visualizador de ficheiros
 
 # draft
 keymap_place_bulk = Mudar o nome de vários
@@ -1767,6 +1776,9 @@ keys_waiting = { $count ->
 
 # draft
 layout_not_member = { $value } não é um lugar para a pré-visualização de um ficheiro num arquivo
+
+# draft
+leaving_editing_detail = O Skwir só encripta o que guarda ali enquanto está em execução. Guarde primeiro as suas alterações e feche a aplicação: o que for guardado ali depois perde-se.
 
 # draft
 links_inside_out = Esta ligação leva para fora de { $container }
@@ -2297,6 +2309,12 @@ preview_peek_fullscreen_keys = Espaço ou Escape para fechar · setas para mover
 preview_peek_player_keys = Espaço reproduzir/pausar · setas avançar · M silenciar · F ecrã inteiro · Escape sair
 
 # draft
+preview_peek_player_seek_keys = Espaço reproduzir/pausar · Esquerda e Direita avançar ou recuar · Para cima e Para baixo mudar de ficheiro · M silenciar · F ecrã inteiro · Escape sair
+
+# draft
+preview_peek_player_walk_keys = Espaço reproduzir/pausar · setas mudar de ficheiro · M silenciar · F ecrã inteiro · Escape sair
+
+# draft
 preview_pixels_said = { $width } × { $height } píxeis
 
 # draft
@@ -2542,6 +2560,9 @@ reader_page_refused = Escreva um número de página de 1 a { $last }
 reader_searching = A procurar…
 
 # draft
+records_file_not_text = { $file } não foi adicionado: as definições não podem guardar o seu nome, que não é texto
+
+# draft
 records_keyring_failed = O porta-chaves não o guardou: { $error }
 
 # draft
@@ -2600,6 +2621,9 @@ renamebulk_title = { $count ->
 
 # draft
 restart_dialog = O Skwir não pode reiniciar enquanto outro programa espera a resposta à sua caixa de diálogo Abrir ou Guardar: responda-lhe primeiro
+
+# draft
+restart_editing = O Skwir não pode reiniciar enquanto um ficheiro encriptado está a ser editado: termine primeiro a edição
 
 # draft
 restart_under_way = O Skwir não pode reiniciar enquanto houver operações a decorrer: reinicie-o quando terminarem

@@ -7,9 +7,7 @@ are omitted: search for the function named.
 
 What reads freedesktop's folders compiles on Linux alone (`skwir_core::xdg`,
 ADR-035, 6), so `check-cross` names any caller elsewhere; what stays every
-system's says why by its name (`type_database_dirs`, `tools`,
-`until_moved`: where 0.9.3 kept what is installed and Windows'
-bookmarks, moved from as Skwir starts).
+system's says why by its name (`type_database_dirs`, `tools`).
 
 Everything compiles for Windows and macOS (`just check-cross`, part of
 `just lint-all`), except the Poppler, MuPDF and DjVuLibre helpers, which
@@ -130,6 +128,7 @@ How the cells were read:
 | Notes beside files where attributes are refused (`._`) | built | built | built | `tags/appledouble.rs`, `core/companions.rs`; ADR-028 | Mac: `macos_apple_double.rs` on the runner; Windows: every volume, Wine and runner |
 | Finder tags and comments | built | compiled only | compiled only | `tags/finder.rs` | Mac: runner tests write Linux's attribute names, never the Mac's own; Finder never asked |
 | XMP sidecars, TagSpaces, tags in names | built | built | built | `plugins/xmp`, `tagspaces`, `name-tags` | portable |
+| Tags shown by a dictionary's labels | built | compiled only | compiled only | `core/tag_labels.rs`, `tags/labels.rs`; ADR-175 | portable: files read, followed by `fs::Settled`; chosen in the system's own chooser |
 | Tag counts and the tags index | built | built | built | `tags/count.rs`, `tags/index` | Mac: change times not trusted, so folders are read whole |
 | Where a download came from (Properties) | built | compiled only | compiled only | `tags/finder.rs`, `tags/zone.rs`; ADR-023 | Windows: `Zone.Identifier`'s `HostUrl` and `ReferrerUrl`, read on demand (Wine keeps no alternate stream; the reading tested on Linux) |
 
@@ -146,7 +145,7 @@ How the cells were read:
 | Mount a volume not mounted | built | compiled only | n/a | `places.rs` `mount`, `apfs` | Mac: locked APFS volumes only; N5 |
 | Unlock an encrypted volume | built | compiled only | compiled only | `places.rs` `unlock`; ADR-088 | Mac: `diskutil` (parser tested everywhere); Windows: BitLocker's own dialog (Wine has none) |
 | A folder comes back with its volume | built | compiled only | compiled only | `core/volumes.rs`; ADR-149 | |
-| Bookmarks shared with the desktop | built | compiled only | compiled only | `places.rs` `bookmarks`, `bookmarks_file`; `finder_favorites.rs`, `quick_access.rs` | GTK's file (a Mac's GTK programs share it); Windows: Quick Access is Skwir's bookmarks, a folder added pinned and one removed unpinned, its file kept for addresses (`folders::bookmarks`, moved from `~\.config\gtk-3.0` as Skwir starts until 0.11.0, merged line by line where Skwir keeps some already, copied once and left where `XDG_CONFIG_HOME` makes it GTK's own, GIMP's and Inkscape's, 2026-12-14); Mac: Finder's favorites shown, read-only, Skwir's own beside them (2026-12-12); Remove from bookmarks takes Skwir's own alone, by design, parity's one exception here: Finder's list is written only by calls Apple deprecated, and it is Finder's, so a favorite stays in the sidebar, which the toast says (2026-12-14); Finder's list parsed on every system's tests; both read on a thread of their own, never waited for, a pin told by `System.Home.IsPinned` (else its menu), a folder on a server neither looked at nor its menu asked (2026-12-14) |
+| Bookmarks shared with the desktop | built | compiled only | compiled only | `places.rs` `bookmarks`, `bookmarks_file`; `finder_favorites.rs`, `quick_access.rs` | GTK's file (a Mac's GTK programs share it); Windows: Quick Access is Skwir's bookmarks, a folder added pinned and one removed unpinned, its file kept for addresses (`folders::bookmarks`); Mac: Finder's favorites shown, read-only, Skwir's own beside them (2026-12-12); Remove from bookmarks takes Skwir's own alone, by design, parity's one exception here: Finder's list is written only by calls Apple deprecated, and it is Finder's, so a favorite stays in the sidebar, which the toast says (2026-12-14); Finder's list parsed on every system's tests; both read on a thread of their own, never waited for, a pin told by `System.Home.IsPinned` (else its menu), a folder on a server neither looked at nor its menu asked (2026-12-14) |
 | Recent files place | built | built | built | `platform/recent.rs` (`used`); `jump` | Mac: Spotlight's last used dates (MDQuery), as Finder's Recents: the query and its order checked on the runner (2026-12-13), whatever its Spotlight held; Windows: the Recent folder's shortcuts, as Explorer's Recent files, read from their bytes in their folder's lane (2026-12-12; under Wine, which marks no folder's shortcut), each read again only once written anew, off where the user's or an administrator's policy says; a list not read keeps what the place listed and says why (2026-12-12) |
 | Jump to a folder (zoxide) | built | built | compiled only | `jump/zoxide.rs` | portable; a stand-in zoxide asked on Linux and the Mac runner (2026-12-13), the test Unix's; zoxide itself never asked by a test |
 | A folder that is a place drawn as its place | built | compiled only | compiled only | `icons::PlaceIcons`, `system_icons::for_name` | issue #20 |
@@ -171,9 +170,16 @@ How the cells were read:
 | Feature | Linux | macOS | Windows | Where | Note |
 | --- | --- | --- | --- | --- | --- |
 | Pictures (JPEG, PNG, TIFF, WebP, JPEG XL, raw) | built | built | built | `platform/picture.rs` | portable |
-| HEIC and AVIF | built | not yet | not yet | `platform/heif.rs`; ADR-148 | said as a helper not found; the system's thumbnail stands in |
-| The system's thumbnails | built | compiled only | built | `thumb_providers.rs`, `system_thumbs.rs` | Linux: `.thumbnailer` files; Mac: Quick Look; Windows: the shell asked on the runner |
+| HEIC and AVIF | built | built | compiled only | `platform/heif.rs`, `heif-worker`; ADR-148, ADR-174 | Linux: libheif; Mac: ImageIO, isolated as Skwir runs it (its tests on the runner, 2026-12-21; a full-size photo on a real Mac never tried); Windows: WIC, with Microsoft's HEIF, HEVC and AV1 extensions (none on the runner, none under Wine: a PNG decoded through WIC there); where a family decodes nothing, or a photo fails, the system's thumbnail previews it |
+| Pictures Skwir does not decode, previewed | built | built | compiled only | thumbnails plugin's `Pictures`; ADR-174 | Linux: `.thumbnailer` files, then ImageMagick; Mac: Quick Look's thumbnail, then ImageMagick (a HEIC drawn by Quick Look on the runner, 2026-12-21); Windows: the shell's (none under Wine or on the runner for HEIC); a picture Skwir failed to decode too |
+| The system's thumbnails | built | built | built | `thumb_providers.rs`, `system_thumbs.rs` | Linux: `.thumbnailer` files; Mac: Quick Look, a HEIC on the runner (2026-12-21); Windows: the shell asked on the runner |
 | Share generated thumbnails | built | n/a | n/a | `platform/thumb_providers.rs`; thumbnails plugin | N17; Mac and Windows keep every thumbnail shown (the system's too) in Skwir's own cache, within 512 MiB, a sixteenth of it for the failures it remembers (some 8,000: past them, a file nothing draws is asked of the system again), the setting not offered (2026-12-11); a preview's first picture is one kept, asked of the caches on every system (`Thumbnails::cached`, 2026-12-12) |
+| Previews of encrypted drives kept sealed | built | compiled only | compiled only | `core/sealed.rs`, `core/fs/confidential.rs`, `platform/encrypted_volumes.rs`; ADR-172 | Mac: `diskutil` FileVault volumes, `hdiutil` encrypted images, FUSE vaults (parsers tested everywhere); Windows: BitLocker by the shell's property, VeraCrypt by its device (run under Wine, which has neither). Files encrypted one by one (fscrypt, EFS) kept in memory: fscrypt checked, EFS compiled only |
+| Encrypted files: card, Show Contents, Encrypt, Decrypt Here | built | compiled only | compiled only | `plugins/encryption`; ADR-172 | age and GnuPG as installed. A passphrase reaches age's `batchpass` plugin at descriptor 3, which Windows cannot give yet: there age's passphrase files say `not_yet`, its key files and GnuPG's work |
+| Signatures in Properties | built | compiled only | compiled only | `plugins/encryption/src/signature.rs`; ADR-172 | GnuPG's `.sig` and `.asc`, read by its status lines; minisign not yet |
+| Vault folders | built | compiled only | compiled only | `plugins/encryption/src/vaults.rs`; ADR-172 | gocryptfs mounted under the runtime folder (Mac: macFUSE), on Windows `not_yet`; Cryptomator's handed to Cryptomator on every system; New Vault… not built; its password remembered in the system's keyring |
+| Disk images as volumes | built | compiled only | compiled only | `platform/places.rs` `attach_image`, places plugin; ADR-172 | Linux: udisks' loop device, LUKS unlocked, `.iso` and `.img` alone (`not_yet` for others); Mac: `hdiutil` (its plist parsed in tests everywhere); Windows: the system's own verb mounts ISO and `.vhdx`; VeraCrypt handed to VeraCrypt; a passphrase remembered in the keyring by the image's UUID (Mac: no Forget yet) |
+| Edit an encrypted file | built | compiled only | compiled only | `plugins/encryption/src/edit.rs`; ADR-173 | the copy in the runtime folder: memory on Linux, the user's temporary folder elsewhere |
 | PDFs (PDFium) | built | compiled only | built | `pdf-worker`; ADR-041 | Windows: Wine loaded `pdfium.dll` |
 | Poppler and MuPDF readers | built | not yet | not yet | `poppler-worker`, `mupdf-worker` | no package off Linux carries them; said as not found |
 | DjVu | built | built | built | `djvu-worker`; ADR-061 | djvu-rs's helper drew, read and searched a document on the Mac and Windows runners (2026-12-13); Windows: `--probe` under Wine; DjVuLibre's helper is Linux's |
@@ -294,7 +300,7 @@ How the cells were read:
 | Plugins from outside: discovery, Plugins page | built | built | built | `crates/extend` | |
 | WebAssembly modules | built | built | compiled only | `extend/tests/modules.rs`; ADR-046 | `cfg(not(windows))`: Wasmtime's tests do not run under Wine |
 | Plugins that run as programs | built | compiled only | not yet | `sandbox::plugin`; ADR-045 | Windows says so in the converter's words |
-| Where plugins and model packs are kept | built | compiled only | compiled only | `core/folders.rs` `installed`, `grammars`, `move_earlier`; `extend/src/lib.rs` `folders`, `platform/packs.rs`, `geo/places.rs` `installed` | The system's folder (a Mac's Application Support, Windows' local application data), the map's places file and the grammars' folder too, the user's repositories and `languages.toml` (Windows' in the roaming `%APPDATA%\skwir` until 0.9.3, moved from likewise); 0.9.3's `~/.local/share/skwir` moved from at each start, before plugins are looked for (`skwir::at_start`, 2026-12-12), what stays named in a notice whose Show opens its folder (on standard error without a window), what is in use said to move at the next start, which moves it (on Windows a refusal of access only where the item's own open to be deleted finds it held: a refusal that lasts is said unmoved), the grammars moved name by name like the rest, nothing removed, what stays said (2026-12-14); the move tested on Linux and under Wine, its tests on the Mac runner too |
+| Where plugins and model packs are kept | built | compiled only | compiled only | `core/folders.rs` `installed`, `grammars`; `extend/src/lib.rs` `folders`, `platform/packs.rs`, `geo/places.rs` `installed` | The system's folder (a Mac's Application Support, Windows' local application data), the map's places file and the grammars' folder too, the user's repositories and `languages.toml` (Windows' in the roaming `%APPDATA%\skwir` until 0.9.3, moved from likewise); 0.9.3's `~/.local/share/skwir` moved from at each start, before plugins are looked for (`skwir::at_start`, 2026-12-12), what stays named in a notice whose Show opens its folder (on standard error without a window), what is in use said to move at the next start, which moves it (on Windows a refusal of access only where the item's own open to be deleted finds it held: a refusal that lasts is said unmoved), the grammars moved name by name like the rest, nothing removed, what stays said (2026-12-14); the move tested on Linux and under Wine, its tests on the Mac runner too |
 
 ### Updates and packaging
 
@@ -304,6 +310,7 @@ How the cells were read:
 | Updated while it ran: a restart finishes it | built | compiled only | compiled only | `platform/process.rs` `updated_to`, `started_program`, `plugins/updates`, `ui.restart`; ADR-142 | Restart starts the program's file again, the windows and tabs kept for that start alone; the program's place taken by another build (a package manager, an installer, an `AppImage`'s image replaced, Homebrew replacing the app, its link followed); its version asked `--version`, a Mac's app's read from its `Info.plist` (a program just downloaded is not run unasked); tried on Xvfb. Windows' installer closes Skwir before it replaces it; a Nix profile's program never changes place, so its update is not seen |
 | Patches for copies others update | built | n/a | n/a | `crates/delta`, `tools/release/patches.py`; ADR-169 | Linux's tarball alone: the Mac app and Windows' installer are updated by their own means |
 | Linux packages (deb, rpm, AUR, AppImage, Nix) | built | n/a | n/a | `packages.yml`, `tools/package` | N16 |
+| Linux on arm64: AppImage and tarball | built | n/a | n/a | `tools/package/appimage/aarch64/`, `foreign.py`, `packages.yml` `appimage-aarch64`; ADR-171 | cross-built here, tried on GitHub's `ubuntu-22.04-arm` runners (check.py, passed 2026-12-21: helpers, PDFs, pictures, a film, operations, the window); never with a GPU, nor on an arm64 machine of ours; no `.deb`, `.rpm` or `skwir-bin` for arm64 yet; skwird carried once its release publishes arm64 |
 | Windows zip and installer | n/a | n/a | built | `tools/package/windows.sh`, `windows-check.sh`; ADR-074 | Wine: installs, answers, removes; never on Windows |
 | macOS app, disk image, Homebrew cask | n/a | compiled only | n/a | `tools/package/macos.sh`, `macos-check.sh`; ADR-075 | the cask job installs it on a runner and starts nothing |
 
@@ -872,16 +879,19 @@ Left:
     refused. Pandoc (`documents/pandoc.rs`) runs in its own
     `--sandbox` (2.15 or later) on every system, and alone where the system
     isolates nothing.
-- HEIC and AVIF (ADR-148, `platform/heif.rs`): the libheif helper is
-  shipped in Linux's packages alone (the AppImage and its tarball with a
-  libheif built for them). The decoder compiles everywhere and reads where a helper is
-  found and answers its `--probe`; Windows (WIC, with its HEIF and AV1 extensions) and macOS
-  (ImageIO) would read them through the system instead, not yet built:
-  there the system's thumbnail stands for them. JPEG XL and the JPEG in a
+- HEIC and AVIF (ADR-148, ADR-174, `platform/heif.rs`): one helper,
+  `skwir-heif-worker`, decoding with libheif on Linux (the AppImage and
+  its tarball carry a libheif built for them), ImageIO on macOS and WIC
+  on Windows, carried by every package. A family's types are read where
+  the helper, run as Skwir runs it, decodes a picture of it (`probe`);
+  elsewhere the system's thumbnail stands for them, in the preview too
+  (`Pictures`). WIC decodes them only with Microsoft's extensions, which
+  neither Wine nor GitHub's runner has: there the helper is tried on a
+  PNG (`windows-check.sh`, `tests/system.rs`). JPEG XL and the JPEG in a
   raw file are Rust's, read everywhere.
 - System thumbnails (ADR-041, `platform/system_thumbs.rs`), at the Generate
-  stage after Skwir's decoder: Quick Look on macOS (compiled, never run
-  **(5b)**); the shell's `IShellItemImageFactory` on Windows (under Wine,
+  stage after Skwir's decoder: Quick Look on macOS (it drew a HEIC on
+  GitHub's runner, 2026-12-21); the shell's `IShellItemImageFactory` on Windows (under Wine,
   whose shell draws none **(5b)**).
 - PDFs (ADR-041): the packages carry PDFium; its helper finds it beside
   itself or in a Mac bundle's `Frameworks` (the Windows helper loaded the

@@ -490,6 +490,7 @@ impl Reading {
         )?;
         let (page, cut) = if let Some((html, cut, sizes)) = self
             .cache
+            .of(&req.entry.path)
             .get(&html_key)
             .and_then(|bytes| converted_from(&bytes))
         {
@@ -504,7 +505,7 @@ impl Reading {
                 cut,
             )
         } else {
-            let work = tempfile::tempdir()?;
+            let work = skwir_platform::file::memory_dir("skwir-work-")?;
             let source = held.path_for_program(cancel)?;
             let (html, cut) = tool.convert(&source, format, work.path(), bounds, cancel)?;
             let mut kept = 0u64;
@@ -514,7 +515,7 @@ impl Reading {
                     sizes.insert(name.to_owned(), size);
                 }
                 if let Ok(key) = Self::media_key(req, held, tool, name)
-                    && self.cache.put(&key, bytes).is_ok()
+                    && self.cache.of(&req.entry.path).put(&key, bytes).is_ok()
                 {
                     kept += bytes.len() as u64;
                 }
@@ -527,7 +528,7 @@ impl Reading {
             let page =
                 rich_preview::html(&html, rich_preview::Markup::Html, bounds, cancel, media)?;
             let made = converted_to(&html, cut, &sizes);
-            if self.cache.put(&html_key, &made).is_ok() {
+            if self.cache.of(&req.entry.path).put(&html_key, &made).is_ok() {
                 kept += made.len() as u64;
             }
             if kept > 0 {
@@ -825,12 +826,12 @@ impl PreviewProvider for Reading {
                 let name =
                     pandoc::media_name(key).ok_or_else(|| anyhow::anyhow!(not_its_picture()))?;
                 let cache_key = Self::media_key(req, &held, &tool, &name)?;
-                if let Some(bytes) = self.cache.get(&cache_key) {
+                if let Some(bytes) = self.cache.of(&req.entry.path).get(&cache_key) {
                     bytes
                 } else {
                     // Converted again: every picture is kept again, not
                     // only this one, so the others do not each convert.
-                    let work = tempfile::tempdir()?;
+                    let work = skwir_platform::file::memory_dir("skwir-work-")?;
                     let source = held.path_for_program(cancel)?;
                     tool.convert(&source, format, work.path(), Bounds::of(view), cancel)?;
                     let mut wanted = None;
@@ -845,7 +846,7 @@ impl PreviewProvider for Reading {
                             continue;
                         };
                         if let Ok(key) = Self::media_key(req, &held, &tool, &each)
-                            && self.cache.put(&key, &bytes).is_ok()
+                            && self.cache.of(&req.entry.path).put(&key, &bytes).is_ok()
                         {
                             kept += bytes.len() as u64;
                         }

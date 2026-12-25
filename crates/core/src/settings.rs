@@ -25,6 +25,11 @@ pub const PRESERVE_ATTRIBUTES_ON_COPY: &str = "core.preserve_attributes_on_copy"
 pub const DROP_ASKS: &str = "core.drop_asks";
 /// Whether a deletion asked for good asks first (`Plan::asked_for_good`).
 pub const DELETE_ASKS: &str = "core.delete_asks";
+/// How what Skwir keeps of encrypted drives' files is kept
+/// (`sealed::Keeping`, ADR-172), and the drives it is kept otherwise of, a
+/// table of the same by the drive's id.
+pub const ENCRYPTED_PREVIEWS: &str = "core.encrypted_previews";
+pub const ENCRYPTED_PREVIEWS_OF: &str = "core.encrypted_previews_of";
 /// Which pane closing the split takes away: `other`, `active` or `right`.
 pub const CLOSE_SPLIT: &str = "core.close_split";
 /// `last` or `folder`.
@@ -959,6 +964,7 @@ impl Description for String {
 /// owning plugin states the title, unit, choices and limits, so no editor
 /// needs key-specific knowledge.
 #[derive(Clone, Debug, serde::Serialize)]
+#[allow(clippy::struct_excessive_bools)] // Each is a fact its owner declares alone.
 pub struct SettingSpec {
     /// Dotted key, e.g. `view.list.row_height` or `plugin_id.option`.
     pub key: String,
@@ -1008,6 +1014,9 @@ pub struct SettingSpec {
     pub constraints: SettingConstraints,
     /// The change takes effect at the next start.
     pub restart_required: bool,
+    /// Changed by the user in Settings alone
+    /// ([`SettingSpec::for_the_user_alone`]).
+    pub users_alone: bool,
     /// The file it is kept in: the settings, or apart from them
     /// (`SettingSpec::state`, `SettingSpec::data`).
     pub store: Store,
@@ -1136,6 +1145,9 @@ pub struct SettingConstraints {
     /// The words of the button adding a record ("Add tile server"), its
     /// owner's whole.
     pub record_add: Words,
+    /// The field adding a record fills with a file the user chooses first
+    /// (`SettingSpec::adding_files`); a form asks for the rest otherwise.
+    pub record_adds_files: Option<String>,
     pub record_action: Option<RecordAction>,
     /// Records their owner keeps elsewhere, changed by its commands (see
     /// [`RecordSource`]).
@@ -1248,6 +1260,7 @@ impl SettingSpec {
                 ..SettingConstraints::default()
             },
             restart_required: false,
+            users_alone: false,
             store: Store::Settings,
             page_drawn: false,
             validator: None,
@@ -1528,6 +1541,15 @@ impl SettingSpec {
         }
         let start = without_ids(&self.default);
         !start.is_empty() && without_ids(value) != start
+    }
+
+    /// A record is added by choosing files in the system's chooser, one
+    /// record each, its path in `field`: Add File…. Edited in the form as
+    /// any other.
+    #[must_use]
+    pub fn adding_files(mut self, field: &str) -> Self {
+        self.constraints.record_adds_files = Some(field.to_owned());
+        self
     }
 
     /// A button on each record, running `command` with the record's id.
@@ -1864,6 +1886,15 @@ impl SettingSpec {
     #[must_use]
     pub fn restart_required(mut self) -> Self {
         self.restart_required = true;
+        self
+    }
+
+    /// Only the user changes it, in the Settings window: a change asked
+    /// from elsewhere (an agent's, a script's, which an agent may run) is
+    /// refused, never asked of them. What lets agents do more (ADR-044).
+    #[must_use]
+    pub fn for_the_user_alone(mut self) -> Self {
+        self.users_alone = true;
         self
     }
 
@@ -2507,6 +2538,15 @@ pub(crate) fn register(app: &crate::App) {
         // Folded, as asking what a drop does.
         .section(section::DELETING),
     );
+    crate::sealed_choice::declare(app);
+    app.settings.declare(SettingSpec::data(
+        ENCRYPTED_PREVIEWS_OF,
+        crate::words!(
+            settings_encrypted_previews_of =
+                "The encrypted drives whose previews are kept otherwise, by their id"
+        ),
+        toml::Value::Table(toml::map::Map::new()),
+    ));
     app.settings.declare(
         SettingSpec::toggle(
             crate::companions::SHOW,
@@ -2777,7 +2817,7 @@ pub(crate) fn register(app: &crate::App) {
             },
         )
         .data();
-    app.commands.register::<ApplyArgs, _>(
+    let applies = app.commands.register::<ApplyArgs, _>(
         "core", Topic::Skwir,
         "settings.apply",
         crate::words!(settings_apply = "Save settings"),
@@ -2810,9 +2850,13 @@ pub(crate) fn register(app: &crate::App) {
             }
             Ok(crate::command::Outcome::Value(serde_json::json!(id)))
         },
-    )
+    );
     // The Settings window's save: no list of actions runs it.
-    .asked_only();
+    applies.asked_only();
+    applies.refuses_first(|args, app| {
+        let args: ApplyArgs = serde_json::from_value(args.clone())?;
+        check_save(app, &args.changes)
+    });
 }
 
 /// The languages the setting offers: Automatic, English, each language the
@@ -3041,6 +3085,12 @@ pub(crate) fn changed(app: &crate::App, keys: &[String]) {
     {
         app.take_back_question(crate::plugin::QUESTION_OWNER);
     }
+    if keys
+        .iter()
+        .any(|key| key == ENCRYPTED_PREVIEWS || key == ENCRYPTED_PREVIEWS_OF)
+    {
+        crate::sealed_choice::changed(app);
+    }
     app.plugins.settings_changed(keys, app);
 }
 
@@ -3117,6 +3167,21 @@ fn check_save(app: &crate::App, changes: &BTreeMap<String, String>) -> anyhow::R
         anyhow::bail!(reason.clone());
     }
     let read = app.settings.validate(changes)?;
+    if crate::permissions::from_elsewhere() {
+        for (key, value) in &read {
+            let spec = app.settings.spec(key).filter(|spec| spec.users_alone);
+            if let Some(spec) = spec
+                && app.settings.get::<toml::Value>(key).as_ref() != Some(value)
+            {
+                anyhow::bail!(crate::words!(
+                    settings_users_alone =
+                        "only the user changes { $setting }, in Skwir's Settings",
+                    setting = crate::words::Named(spec.title),
+                    note = "Said to an agent or a script that asked to change a setting that lets agents do more. setting: its title, quoted."
+                ));
+            }
+        }
+    }
     // Only the user lowers privacy (ADR-125).
     crate::exclusions::refuse_exposure(&app.settings, &read)
 }
