@@ -2001,3 +2001,5 @@ mod tests {
         assert_eq!(read_texture_to_image(&target_texture).unwrap(), image);
     }
 }
+
+include!("metal_target.rs");
