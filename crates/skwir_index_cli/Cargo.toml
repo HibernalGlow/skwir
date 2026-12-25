@@ -1,0 +1,23 @@
+[package]
+name = "skwir-index-cli"
+description = "Standalone Rust CLI for TagSpaces-compatible Skwir library indexing and querying"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[[bin]]
+name = "skwir-index"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+serde_json = "1"
+tagspaces-indexer = { path = "../tagspaces_indexer" }
+
+[features]
+bundled-sqlite = ["tagspaces-indexer/bundled-sqlite"]
+
+[dev-dependencies]
+tempfile = "3"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
