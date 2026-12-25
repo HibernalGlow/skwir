@@ -55,6 +55,7 @@ skwir-plugin-trash.workspace = true
 skwir-plugin-query.workspace = true
 skwir-plugin-search-pool.workspace = true
 skwir-plugin-system-menu.workspace = true
+skwir-plugin-light-reader.workspace = true
 skwir-plugin-media.workspace = true
 skwir-plugin-hex.workspace = true
 skwir-plugin-git.workspace = true
