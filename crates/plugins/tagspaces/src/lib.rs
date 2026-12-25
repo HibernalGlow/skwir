@@ -86,10 +86,57 @@ fn hex_of(color: &str) -> Option<&'static str> {
         .map(|(_, h, _)| *h)
 }
 
+/// Tag `source` values treated as human/canonical (never classified as AI).
+const PROTECTED_SOURCES: [&str; 7] = [
+    "manual",
+    "eh",
+    "eh-dump",
+    "canonical",
+    "filename",
+    "work-sync",
+    "komi",
+];
+
+fn is_ai_tag_obj(tag: &Value) -> bool {
+    if tag
+        .get("generatedBy")
+        .and_then(Value::as_str)
+        .is_some_and(|s| !s.trim().is_empty())
+    {
+        return true;
+    }
+    let has_score = tag
+        .get("score")
+        .and_then(Value::as_f64)
+        .is_some_and(f64::is_finite);
+    let protected = tag
+        .get("source")
+        .and_then(Value::as_str)
+        .is_some_and(|s| {
+            let trimmed = s.trim();
+            PROTECTED_SOURCES
+                .iter()
+                .any(|p| p.eq_ignore_ascii_case(trimmed))
+        });
+    has_score && !protected
+}
+
 /// What a sidecar says.
 pub fn notes_of(json: &Value) -> Option<Notes> {
     let object = json.as_object()?;
     let mut notes = Notes::default();
+    for rej in object
+        .get("rejectedAiTags")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+    {
+        let key = rej.trim().to_ascii_lowercase();
+        if !key.is_empty() && !notes.rejected_ai_tags.iter().any(|r| same_tag(r, &key)) {
+            notes.rejected_ai_tags.push(key);
+        }
+    }
     for tag in object
         .get("tags")
         .and_then(Value::as_array)
@@ -102,6 +149,22 @@ pub fn notes_of(json: &Value) -> Option<Notes> {
         if title.is_empty() || notes.tag(title).is_some() {
             continue;
         }
+        let ai = is_ai_tag_obj(tag);
+        if ai && notes.rejected_ai_tags.iter().any(|r| same_tag(r, title)) {
+            continue;
+        }
+        let score = if ai {
+            tag.get("score")
+                .and_then(Value::as_f64)
+                .filter(|s| s.is_finite() && (0.0..=1.0).contains(s))
+                .map(|s| {
+                    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                    let bp = (s * 10000.0).round() as u16;
+                    bp
+                })
+        } else {
+            None
+        };
         notes.tags.push(Tag {
             name: title.to_owned(),
             color: tag
@@ -109,8 +172,24 @@ pub fn notes_of(json: &Value) -> Option<Notes> {
                 .and_then(Value::as_str)
                 .and_then(nearest)
                 .map(str::to_owned),
+            ai,
+            score,
         });
     }
+    notes.aesthetic = object
+        .get("aesthetic")
+        .and_then(|a| a.get("percentile"))
+        .and_then(Value::as_f64)
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .and_then(|v| {
+            let pct = if v > 0.0 && v <= 1.0 { v * 100.0 } else { v };
+            if (0.0..=100.0).contains(&pct) {
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                Some((pct * 10.0).round() as u16)
+            } else {
+                None
+            }
+        });
     notes.comment = object
         .get("description")
         .and_then(Value::as_str)
@@ -132,7 +211,9 @@ pub fn notes_of(json: &Value) -> Option<Notes> {
 }
 
 /// The sidecar with `notes` written in: a tag it had keeps its object
-/// (its exact color), a new one is a new object; everything else stays.
+/// (its exact color, pages, score, etc.), a promoted AI tag is updated
+/// in place to `source: "manual"`, a new one is a new object; everything
+/// else (`aesthetic`, `waitPageIndex`, etc.) stays untouched.
 pub fn edit(json: &Value, notes: &Notes) -> Option<Value> {
     let mut object: Map<String, Value> = json.as_object()?.clone();
     let before: Vec<Value> = object
@@ -144,24 +225,53 @@ pub fn edit(json: &Value, notes: &Notes) -> Option<Value> {
         .tags
         .iter()
         .map(|t| {
-            before
-                .iter()
-                .find(|b| {
-                    b.get("title")
-                        .and_then(Value::as_str)
-                        .is_some_and(|title| same_tag(title, &t.name))
-                })
-                .cloned()
-                .unwrap_or_else(|| {
-                    let mut tag = serde_json::json!({ "title": t.name, "type": "sidecar" });
-                    if let Some(hex) = t.color.as_deref().and_then(hex_of) {
-                        tag["color"] = hex.into();
+            if let Some(existing) = before.iter().find(|b| {
+                b.get("title")
+                    .and_then(Value::as_str)
+                    .is_some_and(|title| same_tag(title, &t.name))
+            }) {
+                let mut obj = existing.clone();
+                if !t.ai && is_ai_tag_obj(&obj) {
+                    if let Some(map) = obj.as_object_mut() {
+                        map.insert("source".into(), Value::String("manual".into()));
+                        map.remove("generatedBy");
                     }
-                    tag
-                })
+                }
+                obj
+            } else {
+                let mut tag = serde_json::json!({
+                    "title": t.name,
+                    "type": "sidecar",
+                    "source": "manual",
+                });
+                if let Some(hex) = t.color.as_deref().and_then(hex_of) {
+                    tag["color"] = hex.into();
+                }
+                tag
+            }
         })
         .collect();
     object.insert("tags".into(), Value::Array(tags));
+    if notes.rejected_ai_tags.is_empty() {
+        object.remove("rejectedAiTags");
+    } else {
+        let mut rejected: Vec<String> = Vec::new();
+        for r in &notes.rejected_ai_tags {
+            let key = r.trim().to_ascii_lowercase();
+            if !key.is_empty() && !rejected.iter().any(|x| x == &key) {
+                rejected.push(key);
+            }
+        }
+        rejected.sort();
+        if rejected.is_empty() {
+            object.remove("rejectedAiTags");
+        } else {
+            object.insert(
+                "rejectedAiTags".into(),
+                Value::Array(rejected.into_iter().map(Value::String).collect()),
+            );
+        }
+    }
     match &notes.comment {
         Some(text) => {
             object.insert("description".into(), Value::String(text.clone()));
@@ -302,7 +412,10 @@ impl NotesStore for TagSpacesStore {
             return Ok(Wrote::NotHere);
         };
         let path = dir.join(sidecar(file.name, file.folder));
-        let has_notes = !notes.tags.is_empty() || notes.comment.is_some() || notes.rating.is_some();
+        let has_notes = !notes.tags.is_empty()
+            || !notes.rejected_ai_tags.is_empty()
+            || notes.comment.is_some()
+            || notes.rating.is_some();
         let before = match read_json(&path) {
             Some(json) => json,
             None if path.exists() => {

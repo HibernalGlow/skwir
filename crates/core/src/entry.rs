@@ -391,6 +391,15 @@ impl Value {
         }
     }
 
+    pub fn as_f64(&self) -> Option<f64> {
+        match self {
+            Value::Float(v) => Some(*v),
+            Value::UInt(v) => Some(*v as f64),
+            Value::Int(v) => Some(*v as f64),
+            _ => None,
+        }
+    }
+
     pub fn as_str(&self) -> Option<&str> {
         match self {
             Value::Text(t) => Some(t),
@@ -435,6 +444,14 @@ pub mod keys {
     /// when the file has one). Written by the tags plugin, read by
     /// search and the views.
     pub const TAGS: &str = "tags";
+    /// Manual / curated tags (excluding AI-generated tags), `Value::List` of `Value::Text`.
+    pub const MANUAL_TAGS: &str = "manual_tags";
+    /// AI-generated tags, `Value::List` of `Value::Text`.
+    pub const AI_TAGS: &str = "ai_tags";
+    /// AI tag confidence scores, `Value::List` of `[tag, score]` (`[Value::Text, Value::Float]`).
+    pub const AI_TAG_SCORES: &str = "ai_tag_scores";
+    /// Read-only aesthetic percentile (`0.0..=100.0`), `Value::Float`.
+    pub const AESTHETIC: &str = "aesthetic";
     /// The colors the file itself gives some of its tags (a Mac's Finder
     /// tags carry one), a `Value::List` of `[tag, color]` pairs of
     /// `Value::Text`, the color one of [`crate::metadata::TAG_COLORS`].

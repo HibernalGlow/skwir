@@ -77,6 +77,7 @@ pub fn notes_of(path: &Path, names: &[String]) -> Option<Notes> {
         comment: text(COMMENT),
         origin: text(ORIGIN),
         referrer: text(REFERRER),
+        ..Notes::default()
     };
     (!notes.is_empty()).then_some(notes)
 }
@@ -138,6 +139,7 @@ impl NotesStore for XdgStore {
             comment: notes.comment.clone(),
             origin: None,
             referrer: None,
+            ..Notes::default()
         }
     }
     fn read(

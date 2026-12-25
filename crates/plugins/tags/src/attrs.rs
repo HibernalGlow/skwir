@@ -39,6 +39,43 @@ fn fill_entry(metadata: &mut Metadata, notes: &Notes) {
     let text = |t: &str| Value::Text(Arc::from(t));
     if !notes.tags.is_empty() {
         metadata.set(keys::TAGS, tags_field(&notes.tag_names()), Provenance::User);
+        let manual: Vec<String> = notes
+            .tags
+            .iter()
+            .filter(|t| !t.ai)
+            .map(|t| t.name.clone())
+            .collect();
+        if !manual.is_empty() {
+            metadata.set(keys::MANUAL_TAGS, tags_field(&manual), Provenance::User);
+        }
+        let ai: Vec<String> = notes
+            .tags
+            .iter()
+            .filter(|t| t.ai)
+            .map(|t| t.name.clone())
+            .collect();
+        if !ai.is_empty() {
+            metadata.set(keys::AI_TAGS, tags_field(&ai), Provenance::Filesystem);
+        }
+        let scores: Vec<Value> = notes
+            .tags
+            .iter()
+            .filter(|t| t.ai)
+            .filter_map(|t| {
+                let s = t.score?;
+                Some(Value::List(vec![
+                    text(&t.name),
+                    Value::Float(f64::from(s) / 10000.0),
+                ]))
+            })
+            .collect();
+        if !scores.is_empty() {
+            metadata.set(
+                keys::AI_TAG_SCORES,
+                Value::List(scores),
+                Provenance::Filesystem,
+            );
+        }
         let colors: Vec<Value> = notes
             .tags
             .iter()
@@ -47,6 +84,13 @@ fn fill_entry(metadata: &mut Metadata, notes: &Notes) {
         if !colors.is_empty() {
             metadata.set(keys::TAG_COLORS, Value::List(colors), Provenance::User);
         }
+    }
+    if let Some(aesthetic) = notes.aesthetic {
+        metadata.set(
+            keys::AESTHETIC,
+            Value::Float(f64::from(aesthetic) / 10.0),
+            Provenance::Filesystem,
+        );
     }
     if let Some(rating) = notes.rating {
         metadata.set(keys::RATING, Value::UInt(rating), Provenance::User);

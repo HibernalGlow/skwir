@@ -106,6 +106,12 @@ pub struct TagChange {
     /// made (`metadata::renamed_tags`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rename: Vec<TagRename>,
+    /// AI tags promoted to manual tags (clears `ai` and `score`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub promote: Vec<String>,
+    /// AI tags rejected by the user (removed and recorded in `rejected_ai_tags`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reject_ai: Vec<String>,
 }
 
 /// A tag renamed `to`, or taken away when `None`.
@@ -130,6 +136,7 @@ impl TagChange {
                     .within
                     .iter()
                     .any(|w| crate::metadata::tag_within(t, w))
+                    && !self.reject_ai.iter().any(|r| same_tag(t, r))
             })
             .cloned()
             .collect();
@@ -246,6 +253,26 @@ impl SetNotes {
         self
     }
 
+    /// Promote an AI-generated tag to a manual tag.
+    #[must_use]
+    pub fn promote_tag(mut self, tag: impl Into<String>) -> Self {
+        self.change_tags
+            .get_or_insert_with(TagChange::default)
+            .promote
+            .push(tag.into());
+        self
+    }
+
+    /// Reject an AI-generated tag (removes it and records it in `rejected_ai_tags`).
+    #[must_use]
+    pub fn reject_ai_tag(mut self, tag: impl Into<String>) -> Self {
+        self.change_tags
+            .get_or_insert_with(TagChange::default)
+            .reject_ai
+            .push(tag.into());
+        self
+    }
+
     /// The tags it leaves on a file holding `current`, if it changes them.
     fn tags_for(&self, current: &[String]) -> Option<Vec<String>> {
         match (&self.tags, &self.change_tags) {
@@ -292,24 +319,49 @@ impl SetNotes {
 
     /// Whether `notes` already say what this sets.
     fn holds_in(&self, notes: &Notes) -> bool {
-        let current = notes.tag_names();
-        self.tags_for(&current)
-            .is_none_or(|t| same_set(&current, &t))
-            && self.rating_to().holds(notes.rating.as_ref())
-            && self.comment_to().holds(notes.comment.as_ref())
+        super::same(&self.applied_to(notes), notes)
     }
 
-    /// `notes` with this edit made: a tag kept keeps its color.
+    /// `notes` with this edit made: a tag kept keeps its color and provenance
+    /// unless explicitly added or promoted as manual.
     fn applied_to(&self, notes: &Notes) -> Notes {
         let mut out = notes.clone();
         if let Some(tags) = &self.tags_for(&notes.tag_names()) {
+            let change = self.change_tags.as_ref();
             out.tags = tags
                 .iter()
-                .map(|name| Tag {
-                    name: name.clone(),
-                    color: notes.tag(name).and_then(|t| t.color.clone()),
+                .map(|name| {
+                    let prev = notes.tag(name);
+                    let promoted = change.is_some_and(|c| {
+                        c.add.iter().any(|a| same_tag(a, name))
+                            || c.promote.iter().any(|p| same_tag(p, name))
+                    });
+                    if prev.is_none() || promoted {
+                        out.rejected_ai_tags.retain(|r| !same_tag(r, name));
+                    }
+                    let (ai, score) = match prev {
+                        Some(t) if !promoted => (t.ai, t.score),
+                        _ => (false, None),
+                    };
+                    Tag {
+                        name: name.clone(),
+                        color: prev.and_then(|t| t.color.clone()),
+                        ai,
+                        score,
+                    }
                 })
                 .collect();
+            if let Some(change) = change {
+                for p in &change.promote {
+                    out.rejected_ai_tags.retain(|r| !same_tag(r, p));
+                }
+                for r in &change.reject_ai {
+                    let key = r.trim().to_ascii_lowercase();
+                    if !key.is_empty() && !out.rejected_ai_tags.iter().any(|x| same_tag(x, &key)) {
+                        out.rejected_ai_tags.push(key);
+                    }
+                }
+            }
         }
         if let Field::Set(rating) = self.rating_to() {
             out.rating = rating;
@@ -435,7 +487,33 @@ impl SetNotes {
                     ),
                 ));
             }
-            let taken: Vec<&String> = change.remove.iter().chain(&change.within).collect();
+            if !change.promote.is_empty() {
+                let promoted: words::Arg = tag_list(&change.promote);
+                parts.push(said(
+                    words!(
+                        notes_promote_tags = "confirm { $tags } on { $name }",
+                        tags = promoted.clone(),
+                        name = name(),
+                        note = "A step of a plan: promote AI tags to manual tags on a file. Begins in lower case."
+                    ),
+                    words!(
+                        notes_promoted_tags = "confirmed { $tags } on { $name }",
+                        tags = promoted.clone(),
+                        name = name()
+                    ),
+                    words!(
+                        notes_promoted_tags_already = "{ $tags } on { $name } already confirmed",
+                        tags = promoted,
+                        name = name()
+                    ),
+                ));
+            }
+            let taken: Vec<&String> = change
+                .remove
+                .iter()
+                .chain(&change.within)
+                .chain(&change.reject_ai)
+                .collect();
             if !taken.is_empty() {
                 let count = taken.len();
                 let taken: words::Arg = tag_list(taken);

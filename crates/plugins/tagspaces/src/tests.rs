@@ -236,3 +236,107 @@ fn a_locations_index_reads_meta_tags_and_deduplicates() {
         Some(vec![root.join("a.png")])
     );
 }
+
+#[test]
+fn ai_provenance_aesthetic_promote_reject_and_non_destructive_edit() {
+    let tmp = home_tempdir();
+    let dir = tmp.path().join("gallery");
+    std::fs::create_dir_all(dir.join(".ts")).unwrap();
+    let file = dir.join("art.avif");
+    std::fs::write(&file, b"x").unwrap();
+    let raw = serde_json::json!({
+        "id": "work-1",
+        "tags": [
+            { "title": "blue_hair", "type": "sidecar", "source": "wd14", "generatedBy": "wd-eva02", "score": 0.9125, "pages": [1, 3] },
+            { "title": "1girl", "type": "sidecar", "score": 0.85 },
+            { "title": "artist:foo", "type": "sidecar", "source": "eh", "score": 0.5 },
+            { "title": "wallpaper", "type": "sidecar", "source": "manual" },
+            { "title": "noise_tag", "type": "sidecar", "generatedBy": "wd-eva02", "score": 0.42 }
+        ],
+        "rejectedAiTags": ["noise_tag"],
+        "aesthetic": { "percentile": 87.4, "score": 6.8 },
+        "waitPageIndex": { "byTag": { "blue_hair": [1, 3] } }
+    });
+    std::fs::write(
+        dir.join(".ts/art.avif.json"),
+        serde_json::to_vec_pretty(&raw).unwrap(),
+    )
+    .unwrap();
+
+    let app = app(tmp.path());
+    let read = || app.notes.read_path(&file, &app.notes.policy());
+    let notes = read();
+
+    // noise_tag suppressed by rejectedAiTags
+    assert_eq!(
+        notes.tag_names(),
+        ["blue_hair", "1girl", "artist:foo", "wallpaper"]
+    );
+    assert!(notes.tag("blue_hair").unwrap().ai);
+    assert_eq!(notes.tag("blue_hair").unwrap().score, Some(9125));
+    assert!(notes.tag("1girl").unwrap().ai);
+    assert_eq!(notes.tag("1girl").unwrap().score, Some(8500));
+    assert!(!notes.tag("artist:foo").unwrap().ai, "eh is protected");
+    assert_eq!(notes.tag("artist:foo").unwrap().score, None);
+    assert!(!notes.tag("wallpaper").unwrap().ai);
+    assert_eq!(notes.rejected_ai_tags, ["noise_tag"]);
+    assert_eq!(notes.aesthetic, Some(874));
+
+    // Aesthetic 0..=1 scale normalized to 0..=100
+    assert_eq!(
+        notes_of(&serde_json::json!({"aesthetic": {"percentile": 0.855}}))
+            .unwrap()
+            .aesthetic,
+        Some(855)
+    );
+
+    // Promote AI tag -> source="manual", generatedBy removed, pages/waitPageIndex/aesthetic preserved
+    let promote = app
+        .notes
+        .edit(EntryRef::from_path(&file).unwrap())
+        .promote_tag("blue_hair");
+    assert_eq!(run(&app, Box::new(promote)), None);
+    let after: Value =
+        serde_json::from_slice(&std::fs::read(dir.join(".ts/art.avif.json")).unwrap()).unwrap();
+    let bh = after["tags"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["title"] == "blue_hair")
+        .unwrap();
+    assert_eq!(bh["source"], "manual");
+    assert!(bh.get("generatedBy").is_none());
+    assert_eq!(bh["pages"], serde_json::json!([1, 3]));
+    assert_eq!(after["aesthetic"]["percentile"], 87.4);
+    assert_eq!(
+        after["waitPageIndex"]["byTag"]["blue_hair"],
+        serde_json::json!([1, 3])
+    );
+    assert!(!read().tag("blue_hair").unwrap().ai);
+
+    // Reject AI tag -> removed from tags and appended to rejectedAiTags
+    let reject = app
+        .notes
+        .edit(EntryRef::from_path(&file).unwrap())
+        .reject_ai_tag("1girl");
+    assert_eq!(run(&app, Box::new(reject)), None);
+    let after2: Value =
+        serde_json::from_slice(&std::fs::read(dir.join(".ts/art.avif.json")).unwrap()).unwrap();
+    assert!(
+        after2["tags"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|t| t["title"] != "1girl")
+    );
+    assert_eq!(
+        after2["rejectedAiTags"],
+        serde_json::json!(["1girl", "noise_tag"])
+    );
+    assert!(read().tag("1girl").is_none());
+
+    // Undo restores 1girl and previous rejectedAiTags
+    app.executor.undo_blocking(app.lifetime()).unwrap();
+    assert!(read().tag("1girl").unwrap().ai);
+    assert_eq!(read().rejected_ai_tags, ["noise_tag"]);
+}

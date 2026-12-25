@@ -200,6 +200,8 @@ pub fn to_notes(tags: Vec<Tag>) -> Vec<NoteTag> {
         .map(|t| NoteTag {
             color: palette(t.color).map(|i| skwir_core::metadata::TAG_COLORS[i].to_owned()),
             name: t.name,
+            ai: false,
+            score: None,
         })
         .collect()
 }

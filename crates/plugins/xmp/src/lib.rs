@@ -221,6 +221,7 @@ impl NotesStore for XmpStore {
             comment: notes.comment.clone(),
             origin: None,
             referrer: None,
+            ..Notes::default()
         }
     }
     fn in_use(&self, dir: &Path) -> bool {

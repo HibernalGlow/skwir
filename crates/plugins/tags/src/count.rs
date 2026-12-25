@@ -1454,7 +1454,12 @@ mod tests {
                         .ok()
                         .filter(|_| f.folder)?;
                     Some(skwir_core::notes::Notes {
-                        tags: vec![skwir_core::notes::Tag { name, color: None }],
+                        tags: vec![skwir_core::notes::Tag {
+                            name,
+                            color: None,
+                            ai: false,
+                            score: None,
+                        }],
                         ..skwir_core::notes::Notes::default()
                     })
                 })

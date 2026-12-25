@@ -168,7 +168,12 @@ pub fn notes_of(text: &str) -> Option<Notes> {
             .map(|(_, c)| (*c).to_owned());
         match notes.tags.iter_mut().find(|t| same_tag(&t.name, &label)) {
             Some(tag) => tag.color = tag.color.take().or(color),
-            None => notes.tags.push(Tag { name: label, color }),
+            None => notes.tags.push(Tag {
+                name: label,
+                color,
+                ai: false,
+                score: None,
+            }),
         }
     }
     notes.rating = simple(&descriptions, XMP, "Rating")

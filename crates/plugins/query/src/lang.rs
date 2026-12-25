@@ -307,6 +307,12 @@ pub enum Term {
         text: String,
     },
     Tag(String),
+    /// Manual / curated tag only (`manual:foo`).
+    ManualTag(String),
+    /// AI-generated tag only (`ai:foo`).
+    AiTag(String),
+    /// File with no manual tags (`untagged:manual`).
+    UntaggedManual,
     /// Any tag: `tag:*`, the star unquoted (`tag:"*"` is a tag named so).
     AnyTag,
     /// Any file having a tag classified into this canonical category (`cat:character`).
@@ -318,6 +324,14 @@ pub enum Term {
     Rating {
         min: u64,
         max: u64,
+        text: String,
+    },
+    /// Aesthetic percentile (`0.0..=100.0`) comparison (`aesthetic>=80`, `aesthetic:70..90`).
+    Aesthetic {
+        /// `(bound, inclusive)`
+        min: Option<(f64, bool)>,
+        /// `(bound, inclusive)`
+        max: Option<(f64, bool)>,
         text: String,
     },
     Content(ContentPat),
@@ -412,10 +426,10 @@ impl std::error::Error for ParseError {}
 
 /// The keys a word can start with. Only these open a quote after their
 /// colon; any other word with a colon (`http://x`, `a:'b`) is a name.
-const KEYS: [&str; 25] = [
-    "name", "path", "ext", "type", "mime", "kind", "tag", "cat", "comment", "rating", "content",
-    "size", "modified", "created", "accessed", "taken", "in", "depth", "hidden", "excluded",
-    "case", "near", "inside", "about", "like",
+const KEYS: [&str; 29] = [
+    "name", "path", "ext", "type", "mime", "kind", "tag", "manual", "ai", "untagged", "cat",
+    "comment", "rating", "aesthetic", "content", "size", "modified", "created", "accessed",
+    "taken", "in", "depth", "hidden", "excluded", "case", "near", "inside", "about", "like",
 ];
 
 #[derive(Debug, Clone, PartialEq)]
@@ -914,6 +928,11 @@ impl Parser<'_> {
                 {
                     return parse_rating(rest);
                 }
+                if let Some(rest) = v.strip_prefix("aesthetic")
+                    && rest.starts_with(['<', '>', '='])
+                {
+                    return parse_aesthetic(rest);
+                }
                 for field in TimeField::ALL {
                     if let Some(rest) = v.strip_prefix(field.name())
                         && rest.starts_with(['<', '>', '='])
@@ -1012,6 +1031,21 @@ impl Parser<'_> {
             }
             "tag" if v == "*" && !w.quoted => Ok(Term::AnyTag),
             "tag" => Ok(Term::Tag(v.to_owned())),
+            "manual" => Ok(Term::ManualTag(v.to_owned())),
+            "ai" => Ok(Term::AiTag(v.to_owned())),
+            "untagged" => {
+                if v.eq_ignore_ascii_case("manual") {
+                    Ok(Term::UntaggedManual)
+                } else {
+                    Err(ParseError::new(words!(
+                        query_expects_untagged = "{ $key } expects { $expected }, got `{ $value }`",
+                        key = "untagged:",
+                        expected = "manual",
+                        value = v,
+                        note = "An error in a search's text. key: untagged:; expected: manual."
+                    )))
+                }
+            }
             "cat" => {
                 let cat = skwir_core::tag_categories::normalize_category(v).ok_or_else(|| {
                     ParseError::new(words!(
@@ -1024,6 +1058,7 @@ impl Parser<'_> {
             }
             "comment" => Ok(Term::Comment(v.to_lowercase())),
             "rating" => parse_rating(&format!(":{v}")),
+            "aesthetic" => parse_aesthetic(&format!(":{v}")),
             "content" => Ok(Term::Content(parse_content(v, w.quoted, cs)?)),
             "about" => Ok(Term::About(v.to_owned())),
             "like" => like_path(w).map(Term::Like),
@@ -1387,6 +1422,49 @@ fn parse_rating(rest: &str) -> Result<Term, ParseError> {
     })
 }
 
+/// An aesthetic percentile (`0..=100`).
+fn parse_aesthetic_pct(v: &str) -> Result<f64, ParseError> {
+    v.trim()
+        .parse::<f64>()
+        .ok()
+        .filter(|n| n.is_finite() && (0.0..=100.0).contains(n))
+        .ok_or_else(|| {
+            ParseError::new(words!(
+                query_expects_aesthetic = "{ $key } expects a percentile from 0 to 100, got `{ $value }`",
+                key = "aesthetic",
+                value = v,
+                note = "An error in a search's text. key: aesthetic; value: what was typed."
+            ))
+        })
+}
+
+/// `rest` is what follows `aesthetic`: an operator and a percentile.
+fn parse_aesthetic(rest: &str) -> Result<Term, ParseError> {
+    let (op, v) = split_cmp(rest)?;
+    let (min, max) = match op {
+        ">" => (Some((parse_aesthetic_pct(v)?, false)), None),
+        ">=" => (Some((parse_aesthetic_pct(v)?, true)), None),
+        "<" => (None, Some((parse_aesthetic_pct(v)?, false))),
+        "<=" => (None, Some((parse_aesthetic_pct(v)?, true))),
+        _ => {
+            if let Some((a, b)) = v.split_once("..") {
+                (
+                    Some((parse_aesthetic_pct(a)?, true)),
+                    Some((parse_aesthetic_pct(b)?, true)),
+                )
+            } else {
+                let n = parse_aesthetic_pct(v)?;
+                (Some((n, true)), Some((n, true)))
+            }
+        }
+    };
+    Ok(Term::Aesthetic {
+        min,
+        max,
+        text: format!("aesthetic{rest}"),
+    })
+}
+
 /// A calendar period `[start, end)` in civil days.
 type Days = (i64, i64);
 
@@ -1615,12 +1693,16 @@ impl fmt::Display for Term {
             }
             Term::Size { text, .. }
             | Term::Rating { text, .. }
+            | Term::Aesthetic { text, .. }
             | Term::Time { text, .. }
             | Term::Taken { text, .. }
             | Term::Near { text, .. }
             | Term::Inside { text, .. } => f.write_str(text),
             Term::Tag(t) if t == "*" => f.write_str("tag:\"*\""),
             Term::Tag(t) => write!(f, "tag:{}", quote(t)),
+            Term::ManualTag(t) => write!(f, "manual:{}", quote(t)),
+            Term::AiTag(t) => write!(f, "ai:{}", quote(t)),
+            Term::UntaggedManual => f.write_str("untagged:manual"),
             Term::AnyTag => f.write_str("tag:*"),
             Term::TagCategory(cat) => write!(f, "cat:{cat}"),
             Term::Comment(t) => write!(f, "comment:{}", quote(t)),
@@ -1671,6 +1753,7 @@ fn is_plain(s: &str) -> bool {
             .any(|k| s.strip_prefix(k).is_some_and(|rest| rest.starts_with(':')))
         && !comparison("size")
         && !comparison("rating")
+        && !comparison("aesthetic")
         && !TimeField::ALL.iter().any(|f| comparison(f.name()))
         && !comparison("taken")
 }
@@ -1864,16 +1947,20 @@ impl Query {
         self.any(&|t| matches!(t, Term::Size { .. } | Term::Time { .. }))
     }
 
-    /// Tag, comment and rating terms: metadata providers must run.
+    /// Tag, comment, rating and aesthetic terms: metadata providers must run.
     pub fn needs_metadata(&self) -> bool {
         self.any(&|t| {
             matches!(
                 t,
                 Term::Tag(_)
+                    | Term::ManualTag(_)
+                    | Term::AiTag(_)
+                    | Term::UntaggedManual
                     | Term::AnyTag
                     | Term::TagCategory(_)
                     | Term::Comment(_)
                     | Term::Rating { .. }
+                    | Term::Aesthetic { .. }
             )
         })
     }
@@ -2403,6 +2490,39 @@ impl Term {
                         .is_some_and(|s| skwir_core::metadata::tag_within(s, tag))
                 }))
             }
+            Term::ManualTag(tag) => {
+                let Some(m) = c.metadata else {
+                    return Verdict::Unknown;
+                };
+                let Some(Value::List(tags)) = m.value(keys::MANUAL_TAGS) else {
+                    return Verdict::No;
+                };
+                yes_no(tags.iter().any(|v| {
+                    v.as_str()
+                        .is_some_and(|s| skwir_core::metadata::tag_within(s, tag))
+                }))
+            }
+            Term::AiTag(tag) => {
+                let Some(m) = c.metadata else {
+                    return Verdict::Unknown;
+                };
+                let Some(Value::List(tags)) = m.value(keys::AI_TAGS) else {
+                    return Verdict::No;
+                };
+                yes_no(tags.iter().any(|v| {
+                    v.as_str()
+                        .is_some_and(|s| skwir_core::metadata::tag_within(s, tag))
+                }))
+            }
+            Term::UntaggedManual => {
+                let Some(m) = c.metadata else {
+                    return Verdict::Unknown;
+                };
+                yes_no(!matches!(
+                    m.value(keys::MANUAL_TAGS),
+                    Some(Value::List(tags)) if !tags.is_empty()
+                ))
+            }
             Term::TagCategory(cat) => {
                 let Some(m) = c.metadata else {
                     return Verdict::Unknown;
@@ -2432,6 +2552,17 @@ impl Term {
                 };
                 let rating = m.value(keys::RATING).and_then(Value::as_u64).unwrap_or(0);
                 yes_no((*min..=*max).contains(&rating))
+            }
+            Term::Aesthetic { min, max, .. } => {
+                let Some(m) = c.metadata else {
+                    return Verdict::Unknown;
+                };
+                let Some(score) = m.value(keys::AESTHETIC).and_then(Value::as_f64) else {
+                    return Verdict::No;
+                };
+                let lo_ok = min.is_none_or(|(lo, inc)| if inc { score >= lo } else { score > lo });
+                let hi_ok = max.is_none_or(|(hi, inc)| if inc { score <= hi } else { score < hi });
+                yes_no(lo_ok && hi_ok)
             }
             Term::Content(p) => {
                 if let Some(verdict) = c.unless_file() {
@@ -3953,6 +4084,75 @@ mod tests {
             q("rating>=4").expr.unwrap().eval(&unread, false),
             Verdict::Unknown
         );
+    }
+
+    #[test]
+    fn manual_ai_untagged_and_aesthetic_terms_parse_round_trip_and_eval() {
+        let make = |manual: &[&str], ai: &[&str], aesthetic: Option<f64>| {
+            let mut all = Vec::new();
+            all.extend_from_slice(manual);
+            all.extend_from_slice(ai);
+            let mut m = md(1, now(), &all);
+            if !manual.is_empty() {
+                m.set(
+                    keys::MANUAL_TAGS,
+                    Value::List(manual.iter().map(|t| Value::Text((*t).into())).collect()),
+                    Provenance::User,
+                );
+            }
+            if !ai.is_empty() {
+                m.set(
+                    keys::AI_TAGS,
+                    Value::List(ai.iter().map(|t| Value::Text((*t).into())).collect()),
+                    Provenance::Filesystem,
+                );
+            }
+            if let Some(a) = aesthetic {
+                m.set(keys::AESTHETIC, Value::Float(a), Provenance::Filesystem);
+            }
+            m
+        };
+        let holds = |expr: &str, m: &Metadata| {
+            q(expr)
+                .expr
+                .unwrap()
+                .eval(&cand("a.avif", EntryKind::File, Some(m)), false)
+        };
+        let mixed = make(&["wallpaper"], &["blue_hair", "1girl"], Some(80.0));
+        let ai_only = make(&[], &["blue_hair"], Some(85.5));
+        let none = make(&[], &[], None);
+
+        assert_eq!(holds("manual:wallpaper", &mixed), Verdict::Yes);
+        assert_eq!(holds("manual:blue_hair", &mixed), Verdict::No);
+        assert_eq!(holds("ai:blue_hair", &mixed), Verdict::Yes);
+        assert_eq!(holds("ai:wallpaper", &mixed), Verdict::No);
+        assert_eq!(holds("tag:blue_hair", &mixed), Verdict::Yes);
+        assert_eq!(holds("untagged:manual", &mixed), Verdict::No);
+        assert_eq!(holds("untagged:manual", &ai_only), Verdict::Yes);
+        assert_eq!(holds("untagged:manual", &none), Verdict::Yes);
+
+        assert_eq!(holds("aesthetic>=80", &mixed), Verdict::Yes);
+        assert_eq!(holds("aesthetic>80", &mixed), Verdict::No);
+        assert_eq!(holds("aesthetic>80", &ai_only), Verdict::Yes);
+        assert_eq!(holds("aesthetic:70..90", &ai_only), Verdict::Yes);
+        assert_eq!(holds("aesthetic<80", &mixed), Verdict::No);
+        assert_eq!(holds("aesthetic>=80", &none), Verdict::No);
+
+        for text in [
+            "manual:wallpaper",
+            "ai:blue_hair",
+            "untagged:manual",
+            "aesthetic>=80",
+            "aesthetic>80",
+            "aesthetic:70..90",
+        ] {
+            let parsed = q(text);
+            assert!(parsed.needs_metadata(), "{text}");
+            assert_eq!(parsed.to_string(), text);
+        }
+        for bad in ["untagged:other", "aesthetic>101", "aesthetic:-1", "aesthetic:abc"] {
+            assert!(parse_at(bad, now()).is_err(), "{bad}");
+        }
     }
 
     #[test]
