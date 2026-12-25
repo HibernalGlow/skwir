@@ -27,6 +27,7 @@ bundled-sqlite = [
     "skwir-plugin-map-tiles/bundled-sqlite",
     "skwir-plugin-tables/bundled-sqlite",
     "skwir-plugin-search-pool/bundled-sqlite",
+    "skwir-plugin-tagspaces-index/bundled-sqlite",
 ]
 
 [dependencies]
@@ -56,6 +57,7 @@ skwir-plugin-query.workspace = true
 skwir-plugin-search-pool.workspace = true
 skwir-plugin-system-menu.workspace = true
 skwir-plugin-light-reader.workspace = true
+skwir-plugin-tagspaces-index.workspace = true
 skwir-plugin-media.workspace = true
 skwir-plugin-hex.workspace = true
 skwir-plugin-git.workspace = true
