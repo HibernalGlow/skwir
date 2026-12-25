@@ -40,7 +40,7 @@ fn reads_file(t: &Term) -> bool {
 fn reads_metadata(t: &Term) -> bool {
     !matches!(
         t,
-        Term::Name(_) | Term::Ext(_) | Term::Type(_) | Term::Mime(..) | Term::Kind(_)
+        Term::Name(_) | Term::Path(_) | Term::Ext(_) | Term::Type(_) | Term::Mime(..) | Term::Kind(_)
     )
 }
 

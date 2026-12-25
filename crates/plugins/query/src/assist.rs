@@ -43,7 +43,7 @@ struct KeyInfo {
 
 /// Every key the parser knows, in the order they are offered: what is
 /// asked most first.
-static KEYS: [KeyInfo; 21] = [
+static KEYS: [KeyInfo; 22] = [
     key(
         "kind",
         || {
@@ -142,6 +142,18 @@ static KEYS: [KeyInfo; 21] = [
         },
         "search",
         || Words::as_written("*.pdf, report-??"),
+        false,
+    ),
+    key(
+        "path",
+        || {
+            words!(
+                query_key_path = "In a path",
+                note = "What the key path: of a search tests: words or globs in a file's path."
+            )
+        },
+        "folder",
+        || Words::as_written("archive, */draft/*"),
         false,
     ),
     key(
@@ -2030,6 +2042,22 @@ mod tests {
 
     fn texts(c: &Completed) -> Vec<&str> {
         c.items.iter().map(|i| i.text.as_str()).collect()
+    }
+
+    #[test]
+    fn path_key_completes_and_tokenizes() {
+        let c = complete("pa", 2, &[]);
+        assert_eq!(texts(&c), ["path:"]);
+        let spans = tokens("-path:draft");
+        assert_eq!(
+            kinds(&spans),
+            vec![
+                (0..1, SpanKind::Operator),
+                (1..6, SpanKind::Key),
+                (6..11, SpanKind::Value),
+            ]
+        );
+        assert_eq!(spans[1].facet.as_deref(), Some("path"));
     }
 
     #[test]

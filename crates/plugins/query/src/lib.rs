@@ -1836,6 +1836,51 @@ mod tests {
     }
 
     #[test]
+    fn path_terms_match_and_exclude_subtrees() {
+        use skwir_core::entry::{Entry, Provenance, Value, keys};
+        use skwir_core::metadata::MetadataProvider;
+
+        struct DraftNotes;
+        impl MetadataProvider for DraftNotes {
+            fn id(&self) -> &'static str {
+                "draft-notes"
+            }
+            fn fill(&self, _: &Path, entries: &mut [Entry]) {
+                for e in entries {
+                    if e.name_str() == "notes.txt" {
+                        e.metadata.set(
+                            keys::TAGS,
+                            Value::List(vec![Value::Text("draft".into())]),
+                            Provenance::User,
+                        );
+                    }
+                }
+            }
+        }
+
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("t");
+        std::fs::create_dir(&root).unwrap();
+        tree(&root);
+        let app = App::new(AppConfig::ephemeral(tmp.path())).unwrap();
+        app.metadata.register("draft-notes", Arc::new(DraftNotes));
+        app.plugins.add(Arc::new(QueryPlugin::default()), &app);
+
+        assert_eq!(
+            run(&app, "path:deep type:file", &root),
+            set(&["docs/deep/old.txt", "docs/deep/deeper/bottom.md"])
+        );
+        assert_eq!(
+            run(&app, "type:file -path:deep -path:pics", &root),
+            set(&["docs/report.pdf", "docs/notes.txt", "binary.dat"])
+        );
+        assert_eq!(
+            run(&app, "type:file path:docs -path:deep -tag:draft", &root),
+            set(&["docs/report.pdf"])
+        );
+    }
+
+    #[test]
     fn queries_over_a_tree() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().join("t");
