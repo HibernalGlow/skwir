@@ -58,7 +58,7 @@ const RELATED: usize = 12;
 /// What a listing was counted for: its id and version, the pane's filter,
 /// whether it was complete, and whether the bar showed (what it offers is
 /// counted only then).
-type Key = (u64, u64, u64, bool, bool);
+type Key = (u64, u64, u64, bool, bool, u64);
 
 /// What the files without metadata were last handed over for: the
 /// listing's id and its names' version. Which filter needs them does not
@@ -79,6 +79,8 @@ pub struct Offer {
     pub within: Vec<(String, Vec<Count<String>>)>,
     /// The other tags the files have, those on every one left out.
     pub related: Vec<Count<String>>,
+    /// Tag categories present among the files, when a category table is active.
+    pub categories: Vec<Count<String>>,
     pub kinds: Vec<Count<Kind>>,
     pub years: Vec<Count<i64>>,
     /// Nothing offered, every file known: what they all are.
@@ -263,6 +265,7 @@ impl Offer {
     pub fn is_empty(&self) -> bool {
         self.within.is_empty()
             && self.related.is_empty()
+            && self.categories.is_empty()
             && self.kinds.is_empty()
             && self.years.is_empty()
     }
@@ -429,6 +432,30 @@ pub fn offer(files: &[File], tags: &[String], listed: bool, known: bool) -> Offe
         all,
     );
     related.truncate(RELATED);
+    let categories = if skwir_core::tag_categories::is_active() {
+        let mut cats = narrowing(
+            ranked(files.iter().flat_map(|f| {
+                let mut seen: Vec<String> = Vec::new();
+                for t in &f.tags {
+                    if let Some(cat) = skwir_core::tag_categories::category(t)
+                        && !seen.iter().any(|c| c == cat)
+                    {
+                        seen.push(cat.to_owned());
+                    }
+                }
+                seen
+            })),
+            all,
+        );
+        cats.sort_by(|a, b| {
+            skwir_core::tag_categories::category_rank(&a.value)
+                .cmp(&skwir_core::tag_categories::category_rank(&b.value))
+                .then_with(|| b.files.cmp(&a.files))
+        });
+        cats
+    } else {
+        Vec::new()
+    };
     // Kinds once every name is in, years once every file's metadata: a
     // part of them says little.
     let kinds = if listed {
@@ -446,6 +473,7 @@ pub fn offer(files: &[File], tags: &[String], listed: bool, known: bool) -> Offe
     Offer {
         within,
         related,
+        categories,
         kinds,
         years,
         alike: None,
@@ -494,6 +522,7 @@ impl Shell {
                     p.filter_version(),
                     p.listing.is_complete(),
                     shown,
+                    skwir_core::tag_categories::revision(),
                 ),
                 p.listing.names_version(),
             )
@@ -507,8 +536,9 @@ impl Shell {
         // first: asked again, it would be cancelled, and one longer than
         // `EVERY` would never answer while the listing moves. Its answer
         // wakes the window, which counts again.
-        let same =
-            before.is_some_and(|before| (before.0, before.2, before.4) == (key.0, key.2, key.4));
+        let same = before.is_some_and(|before| {
+            (before.0, before.2, before.4, before.5) == (key.0, key.2, key.4, key.5)
+        });
         if same && self.ui().quick_filters.asked.is_pending() {
             return;
         }
@@ -963,6 +993,27 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
                 "also_tag",
                 c.value.clone(),
                 true,
+            ));
+        }
+    }
+    if !offer.categories.is_empty() {
+        row = row.child(label(
+            words!(
+                quick_filters_category = "Category",
+                note = "A heading of the Quick filters bar, before the tag categories the files have."
+            )
+            .say(),
+        ));
+        for c in &offer.categories {
+            let title = skwir_core::tag_categories::display_name(&c.value).to_owned();
+            row = row.child(pill(
+                title.clone(),
+                c.files,
+                Some(skwir_core::tag_categories::category_color_index(&c.value)),
+                title,
+                "tag_category",
+                c.value.clone(),
+                false,
             ));
         }
     }

@@ -309,6 +309,8 @@ pub enum Term {
     Tag(String),
     /// Any tag: `tag:*`, the star unquoted (`tag:"*"` is a tag named so).
     AnyTag,
+    /// Any file having a tag classified into this canonical category (`cat:character`).
+    TagCategory(String),
     /// The comment contains this, whatever its case (held lowercase).
     Comment(String),
     /// A rating between these, inclusive, in half stars (`keys::RATING`);
@@ -410,10 +412,10 @@ impl std::error::Error for ParseError {}
 
 /// The keys a word can start with. Only these open a quote after their
 /// colon; any other word with a colon (`http://x`, `a:'b`) is a name.
-const KEYS: [&str; 24] = [
-    "name", "path", "ext", "type", "mime", "kind", "tag", "comment", "rating", "content", "size",
-    "modified", "created", "accessed", "taken", "in", "depth", "hidden", "excluded", "case",
-    "near", "inside", "about", "like",
+const KEYS: [&str; 25] = [
+    "name", "path", "ext", "type", "mime", "kind", "tag", "cat", "comment", "rating", "content",
+    "size", "modified", "created", "accessed", "taken", "in", "depth", "hidden", "excluded",
+    "case", "near", "inside", "about", "like",
 ];
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1010,6 +1012,16 @@ impl Parser<'_> {
             }
             "tag" if v == "*" && !w.quoted => Ok(Term::AnyTag),
             "tag" => Ok(Term::Tag(v.to_owned())),
+            "cat" => {
+                let cat = skwir_core::tag_categories::normalize_category(v).ok_or_else(|| {
+                    ParseError::new(words!(
+                        query_bad_category = "unknown tag category `{ $category }`",
+                        category = v,
+                        note = "An error in a search's text: cat: was given a category name it does not know."
+                    ))
+                })?;
+                Ok(Term::TagCategory(cat.to_owned()))
+            }
             "comment" => Ok(Term::Comment(v.to_lowercase())),
             "rating" => parse_rating(&format!(":{v}")),
             "content" => Ok(Term::Content(parse_content(v, w.quoted, cs)?)),
@@ -1610,6 +1622,7 @@ impl fmt::Display for Term {
             Term::Tag(t) if t == "*" => f.write_str("tag:\"*\""),
             Term::Tag(t) => write!(f, "tag:{}", quote(t)),
             Term::AnyTag => f.write_str("tag:*"),
+            Term::TagCategory(cat) => write!(f, "cat:{cat}"),
             Term::Comment(t) => write!(f, "comment:{}", quote(t)),
             Term::Content(p) if p.regex => {
                 // Escape a `/` the source left bare, so the regex ends where it should.
@@ -1856,7 +1869,11 @@ impl Query {
         self.any(&|t| {
             matches!(
                 t,
-                Term::Tag(_) | Term::AnyTag | Term::Comment(_) | Term::Rating { .. }
+                Term::Tag(_)
+                    | Term::AnyTag
+                    | Term::TagCategory(_)
+                    | Term::Comment(_)
+                    | Term::Rating { .. }
             )
         })
     }
@@ -2384,6 +2401,19 @@ impl Term {
                 yes_no(tags.iter().any(|v| {
                     v.as_str()
                         .is_some_and(|s| skwir_core::metadata::tag_within(s, tag))
+                }))
+            }
+            Term::TagCategory(cat) => {
+                let Some(m) = c.metadata else {
+                    return Verdict::Unknown;
+                };
+                let Some(Value::List(tags)) = m.value(keys::TAGS) else {
+                    return Verdict::No;
+                };
+                yes_no(tags.iter().any(|v| {
+                    v.as_str().is_some_and(|s| {
+                        skwir_core::tag_categories::category(s) == Some(cat.as_str())
+                    })
                 }))
             }
             Term::Comment(text) => {

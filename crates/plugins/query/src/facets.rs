@@ -290,6 +290,8 @@ struct Parts {
     tags: Vec<String>,
     /// No match has any.
     not_tags: Vec<String>,
+    /// Canonical tag categories (`cat:character`).
+    tag_categories: Vec<String>,
     content: Option<String>,
     advanced: Vec<String>,
 }
@@ -341,6 +343,7 @@ impl Parts {
                     p.size = Some(text.clone());
                 }
                 Expr::Term(Term::Tag(t)) => p.add_tag(t),
+                Expr::Term(Term::TagCategory(c)) => p.add_tag_category(c),
                 Expr::Not(inner) if matches!(&**inner, Expr::Term(Term::Tag(_))) => {
                     if let Expr::Term(Term::Tag(t)) = &**inner {
                         p.exclude_tag(t);
@@ -380,6 +383,9 @@ impl Parts {
         for tag in other.not_tags {
             self.exclude_tag(&tag);
         }
+        for cat in other.tag_categories {
+            self.add_tag_category(&cat);
+        }
         self.advanced.extend(other.advanced);
     }
 
@@ -406,6 +412,14 @@ impl Parts {
         self.not_tags.push(tag);
     }
 
+    fn add_tag_category(&mut self, cat: &str) {
+        if let Some(norm) = skwir_core::tag_categories::normalize_category(cat)
+            && !self.tag_categories.iter().any(|c| c == norm)
+        {
+            self.tag_categories.push(norm.to_owned());
+        }
+    }
+
     /// Whether the facet `id` set to `value`, as a chip says it, is one of
     /// these parts.
     fn sets(&self, id: &str, value: &str) -> bool {
@@ -414,6 +428,7 @@ impl Parts {
             "size" => self.size.is_some(),
             "tag" => self.tags.iter().any(|t| same_tag(t, value)),
             "not_tag" => self.not_tags.iter().any(|t| same_tag(t, value)),
+            "tag_category" => self.tag_categories.iter().any(|c| c == value),
             "advanced" => self.advanced.iter().any(|a| a == value),
             id => WHEN
                 .iter()
@@ -437,6 +452,7 @@ impl Parts {
                 .iter()
                 .map(|t| Expr::Not(Box::new(Expr::Term(Term::Tag(t.clone())))).to_string()),
         );
+        out.extend(self.tag_categories.iter().map(|c| format!("cat:{c}")));
         out.extend(self.content.iter().cloned());
         out.extend(self.advanced.iter().cloned());
         let options = Query {
@@ -540,6 +556,21 @@ pub fn refine(expr: &str, facet: &str, value: Option<&str>) -> Result<String, Wo
         // One more tag (the Tag chip's choice), or none.
         ("tag", Some(v)) => p.add_tag(v),
         ("tag", None) => p.tags.clear(),
+        ("tag_category", None) => p.tag_categories.clear(),
+        ("tag_category", Some(v)) => {
+            let cat = skwir_core::tag_categories::normalize_category(v).ok_or_else(|| {
+                words!(
+                    query_no_category = "no category `{ $category }`",
+                    category = v,
+                    note = "An error of a value given a search's tag category filter."
+                )
+            })?;
+            if let Some(at) = p.tag_categories.iter().position(|c| c == cat) {
+                p.tag_categories.remove(at);
+            } else {
+                p.tag_categories.push(cat.to_owned());
+            }
+        }
         // One more tag every match has, or one less: the sidebar's
         // Shift+click on a tag, a tag the search can be narrowed by.
         ("also_tag", Some(v)) => {
@@ -932,6 +963,9 @@ pub fn with_lens(expr: &str, lens: &str) -> Result<String, Words> {
             p.exclude_tag(tag);
         }
     }
+    for cat in &l.tag_categories {
+        p.add_tag_category(cat);
+    }
     for term in l.advanced {
         if !p.advanced.contains(&term) {
             p.advanced.push(term);
@@ -1165,6 +1199,24 @@ pub fn describe_for(
                 active: false,
             }],
             clear: Some(refine_invocation(r, "not_tag", Some(tag))),
+            segments: Vec::new(),
+            lens: false,
+        });
+    }
+    for cat in &p.tag_categories {
+        chips.push(Chip {
+            id: "tag_category".into(),
+            title: words!(
+                query_chip_tag_category = "Category",
+                note = "A search's chip: a tag category its files have."
+            ),
+            value: Some(Words::as_written(
+                skwir_core::tag_categories::display_name(cat).to_owned(),
+            )),
+            written: Some(cat.clone()),
+            icon: "tag".into(),
+            choices: Vec::new(),
+            clear: Some(refine_invocation(r, "tag_category", Some(cat))),
             segments: Vec::new(),
             lens: false,
         });
