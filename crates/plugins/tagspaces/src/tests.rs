@@ -150,3 +150,89 @@ fn a_locations_index_hints_where_a_tag_is() {
     );
     assert_eq!(hint.candidates(keys::TAGS, "x", tmp.path(), &cancel), None);
 }
+
+#[test]
+fn rating_is_read_written_in_half_star_steps_and_cleared() {
+    let tmp = home_tempdir();
+    let dir = tmp.path().join("docs");
+    let folder = dir.join("album");
+    std::fs::create_dir_all(dir.join(".ts")).unwrap();
+    std::fs::create_dir_all(folder.join(".ts")).unwrap();
+    let file = dir.join("cover.png");
+    std::fs::write(&file, b"x").unwrap();
+    std::fs::write(
+        dir.join(".ts/cover.png.json"),
+        r#"{"id":"abc","tags":[],"rating":3.5}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        folder.join(".ts/tsm.json"),
+        r#"{"tags":[],"rating":5}"#,
+    )
+    .unwrap();
+
+    let app = app(tmp.path());
+    assert_eq!(
+        app.notes.read_path(&file, &app.notes.policy()).rating,
+        Some(7)
+    );
+    assert_eq!(
+        app.notes.read_path(&folder, &app.notes.policy()).rating,
+        Some(10)
+    );
+
+    // Write integer star rating (4 stars = 8 half-stars)
+    let edit = app
+        .notes
+        .edit(EntryRef::from_path(&file).unwrap())
+        .rating(Some(8));
+    assert_eq!(run(&app, Box::new(edit)), None);
+    let json: Value =
+        serde_json::from_slice(&std::fs::read(dir.join(".ts/cover.png.json")).unwrap()).unwrap();
+    assert_eq!(json["id"], "abc");
+    assert_eq!(json["rating"], 4);
+
+    // Clear rating removes the field
+    let clear = app
+        .notes
+        .edit(EntryRef::from_path(&file).unwrap())
+        .rating(None);
+    assert_eq!(run(&app, Box::new(clear)), None);
+    let json: Value =
+        serde_json::from_slice(&std::fs::read(dir.join(".ts/cover.png.json")).unwrap()).unwrap();
+    assert!(json.get("rating").is_none());
+
+    // Invalid ratings are ignored on read
+    assert_eq!(notes_of(&serde_json::json!({"rating": 0})).unwrap().rating, None);
+    assert_eq!(notes_of(&serde_json::json!({"rating": 6})).unwrap().rating, None);
+    assert_eq!(notes_of(&serde_json::json!({"rating": -1})).unwrap().rating, None);
+}
+
+#[test]
+fn a_locations_index_reads_meta_tags_and_deduplicates() {
+    let tmp = home_tempdir();
+    let root = tmp.path().join("location");
+    std::fs::create_dir_all(root.join(".ts")).unwrap();
+    let index = serde_json::json!([
+        {
+            "path": "a.png",
+            "tags": [{ "title": "blue_hair" }],
+            "meta": { "tags": [{ "title": "BLUE_HAIR" }, { "title": "solo" }] }
+        },
+        {
+            "path": "b.png",
+            "meta": { "tags": [{ "title": "solo" }] }
+        }
+    ]);
+    std::fs::write(root.join(".ts/tsi.json"), index.to_string()).unwrap();
+    let hint = IndexHint::default();
+    let cancel = CancelToken::new();
+    assert_eq!(
+        hint.candidates(keys::TAGS, "solo", &root, &cancel),
+        Some(vec![root.join("a.png"), root.join("b.png")])
+    );
+    assert_eq!(
+        hint.candidates(keys::TAGS, "blue_hair", &root, &cancel),
+        Some(vec![root.join("a.png")])
+    );
+}

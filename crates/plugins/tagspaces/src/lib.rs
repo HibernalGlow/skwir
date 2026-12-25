@@ -117,6 +117,17 @@ pub fn notes_of(json: &Value) -> Option<Notes> {
         .map(str::trim)
         .filter(|d| !d.is_empty())
         .map(str::to_owned);
+    notes.rating = object
+        .get("rating")
+        .and_then(Value::as_f64)
+        .filter(|v| v.is_finite() && *v > 0.0 && *v <= 5.0)
+        .and_then(|v| {
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let half = (v * 2.0).round() as u64;
+            (1..=skwir_core::notes::RATING_MAX)
+                .contains(&half)
+                .then_some(half)
+        });
     Some(notes)
 }
 
@@ -157,6 +168,19 @@ pub fn edit(json: &Value, notes: &Notes) -> Option<Value> {
         }
         None => {
             object.remove("description");
+        }
+    }
+    match notes.rating {
+        Some(rating) if (1..=skwir_core::notes::RATING_MAX).contains(&rating) => {
+            let value = if rating % 2 == 0 {
+                Value::from(rating / 2)
+            } else {
+                Value::from(rating as f64 / 2.0)
+            };
+            object.insert("rating".into(), value);
+        }
+        _ => {
+            object.remove("rating");
         }
     }
     Some(Value::Object(object))
@@ -215,13 +239,10 @@ impl NotesStore for TagSpacesStore {
         Holds {
             tags: true,
             tag_colors: true,
-            rating: false,
+            rating: true,
             comment: true,
             origin: false,
-            limits: Some(skwir_core::words!(
-                tagspaces_limits = "a rating",
-                note = "What TagSpaces sidecars cannot hold that other places notes are kept can, placed after \"What it cannot hold:\" in its settings."
-            )),
+            limits: None,
         }
     }
     fn default_write(&self) -> Write {
@@ -281,7 +302,7 @@ impl NotesStore for TagSpacesStore {
             return Ok(Wrote::NotHere);
         };
         let path = dir.join(sidecar(file.name, file.folder));
-        let has_notes = !notes.tags.is_empty() || notes.comment.is_some();
+        let has_notes = !notes.tags.is_empty() || notes.comment.is_some() || notes.rating.is_some();
         let before = match read_json(&path) {
             Some(json) => json,
             None if path.exists() => {
@@ -372,12 +393,23 @@ impl IndexHint {
             .into_iter()
             .filter_map(|e| {
                 let at = e.get("path").and_then(Value::as_str)?;
-                let tags: Vec<String> = e
-                    .get("tags")?
-                    .as_array()?
-                    .iter()
-                    .filter_map(|t| t.get("title")?.as_str().map(str::to_owned))
-                    .collect();
+                let mut tags: Vec<String> = Vec::new();
+                for array in [
+                    e.get("tags").and_then(Value::as_array),
+                    e.get("meta")
+                        .and_then(|m| m.get("tags"))
+                        .and_then(Value::as_array),
+                ]
+                .into_iter()
+                .flatten()
+                {
+                    for title in array.iter().filter_map(|t| t.get("title")?.as_str()) {
+                        let title = title.trim();
+                        if !title.is_empty() && !tags.iter().any(|seen| same_tag(seen, title)) {
+                            tags.push(title.to_owned());
+                        }
+                    }
+                }
                 let at = Path::new(at);
                 let at = if at.is_absolute() {
                     at.to_path_buf()
