@@ -1869,6 +1869,7 @@ impl PlatformWindow for MacWindow {
             return;
         }
         this.transparent_titlebar = transparent;
+        this.app_owns_titlebar_drag = transparent;
         let window = this.native_window;
         let closed = this.closed.clone();
         let state = self.0.clone();

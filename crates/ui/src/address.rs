@@ -2430,6 +2430,9 @@ fn pane_row(
         // in the row's (`elements::ground`).
         .bg(theme.bg.opacity(theme.opacity.interface))
         .key_context(context)
+        // Claim the whole field so its inner padding never falls through to
+        // `top_row_drag` behind the pane row.
+        .on_mouse_down(gpui::MouseButton::Left, |_, _, _| {})
         .child(address)
         // The field's card stands around all of it (`popup_around`).
         .child(omni_anchor.marker());

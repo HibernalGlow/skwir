@@ -2956,6 +2956,7 @@ fn open_window(
             }),
             app_id: Some(skwir_core::APP_ID.into()),
             window_decorations: Some(asks),
+            app_owns_titlebar_drag: asks == gpui::WindowDecorations::Client,
             // Over the program whose dialog it answers (ADR-141, 9).
             foreign_parent: choosing
                 .as_ref()
