@@ -30,21 +30,29 @@ pub struct SavedQuery {
     /// bytes it holds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<Location>,
+    /// Folder-agnostic search preset: applied to whichever folder is active.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub preset: bool,
 }
 
 impl SavedQuery {
     /// What names it among the others.
     pub fn key(&self) -> Key {
-        Key::new(self.expr.clone(), self.at.clone())
+        if self.preset {
+            Key::preset(self.expr.clone())
+        } else {
+            Key::new(self.expr.clone(), self.at.clone())
+        }
     }
 }
 
-/// A saved search by its expression, or a saved place by its filter and
-/// where it is.
+/// A saved search by its expression, a saved place by its filter and
+/// where it is, or a folder-agnostic preset by its criteria.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Key {
     pub expr: String,
     pub at: Option<Location>,
+    pub preset: bool,
 }
 
 impl From<&str> for Key {
@@ -53,6 +61,7 @@ impl From<&str> for Key {
         Key {
             expr: expr.to_owned(),
             at: None,
+            preset: false,
         }
     }
 }
@@ -65,12 +74,26 @@ impl Key {
         Key {
             expr,
             at: at.map(|at| kept_at(&at)),
+            preset: false,
+        }
+    }
+
+    /// A folder-agnostic search preset's key.
+    pub fn preset(expr: String) -> Self {
+        Key {
+            expr,
+            at: None,
+            preset: true,
         }
     }
 
     /// As a command's argument names one ([`KeyArg`]): a search by its
-    /// expression, a place as `{"expr": …, "at": …}`.
+    /// expression, a place as `{"expr": …, "at": …}`, a preset as
+    /// `{"expr": …, "preset": true}`.
     pub fn json(&self) -> serde_json::Value {
+        if self.preset {
+            return serde_json::json!({ "expr": self.expr, "preset": true });
+        }
         match &self.at {
             None => serde_json::json!(self.expr),
             Some(at) => serde_json::json!({ "expr": self.expr, "at": at.arg() }),
@@ -79,7 +102,8 @@ impl Key {
 }
 
 /// A saved entry named in a command's arguments (`before`): a search's
-/// expression, or `{"expr": …, "at": …}` for a saved place.
+/// expression, `{"expr": …, "at": …}` for a saved place, or
+/// `{"expr": …, "preset": true}` for a preset.
 #[derive(Clone, Debug, serde::Deserialize, schemars::JsonSchema)]
 #[serde(untagged)]
 pub enum KeyArg {
@@ -87,6 +111,8 @@ pub enum KeyArg {
         expr: String,
         #[serde(default)]
         at: Option<PathArg>,
+        #[serde(default)]
+        preset: bool,
     },
     Search(String),
 }
@@ -94,8 +120,21 @@ pub enum KeyArg {
 impl From<KeyArg> for Key {
     fn from(arg: KeyArg) -> Self {
         match arg {
-            KeyArg::Kept { expr, at } => Key::new(expr, at.as_ref().map(at_location)),
-            KeyArg::Search(expr) => Key { expr, at: None },
+            KeyArg::Kept {
+                expr,
+                preset: true,
+                ..
+            } => Key::preset(expr),
+            KeyArg::Kept {
+                expr,
+                at,
+                preset: false,
+            } => Key::new(expr, at.as_ref().map(at_location)),
+            KeyArg::Search(expr) => Key {
+                expr,
+                at: None,
+                preset: false,
+            },
         }
     }
 }
@@ -179,6 +218,7 @@ impl Edit {
                     name: name.clone(),
                     expr: key.expr.clone(),
                     at: key.at.clone(),
+                    preset: key.preset,
                 };
                 insert(list, entry, before);
                 Some(Edit::Remove { key: key.clone() })
@@ -231,19 +271,28 @@ impl Edit {
                 let changed = Key {
                     expr: to.clone(),
                     at: key.at.clone(),
+                    preset: key.preset,
                 };
                 if let Some(other) = list.iter().find(|s| s.key() == changed) {
-                    return Err(match &key.at {
-                        None => words!(
-                            query_search_taken = "this search is already saved as { $name }",
+                    return Err(if key.preset {
+                        words!(
+                            query_preset_taken = "this preset is already saved as { $name }",
                             name = Name(other.name.clone()),
-                            note = "Why a saved search was not changed: another saved search looks for that."
-                        ),
-                        Some(_) => words!(
-                            query_filter_taken = "this filter is already saved as { $name }",
-                            name = Name(other.name.clone()),
-                            note = "Why a saved place's filter was not changed: another saved place is that."
-                        ),
+                            note = "Why a saved preset was not changed: another saved preset looks for that."
+                        )
+                    } else {
+                        match &key.at {
+                            None => words!(
+                                query_search_taken = "this search is already saved as { $name }",
+                                name = Name(other.name.clone()),
+                                note = "Why a saved search was not changed: another saved search looks for that."
+                            ),
+                            Some(_) => words!(
+                                query_filter_taken = "this filter is already saved as { $name }",
+                                name = Name(other.name.clone()),
+                                note = "Why a saved place's filter was not changed: another saved place is that."
+                            ),
+                        }
                     });
                 }
                 let Some(entry) = list.iter_mut().find(|s| s.key() == *key) else {
@@ -270,6 +319,7 @@ mod tests {
                 name: format!("n-{e}"),
                 expr: (*e).to_owned(),
                 at: None,
+                preset: false,
             })
             .collect()
     }
@@ -389,6 +439,34 @@ mod tests {
             assert_eq!(edit.apply(&mut l), Ok(None), "{edit:?}");
             assert_eq!(l, start, "{edit:?}");
         }
+    }
+
+    #[test]
+    fn presets_edit_and_coexist_with_saved_searches() {
+        let mut l = list(&["ext:pdf"]);
+        let add = Edit::Add {
+            name: "PDF Preset".into(),
+            key: Key::preset("ext:pdf".into()),
+            before: None,
+        };
+        let undo_add = add.apply(&mut l).unwrap().expect("added alongside search");
+        assert_eq!(l.len(), 2);
+        assert!(!l[0].preset && l[1].preset);
+        assert_eq!(
+            l[1].key().json(),
+            serde_json::json!({ "expr": "ext:pdf", "preset": true })
+        );
+        let rename = Edit::Rename {
+            key: Key::preset("ext:pdf".into()),
+            name: "Clean PDFs".into(),
+        };
+        let undo_rename = rename.apply(&mut l).unwrap().expect("renamed preset");
+        assert_eq!(l[0].name, "n-ext:pdf");
+        assert_eq!(l[1].name, "Clean PDFs");
+        undo_rename.apply(&mut l).unwrap().expect("undo rename");
+        assert_eq!(l[1].name, "PDF Preset");
+        undo_add.apply(&mut l).unwrap().expect("undo add");
+        assert_eq!(l.len(), 1);
     }
 
     #[test]

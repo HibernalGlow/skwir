@@ -116,19 +116,66 @@ struct SaveArgs {
     before: Option<KeyArg>,
     #[serde(default)]
     pane: Option<PaneId>,
+    /// Save as a folder-agnostic search preset (`in:` stripped).
+    #[serde(default)]
+    preset: bool,
     /// Set by a toast's Undo: the result offers Redo instead.
     #[serde(default)]
     undo: bool,
 }
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+struct SavePresetArgs {
+    /// Search criteria to save as a folder-agnostic preset (`in:` stripped);
+    /// uses the pane's active search or filter when omitted.
+    #[serde(default)]
+    expr: Option<String>,
+    /// Its name in the sidebar; made from the criteria when omitted.
+    #[serde(default)]
+    name: Option<String>,
+    /// The saved entry it goes before; last when omitted.
+    #[serde(default)]
+    before: Option<KeyArg>,
+    #[serde(default)]
+    pane: Option<PaneId>,
+    #[serde(default)]
+    undo: bool,
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+struct ApplyPresetArgs {
+    /// Search criteria to apply (`in:` stripped); looked up by `name` when omitted.
+    #[serde(default)]
+    expr: Option<String>,
+    /// Saved preset (or saved search) name when `expr` is omitted.
+    #[serde(default)]
+    name: Option<String>,
+    /// Target folder; defaults to the pane's current folder, the current
+    /// search's root folder, or home.
+    #[serde(default)]
+    root: Option<PathArg>,
+    /// `"filter"` applies the criteria as the current folder's filter instead
+    /// of a recursive search.
+    #[serde(default)]
+    mode: Option<String>,
+    #[serde(default)]
+    pane: Option<PaneId>,
+    /// Open in a new tab instead of replacing the current pane.
+    #[serde(default)]
+    tab: bool,
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 struct ForgetArgs {
-    /// The saved search, or a saved place's filter.
+    /// The saved search, preset, or saved place's filter.
     #[serde(default)]
     expr: Option<String>,
     /// Where the saved place is; a search when omitted.
     #[serde(default)]
     at: Option<PathArg>,
+    /// Whether the target is a folder-agnostic preset.
+    #[serde(default)]
+    preset: bool,
     /// Or its name, when `expr` is omitted.
     #[serde(default)]
     name: Option<String>,
@@ -138,11 +185,14 @@ struct ForgetArgs {
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 struct RenameArgs {
-    /// The saved search, or a saved place's filter.
+    /// The saved search, preset, or saved place's filter.
     expr: String,
     /// Where the saved place is; a search when omitted.
     #[serde(default)]
     at: Option<PathArg>,
+    /// Whether the target is a folder-agnostic preset.
+    #[serde(default)]
+    preset: bool,
     /// Its new name; empty for one made from the search.
     name: String,
     #[serde(default)]
@@ -151,13 +201,17 @@ struct RenameArgs {
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 struct MoveArgs {
-    /// The saved search, or a saved place's filter.
+    /// The saved search, preset, or saved place's filter.
     expr: String,
     /// Where the saved place is; a search when omitted.
     #[serde(default)]
     at: Option<PathArg>,
-    /// The saved entry it goes before (a search's `expr`, or
-    /// `{"expr", "at"}` for a place); last when omitted.
+    /// Whether the target is a folder-agnostic preset.
+    #[serde(default)]
+    preset: bool,
+    /// The saved entry it goes before (a search's `expr`,
+    /// `{"expr", "at"}` for a place, or `{"expr", "preset": true}` for a preset);
+    /// last when omitted.
     #[serde(default)]
     before: Option<KeyArg>,
     #[serde(default)]
@@ -248,11 +302,14 @@ struct RefineArgs {
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 struct EditArgs {
-    /// The saved search, or a saved place's filter.
+    /// The saved search, preset, or saved place's filter.
     expr: String,
     /// Where the saved place is; a search when omitted.
     #[serde(default)]
     at: Option<PathArg>,
+    /// Whether the target is a folder-agnostic preset.
+    #[serde(default)]
+    preset: bool,
     /// What it searches for (or filters by) from now on; its name and
     /// place stay.
     to: String,
@@ -510,9 +567,58 @@ fn name_or_suggested(app: &App, name: &str, key: &Key) -> String {
     }
 }
 
-/// A saved entry as a command names it: its `expr`, and `at` for a place.
-fn key_of(expr: String, at: Option<&PathArg>) -> Key {
-    Key::new(expr, at.map(saved::at_location))
+/// Strip folder/place scope (`in:`) from a query so it acts as a reusable
+/// folder-agnostic preset.
+fn strip_scope(expr: &str) -> anyhow::Result<String> {
+    let q = lang::parse(expr).map_err(query_error)?;
+    anyhow::ensure!(
+        q.expr.is_some(),
+        words!(query_preset_needs_criteria = "a preset needs search criteria")
+    );
+    Ok(lang::Query {
+        root_given: false,
+        within: None,
+        ..q
+    }
+    .to_string())
+}
+
+/// Criteria shown in `pane` (active search or active folder filter), with any
+/// `in:` scope stripped for saving as a preset.
+fn shown_preset_expr(app: &App, pane: PaneId) -> anyhow::Result<String> {
+    let (location, filter) = {
+        let ws = app.workspace.read();
+        let p = ws
+            .pane(pane)
+            .ok_or_else(|| anyhow::anyhow!(words!(query_no_pane = "no such pane")))?;
+        let location = p.location().cloned().ok_or_else(|| {
+            anyhow::anyhow!(words!(
+                query_nothing_to_save = "the pane shows nothing to save"
+            ))
+        })?;
+        (location, p.filter().map(str::to_owned))
+    };
+    if &*location.scheme == SCHEME {
+        return strip_scope(&location.rest);
+    }
+    if let Some(filter) = filter
+        && !filter.trim().is_empty()
+    {
+        return strip_scope(&filter);
+    }
+    anyhow::bail!(words!(
+        query_no_search_no_filter = "the pane shows neither a search nor a filter"
+    ))
+}
+
+/// A saved entry as a command names it: its `expr`, `at` for a place, or
+/// `preset` for a folder-agnostic preset.
+fn key_of(expr: String, at: Option<&PathArg>, preset: bool) -> Key {
+    if preset {
+        Key::preset(expr)
+    } else {
+        Key::new(expr, at.map(saved::at_location))
+    }
 }
 
 /// What `pane` shows, as it is kept (ADR-109): its search, else its
@@ -572,6 +678,9 @@ fn apply_edit(app: &App, saving: &Mutex<()>, edit: &Edit) -> anyhow::Result<Opti
             if let Some(at) = &s.at {
                 t.insert("at".into(), toml::Value::try_from(at)?);
             }
+            if s.preset {
+                t.insert("preset".into(), toml::Value::Boolean(true));
+            }
             Ok(toml::Value::Table(t))
         })
         .chain(unread.into_iter().map(Ok))
@@ -609,6 +718,9 @@ fn invocation(edit: &Edit, undo: bool) -> Invocation {
     if let Some(at) = &key.at {
         args["at"] = serde_json::json!(at.arg());
     }
+    if key.preset {
+        args["preset"] = serde_json::json!(true);
+    }
     args["undo"] = serde_json::json!(undo);
     Invocation::with_args(name, &args)
 }
@@ -637,6 +749,9 @@ fn kept_name(app: &App, key: &Key) -> String {
 /// `shown` is the entry's name before the edit, when it was saved.
 fn describe(app: &App, edit: &Edit, shown: Option<&str>, done: bool) -> Option<Words> {
     let name = || Name(shown.map_or_else(|| kept_name(app, edit.key()), str::to_owned));
+    if edit.key().preset {
+        return describe_preset(edit, &name, done);
+    }
     if edit.key().at.is_some() {
         return describe_place(edit, &name, done);
     }
@@ -673,6 +788,42 @@ fn describe(app: &App, edit: &Edit, shown: Option<&str>, done: bool) -> Option<W
         ),
         // Renamed to its own name, dropped where it was, edited to the same
         // search, or no longer saved: nothing to say.
+        (Edit::Rename { .. } | Edit::Move { .. } | Edit::Change { .. }, false) => return None,
+    })
+}
+
+/// `describe` for a folder-agnostic search preset.
+fn describe_preset(edit: &Edit, name: &dyn Fn() -> Name, done: bool) -> Option<Words> {
+    Some(match (edit, done) {
+        (Edit::Add { name: new, .. }, true) => words!(
+            query_preset_saved = "Saved search preset { $name }",
+            name = Name(new.clone()),
+            note = "Said once a folder-agnostic search preset was saved in the sidebar."
+        ),
+        (Edit::Add { .. }, false) => words!(
+            query_preset_saved_already = "This preset is already saved as { $name }",
+            name = name()
+        ),
+        (Edit::Remove { .. }, true) => words!(
+            query_preset_removed = "Removed search preset { $name }",
+            name = name()
+        ),
+        (Edit::Remove { .. }, false) => {
+            words!(query_preset_not_saved = "This preset is not saved")
+        }
+        (Edit::Rename { name: new, .. }, true) => words!(
+            query_preset_renamed = "Renamed search preset { $name } to { $new }",
+            name = name(),
+            new = Name(new.clone())
+        ),
+        (Edit::Move { .. }, true) => words!(
+            query_preset_moved = "Moved search preset { $name }",
+            name = name()
+        ),
+        (Edit::Change { .. }, true) => words!(
+            query_preset_changed = "Changed search preset { $name }",
+            name = name()
+        ),
         (Edit::Rename { .. } | Edit::Move { .. } | Edit::Change { .. }, false) => return None,
     })
 }
@@ -781,40 +932,60 @@ fn place(search: SavedQuery) -> Place {
     if let Some(at) = &search.at {
         named["at"] = serde_json::json!(at.arg());
     }
+    if search.preset {
+        named["preset"] = serde_json::json!(true);
+    }
+    let apply_here = Invocation::with_args(
+        "query.apply_preset",
+        &serde_json::json!({ "expr": search.expr }),
+    );
     // What its dialogs say, as data: the window says them.
-    let (item, title, placeholder, rename_title, name_placeholder) = match &search.at {
-        None => (
-            words!(query_edit_search_menu = "Edit Search…"),
-            words!(query_edit_search_title = "Edit saved search"),
+    let (item, title, placeholder, rename_title, name_placeholder) = if search.preset {
+        (
+            words!(query_edit_preset_menu = "Edit Preset…"),
+            words!(query_edit_preset_title = "Edit search preset"),
+            Words::as_written("kind:image -tag:draft -path:archive"),
+            words!(query_rename_preset_title = "Rename search preset"),
             words!(
-                query_edit_search_placeholder = "{ $example }  ({ $key } picks the root)",
-                example = "kind:document modified:this-week *.pdf",
-                key = "in:",
-                note = "The example of a search in the field where a saved search is edited. example: a search, as written; key: the term that says where it looks."
+                query_rename_preset_placeholder = "Name (empty: made from the criteria)",
+                note = "The field where a search preset is renamed, while empty."
             ),
-            words!(query_rename_search_title = "Rename saved search"),
-            words!(
-                query_rename_search_placeholder = "Name (empty: made from the search)",
-                note = "The field where a saved search is renamed, while empty."
+        )
+    } else {
+        match &search.at {
+            None => (
+                words!(query_edit_search_menu = "Edit Search…"),
+                words!(query_edit_search_title = "Edit saved search"),
+                words!(
+                    query_edit_search_placeholder = "{ $example }  ({ $key } picks the root)",
+                    example = "kind:document modified:this-week *.pdf",
+                    key = "in:",
+                    note = "The example of a search in the field where a saved search is edited. example: a search, as written; key: the term that says where it looks."
+                ),
+                words!(query_rename_search_title = "Rename saved search"),
+                words!(
+                    query_rename_search_placeholder = "Name (empty: made from the search)",
+                    note = "The field where a saved search is renamed, while empty."
+                ),
             ),
-        ),
-        Some(_) => (
-            words!(
-                query_edit_filter_menu = "Edit Filter…",
-                note = "A saved place's menu item: edits what filters it."
+            Some(_) => (
+                words!(
+                    query_edit_filter_menu = "Edit Filter…",
+                    note = "A saved place's menu item: edits what filters it."
+                ),
+                words!(query_edit_filter_title = "Edit filter"),
+                // A filter as written: no words of Skwir's.
+                Words::as_written("kind:image modified:this-year report"),
+                words!(
+                    query_rename_place_title = "Rename",
+                    note = "The title of the dialog renaming a saved place."
+                ),
+                words!(
+                    query_rename_place_placeholder = "Name (empty: made from the filter)",
+                    note = "The field where a saved place is renamed, while empty."
+                ),
             ),
-            words!(query_edit_filter_title = "Edit filter"),
-            // A filter as written: no words of Skwir's.
-            Words::as_written("kind:image modified:this-year report"),
-            words!(
-                query_rename_place_title = "Rename",
-                note = "The title of the dialog renaming a saved place."
-            ),
-            words!(
-                query_rename_place_placeholder = "Name (empty: made from the filter)",
-                note = "The field where a saved place is renamed, while empty."
-            ),
-        ),
+        }
     };
     let rename = Invocation::with_args(
         "ui.ask",
@@ -830,30 +1001,58 @@ fn place(search: SavedQuery) -> Place {
     );
     // Rename… and the item that removes it are the sidebar's, from
     // `rename` and `forget`.
-    let menu = vec![menu_item(
-        item,
-        Invocation::with_args(
-            "ui.ask",
-            &serde_json::json!({
-                "title": title.to_data(),
-                "accept": words!(query_edit_accept = "Save", note = "The button that keeps a saved search or filter as edited.").to_data(),
-                "placeholder": placeholder.to_data(),
-                "text": search.expr,
-                "command": "query.edit",
-                "args": named,
-                "field": "to",
-            }),
+    let menu = vec![
+        menu_item(
+            words!(query_apply_here_menu = "Apply to Current Folder"),
+            apply_here.clone(),
+            10,
+            "filter",
         ),
-        // Beside Rename…, among what changes it (ADR-099).
-        210,
-        "search",
-    )];
-    let (location, opens) = match search.at {
-        None => (Location::new(SCHEME, search.expr), Opens::AsKept(None)),
-        Some(at) => (at, Opens::AsKept(Some(search.expr))),
+        menu_item(
+            item,
+            Invocation::with_args(
+                "ui.ask",
+                &serde_json::json!({
+                    "title": title.to_data(),
+                    "accept": words!(query_edit_accept = "Save", note = "The button that keeps a saved search or filter as edited.").to_data(),
+                    "placeholder": placeholder.to_data(),
+                    "text": search.expr,
+                    "command": "query.edit",
+                    "args": named,
+                    "field": "to",
+                }),
+            ),
+            // Beside Rename…, among what changes it (ADR-099).
+            210,
+            "search",
+        ),
+    ];
+    let (location, opens, activate, icon, place_key) = if search.preset {
+        (
+            Location::new(SCHEME, search.expr),
+            Opens::AsKept(None),
+            Some(apply_here),
+            "filter",
+            Some(format!("preset\u{1f}{}", key.expr)),
+        )
+    } else {
+        match search.at {
+            None => (
+                Location::new(SCHEME, search.expr),
+                Opens::AsKept(None),
+                None,
+                "folder-saved-search",
+                None,
+            ),
+            Some(at) => {
+                let k = format!("{}\u{1f}{}", at, key.expr);
+                (at, Opens::AsKept(Some(search.expr)), None, "folder-saved-search", Some(k))
+            }
+        }
     };
     Place {
         menu,
+        activate,
         forget: Some(Invocation::with_args("query.forget", &named)),
         reorder: Some(Reorder {
             command: Invocation::with_args("query.move", &named),
@@ -861,17 +1060,14 @@ fn place(search: SavedQuery) -> Place {
         }),
         rename: Some(rename),
         opens,
-        // A folder may be both bookmarked and saved with a filter: each is
-        // a place of its own in the user's arrangement.
-        key: key
-            .at
-            .is_some()
-            .then(|| format!("{}\u{1f}{}", location, key.expr)),
+        // A folder may be both bookmarked and saved with a filter, and a
+        // preset may share criteria with a saved search: each keeps its own key.
+        key: place_key,
         // The name the user gave it, as written.
         ..Place::new(
             GROUP,
             skwir_core::words::Words::as_written(search.name),
-            "folder-saved-search",
+            icon,
             location,
         )
     }
@@ -1096,12 +1292,20 @@ impl Plugin for QueryPlugin {
             "query.save",
             words!(query_save = "Save search"),
             words!(
-                query_save_description = "Keep a search in the sidebar's Saved, or with `at` a place and what filters it there, shown so when opened (ADR-109); what the pane shows when `expr` is omitted"
+                query_save_description = "Keep a search in the sidebar's Saved, with `at` a place and what filters it there (ADR-109), or with `preset: true` a folder-agnostic search preset; what the pane shows when `expr` is omitted"
             ),
             move |a, app| {
-                let key = match a.expr {
-                    Some(expr) => key_of(expr, a.at.as_ref()),
-                    None => shown_key(app, app.pane_or_active(a.pane))?,
+                let key = if a.preset {
+                    let raw = match a.expr {
+                        Some(expr) => expr,
+                        None => shown_preset_expr(app, app.pane_or_active(a.pane))?,
+                    };
+                    Key::preset(strip_scope(&raw)?)
+                } else {
+                    match a.expr {
+                        Some(expr) => key_of(expr, a.at.as_ref(), false),
+                        None => shown_key(app, app.pane_or_active(a.pane))?,
+                    }
                 };
                 check_kept(&key.expr, key.at.as_ref())?;
                 let name = name_or_suggested(app, a.name.as_deref().unwrap_or_default(), &key);
@@ -1116,17 +1320,111 @@ impl Plugin for QueryPlugin {
         );
 
         let edits = editor.clone();
+        app.commands.register::<SavePresetArgs, _>(
+            ID,
+            Topic::Find,
+            "query.save_preset",
+            words!(query_save_preset = "Save search preset"),
+            words!(
+                query_save_preset_description = "Save a combination of search criteria as a folder-agnostic preset (`in:` stripped) in the sidebar, reusable on any folder"
+            ),
+            move |a, app| {
+                let raw = match a.expr {
+                    Some(expr) => expr,
+                    None => shown_preset_expr(app, app.pane_or_active(a.pane))?,
+                };
+                let expr = strip_scope(&raw)?;
+                let key = Key::preset(expr);
+                let name = name_or_suggested(app, a.name.as_deref().unwrap_or_default(), &key);
+                let edit = Edit::Add {
+                    name,
+                    key,
+                    before: a.before.map(Key::from),
+                };
+                edits.run(app, edit, a.undo);
+                Ok(Outcome::Done)
+            },
+        );
+
+        app.commands.register::<ApplyPresetArgs, _>(
+            ID,
+            Topic::Find,
+            "query.apply_preset",
+            words!(query_apply_preset = "Apply search preset"),
+            words!(
+                query_apply_preset_description = "Apply a saved search preset (or any search criteria) to the currently open folder, the current search's root, or `root`; set `mode: \"filter\"` to filter only the current folder or `tab: true` to open in a new tab"
+            ),
+            |a, app| {
+                let pane = app.pane_or_active(a.pane);
+                let raw = match (a.expr, a.name) {
+                    (Some(expr), _) => expr,
+                    (None, Some(name)) => {
+                        let all = saved(app);
+                        all.iter()
+                            .find(|s| s.preset && s.name == name)
+                            .or_else(|| all.iter().find(|s| s.name == name))
+                            .map(|s| s.expr.clone())
+                            .ok_or_else(|| {
+                                anyhow::anyhow!(words!(
+                                    query_no_preset_named = "no saved preset named { $name }",
+                                    name = Name(name)
+                                ))
+                            })?
+                    }
+                    (None, None) => anyhow::bail!(words!(
+                        query_which_preset = "which preset? Pass its `expr` or its `name`",
+                        note = "An error of a command: expr and name are its arguments' names, never translated."
+                    )),
+                };
+                let expr = strip_scope(&raw)?;
+                let explicit_root = match a.root {
+                    Some(r) => Some(
+                        Location::parse_os(r.as_os_str())
+                            .path()
+                            .ok_or_else(|| anyhow::anyhow!(words!(query_root_not_path = "`root` must be a path", note = "An error of a command given a root that is no folder's path: root is the argument's name.")))?,
+                    ),
+                    None => None,
+                };
+                let root = explicit_root.clone().or_else(|| {
+                    app.pane_dir(pane).ok().or_else(|| {
+                        app.pane_location(pane)
+                            .filter(|l| &*l.scheme == SCHEME)
+                            .and_then(|l| lang::parse(&l.rest).ok())
+                            .filter(|q| q.within.is_none())
+                            .map(|q| q.root)
+                    })
+                });
+                if a.mode.as_deref() == Some("filter") {
+                    if let Some(dir) = explicit_root {
+                        app.navigate_as_is(pane, &Location::from_path(&dir), false)?;
+                    }
+                    set_filter(app, pane, &expr)?;
+                } else {
+                    let location = location_for(&expr, root.as_deref());
+                    if a.tab {
+                        let (_, new_pane) = app.new_tab(Some(pane), None, true)?;
+                        app.navigate_as_is(new_pane, &location, false)?;
+                    } else {
+                        app.navigate_as_is(pane, &location, false)?;
+                    }
+                }
+                Ok(Outcome::Done)
+            },
+        )
+        .shows();
+
+        let edits = editor.clone();
         app.commands.register::<ForgetArgs, _>(
             ID,
             Topic::Find,
             "query.forget",
             words!(query_forget = "Remove saved search"),
             words!(
-                query_forget_description = "Take a saved search out of the sidebar, named by its search (a saved place by its filter and `at`) or its name"
+                query_forget_description = "Take a saved search or preset out of the sidebar, named by its search (a saved place by its filter and `at`, a preset with `preset: true`) or its name"
             ),
             move |a, app| {
                 let key = match (a.expr, a.name) {
-                    (Some(expr), _) => key_of(expr, a.at.as_ref()),
+                    (Some(expr), _) => key_of(expr, a.at.as_ref(), a.preset),
                     (None, Some(name)) => saved(app)
                         .into_iter()
                         .find(|s| s.name == name)
@@ -1154,10 +1452,10 @@ impl Plugin for QueryPlugin {
             "query.rename",
             words!(query_rename = "Rename saved search"),
             words!(
-                query_rename_description = "Change the name a saved search shows in the sidebar"
+                query_rename_description = "Change the name a saved search or preset shows in the sidebar"
             ),
             move |a, app| {
-                let key = key_of(a.expr, a.at.as_ref());
+                let key = key_of(a.expr, a.at.as_ref(), a.preset);
                 let name = name_or_suggested(app, &a.name, &key);
                 edits.run(app, Edit::Rename { key, name }, a.undo);
                 Ok(Outcome::Done)
@@ -1172,11 +1470,11 @@ impl Plugin for QueryPlugin {
             words!(query_move = "Move saved search"),
             words!(
                 query_move_description =
-                    "Put a saved search before another in the sidebar, or last"
+                    "Put a saved search or preset before another in the sidebar, or last"
             ),
             move |a, app| {
                 let edit = Edit::Move {
-                    key: key_of(a.expr, a.at.as_ref()),
+                    key: key_of(a.expr, a.at.as_ref(), a.preset),
                     before: a.before.map(Key::from),
                 };
                 edits.run(app, edit, a.undo);
@@ -1191,12 +1489,17 @@ impl Plugin for QueryPlugin {
             "query.edit",
             words!(query_edit = "Edit saved search"),
             words!(
-                query_edit_description = "Change what a saved search looks for, or what filters a saved place; its name and place in the sidebar stay"
+                query_edit_description = "Change what a saved search or preset looks for, or what filters a saved place; its name and place in the sidebar stay"
             ),
             move |a, app| {
-                let to = a.to.trim().to_owned();
-                let key = key_of(a.expr, a.at.as_ref());
-                check_kept(&to, key.at.as_ref())?;
+                let key = key_of(a.expr, a.at.as_ref(), a.preset);
+                let to = if key.preset {
+                    strip_scope(a.to.trim())?
+                } else {
+                    let to = a.to.trim().to_owned();
+                    check_kept(&to, key.at.as_ref())?;
+                    to
+                };
                 edits.run(app, Edit::Change { key, to }, a.undo);
                 Ok(Outcome::Done)
             },
@@ -1833,6 +2136,98 @@ mod tests {
             run(&app, "content:MIT", &root),
             set(&["one/COPYING", "one/LICENSE", "two/LICENSE"])
         );
+    }
+
+    #[test]
+    fn presets_save_without_folder_and_apply_to_any_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("t");
+        std::fs::create_dir(&root).unwrap();
+        tree(&root);
+        let docs = root.join("docs");
+        let pics = root.join("pics");
+        let app = App::new(AppConfig::ephemeral(tmp.path())).unwrap();
+        app.plugins.add(Arc::new(QueryPlugin::default()), &app);
+        let pane = app.workspace.read().active_id();
+
+        let names = |p: PaneId| -> BTreeSet<String> {
+            let ws = app.workspace.read();
+            ws.pane(p)
+                .unwrap()
+                .order()
+                .iter()
+                .filter_map(|id| ws.pane(p).unwrap().entry(*id))
+                .map(|e| e.name_str().into_owned())
+                .collect()
+        };
+
+        // Start a folder-scoped search in `docs`, then save as a folder-agnostic preset.
+        app.navigate(pane, &Location::from_path(&docs)).unwrap();
+        assert!(app.pump_until_complete(pane, Duration::from_secs(10)));
+        app.dispatch(&Invocation::with_args(
+            "query.search",
+            &serde_json::json!({ "expr": "type:file -path:deep" }),
+        ))
+        .unwrap();
+        assert!(app.pump_until_complete(pane, Duration::from_secs(10)));
+
+        let undo = edit(
+            &app,
+            "query.save_preset",
+            serde_json::json!({ "name": "Top Files" }),
+        );
+        let kept = saved(&app);
+        assert_eq!(kept.len(), 1);
+        assert!(kept[0].preset);
+        assert_eq!(kept[0].name, "Top Files");
+        assert_eq!(kept[0].expr, "type:file NOT path:deep");
+
+        let preset_place = app
+            .registry
+            .places
+            .all()
+            .into_iter()
+            .find(|p| p.key.as_deref() == Some("preset\u{1f}type:file NOT path:deep"))
+            .expect("preset place in sidebar");
+        assert!(preset_place.activate.is_some());
+
+        // Navigate to `docs` and activate preset via sidebar click (`place.open()`).
+        app.navigate(pane, &Location::from_path(&docs)).unwrap();
+        assert!(app.pump_until_complete(pane, Duration::from_secs(10)));
+        app.dispatch(&preset_place.open().with("pane", pane)).unwrap();
+        assert!(app.pump_until_complete(pane, Duration::from_secs(10)));
+        assert_eq!(names(pane), set(&["report.pdf", "notes.txt"]));
+
+        // Navigate to `pics` and activate the exact same preset: applies to `pics`.
+        app.navigate(pane, &Location::from_path(&pics)).unwrap();
+        assert!(app.pump_until_complete(pane, Duration::from_secs(10)));
+        app.dispatch(&preset_place.open().with("pane", pane)).unwrap();
+        assert!(app.pump_until_complete(pane, Duration::from_secs(10)));
+        assert_eq!(names(pane), set(&["cat.png", "dog.JPG"]));
+
+        // Applying another preset while already on a `query:` search reuses that search's root (`pics`).
+        app.dispatch(&Invocation::with_args(
+            "query.apply_preset",
+            &serde_json::json!({ "expr": "ext:png", "pane": pane }),
+        ))
+        .unwrap();
+        assert!(app.pump_until_complete(pane, Duration::from_secs(10)));
+        assert_eq!(names(pane), set(&["cat.png"]));
+
+        // Middle-click / `tab: true` opens the preset in a new tab rooted at the current search's root.
+        app.dispatch(&preset_place.open().with("pane", pane).with("tab", true))
+            .unwrap();
+        let active_tab_pane = app.workspace.read().active_id();
+        assert_ne!(active_tab_pane, pane);
+        assert!(app.pump_until_complete(active_tab_pane, Duration::from_secs(10)));
+        assert_eq!(names(active_tab_pane), set(&["cat.png", "dog.JPG"]));
+
+        // Undo removes the preset; Redo restores it.
+        let redo = edit(&app, &undo.name, undo.args.clone());
+        assert!(saved(&app).is_empty());
+        edit(&app, &redo.name, redo.args.clone());
+        assert_eq!(saved(&app).len(), 1);
+        assert!(saved(&app)[0].preset);
     }
 
     #[test]
