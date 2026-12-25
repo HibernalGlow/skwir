@@ -4763,24 +4763,25 @@ mod tests {
         );
     }
 
+    // Keep the real directory listing (including symlinks), and mark just its
+    // root as search results. The pane uses the opened location's scheme.
     struct SearchProviderFixture {
         dir: PathBuf,
     }
 
     impl skwir_core::location::LocationProvider for SearchProviderFixture {
         fn scheme(&self) -> &str {
-            "open-search"
+            skwir_core::location::PATH_SCHEME
         }
-        fn searches(&self, _location: &Location) -> bool {
-            true
+        fn searches(&self, location: &Location) -> bool {
+            location.path().as_deref() == Some(self.dir.as_path())
         }
         fn open(
             &self,
-            _location: &Location,
+            location: &Location,
             ctx: skwir_core::location::OpenContext,
         ) -> anyhow::Result<Arc<dyn skwir_core::location::OpenLocation>> {
-            skwir_core::fs::path_provider::PathProvider
-                .open(&Location::from_path(&self.dir), ctx)
+            skwir_core::fs::PathProvider.open(location, ctx)
         }
     }
 
@@ -4797,10 +4798,11 @@ mod tests {
                 dir: tmp.path().to_path_buf(),
             }),
         );
-        let search = Location::parse("open-search:sub");
+        let search = Location::from_path(tmp.path());
         let pane1 = app.workspace.read().active_id();
         app.navigate(pane1, &search).unwrap();
         assert!(app.pump_until_complete(pane1, Duration::from_secs(5)));
+        assert!(app.opens_search_in_new_tab(pane1));
 
         app.dispatch(&Invocation::with_args(
             "select",
@@ -4847,10 +4849,11 @@ mod tests {
                 dir: tmp.path().to_path_buf(),
             }),
         );
-        let search = Location::parse("open-search:link");
+        let search = Location::from_path(tmp.path());
         let pane1 = app.workspace.read().active_id();
         app.navigate(pane1, &search).unwrap();
         assert!(app.pump_until_complete(pane1, Duration::from_secs(5)));
+        assert!(app.opens_search_in_new_tab(pane1));
 
         app.dispatch(&Invocation::with_args(
             "select",
