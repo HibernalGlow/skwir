@@ -747,13 +747,13 @@ fn cell(
     let (ix, look, id) = (row.ix, &row.look, row.look.id);
     let act = Shell::tag_act(shell.pane, Some(id), false, cx);
     let on = shell.ui().list.arriving_on.get(&id).cloned();
-    let pictures = shell
+    let (pictures, matched_cover) = shell
         .app
         .workspace
         .read()
         .pane(shell.pane)
         .and_then(|pane| pane.drawn_entry(id))
-        .map(mosaic_of)
+        .map(|entry| (mosaic_of(entry), matched_cover_of(entry)))
         .unwrap_or_default();
     // A filled box shows the short side of the thumbnail at full size.
     let fill = shell.prefs.grid_fill;
@@ -823,6 +823,9 @@ fn cell(
         }
         None if look.is_dir && !pictures.is_empty() => {
             folder_cover(shell, pictures, zoom as f32, size, theme, picture)
+        }
+        None if !look.is_dir && matched_cover.is_some() => {
+            archive_match_cover(shell, matched_cover.unwrap(), zoom as f32, size, theme, picture)
         }
         _ => picture,
     };
@@ -1221,6 +1224,126 @@ fn folder_cover(
             .bg(theme.placeholder),
         ThumbView::Unavailable => return fallback,
     }
+        .into_any_element()
+}
+
+struct MatchedCover {
+    entry: skwir_core::op::EntryRef,
+    mtime: Option<std::time::SystemTime>,
+    page_num: u64,
+    hit_count: u64,
+}
+
+/// Ephemeral matched-page cover attached by `skwir-plugin-search-pool`
+/// (`search_pool.matched_cover`): `[Text(path), UInt(dev), UInt(ino), Time(mtime), UInt(page_num), UInt(hit_count)]`.
+fn matched_cover_of(e: &skwir_core::Entry) -> Option<MatchedCover> {
+    use skwir_core::Value;
+    let Value::List(parts) = e.metadata.value("search_pool.matched_cover")? else {
+        return None;
+    };
+    let [path, dev, ino, modified, page_num, hit_count] = parts.as_slice() else {
+        return None;
+    };
+    let id = skwir_core::FileId::new(dev.as_u64()?, ino.as_u64()?);
+    let path = std::path::PathBuf::from(path.as_str()?);
+    Some(MatchedCover {
+        entry: skwir_core::op::EntryRef::new(id, path),
+        mtime: modified.as_time(),
+        page_num: page_num.as_u64()?,
+        hit_count: hit_count.as_u64()?,
+    })
+}
+
+/// An archive's temporary matched-page cover in search pool results: the
+/// archive's original cover stays stacked underneath (slightly offset and
+/// dimmed), while the first matched inner page sits on top with an accent
+/// frame and a compact page badge (`P.87` or `P.87 +2`).
+fn archive_match_cover(
+    shell: &mut Shell,
+    matched: MatchedCover,
+    side: f32,
+    quality: ThumbSize,
+    theme: &Theme,
+    fallback: AnyElement,
+) -> AnyElement {
+    const FRAME: f32 = 3.;
+    let back_side = (side * 0.78).max(1.);
+    let front_side = (side * 0.86).max(1.);
+    let inner = (front_side - 2. * FRAME).max(1.);
+    let badge = if matched.hit_count > 1 {
+        format!("P.{} +{}", matched.page_num, matched.hit_count - 1)
+    } else {
+        format!("P.{}", matched.page_num)
+    };
+    let front = match shell.thumb_of(matched.entry, matched.mtime, quality) {
+        ThumbView::Ready(thumb) => {
+            let own = thumb.image.size(0);
+            let (width, height) = fitted(
+                (own.width.0.max(1) as f32, own.height.0.max(1) as f32),
+                inner,
+            );
+            div()
+                .relative()
+                .p(px(FRAME - 1.))
+                .rounded_md()
+                .border_1()
+                .border_color(theme.accent)
+                .bg(theme.surface)
+                .child(
+                    thumb
+                        .img(theme)
+                        .w(px(width))
+                        .h(px(height))
+                        .object_fit(gpui::ObjectFit::Contain)
+                        .rounded_sm(),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .bottom(px(2.))
+                        .right(px(2.))
+                        .px(px(4.))
+                        .py(px(1.))
+                        .rounded_sm()
+                        .bg(theme.accent)
+                        .text_color(theme.on_accent)
+                        .text_small()
+                        .child(badge),
+                )
+        }
+        ThumbView::Pending => div()
+            .size(px(front_side * 0.6))
+            .rounded_md()
+            .bg(theme.placeholder),
+        ThumbView::Unavailable => return fallback,
+    };
+    div()
+        .relative()
+        .size(px(side))
+        .child(
+            div()
+                .absolute()
+                .top(px(0.))
+                .left(px(0.))
+                .size(px(back_side))
+                .flex()
+                .items_center()
+                .justify_center()
+                .overflow_hidden()
+                .rounded_md()
+                .border_1()
+                .border_color(theme.border)
+                .bg(theme.surface)
+                .opacity(0.55)
+                .child(fallback),
+        )
+        .child(
+            div()
+                .absolute()
+                .bottom(px(0.))
+                .right(px(0.))
+                .child(front),
+        )
         .into_any_element()
 }
 
