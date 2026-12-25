@@ -98,6 +98,7 @@ fn built_in() -> Vec<Arc<dyn Plugin>> {
         // Phase 4 power features, each a plugin with a runtime toggle.
         Arc::new(skwir_plugin_query::QueryPlugin::default()),
         Arc::new(skwir_plugin_search_pool::SearchPoolPlugin::default()),
+        Arc::new(skwir_plugin_system_menu::SystemMenuPlugin::default()),
         // skwird's index of names, which searches ask first (ADR-150).
         Arc::new(skwir_plugin_skwird::SkwirdPlugin::default()),
         // What files read as text and their hashes, for `content:` and the

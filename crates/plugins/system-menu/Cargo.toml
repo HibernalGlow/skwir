@@ -1,0 +1,31 @@
+[package]
+name = "skwir-plugin-system-menu"
+description = "Cross-platform reveal/open in OS file manager and macOS MenuMate / Quick Actions / Share context menu integration for Skwir"
+version.workspace = true
+publish.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+skwir-core.workspace = true
+skwir-platform.workspace = true
+anyhow.workspace = true
+parking_lot.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+tracing.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+plist.workspace = true
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSGeometry", "NSString", "NSURL"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSEvent", "NSGraphics", "NSResponder", "NSSharingService", "NSView", "NSWindow", "objc2-core-foundation"] }
+dispatch2 = "0.3"
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
