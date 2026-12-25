@@ -784,7 +784,11 @@ fn title_bar_spec(said: TitleBarSaid) -> SettingSpec {
             ),
             more,
         ),
-        "auto",
+        if cfg!(target_os = "macos") {
+            "top_row"
+        } else {
+            "auto"
+        },
         crate::title_bar::TitleBar::choices(),
     )
     .now(said.now);

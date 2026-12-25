@@ -2941,7 +2941,8 @@ fn open_window(
     let title_bar = crate::title_bar::TitleBar::read(
         app.settings
             .get::<String>(crate::settings::TITLE_BAR_KEY)
-            .as_deref(),
+            .as_deref()
+            .or(cfg!(target_os = "macos").then_some("top_row")),
     );
     let asks = title_bar.asks();
     let opened = cx.open_window(
