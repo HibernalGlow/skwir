@@ -77,6 +77,9 @@ use std::{
     time::Duration,
 };
 
+#[path = "host_frame.rs"]
+mod host_frame;
+
 const WINDOW_STATE_IVAR: &CStr = c"windowState";
 
 static RESTORES_WORKSPACE_AT_LAUNCH_DEFAULT: Once = Once::new();
@@ -427,23 +430,10 @@ pub(crate) unsafe fn set_active_window_cursor_style(style: CursorStyle) {
         };
 
         let window_state = get_window_state(&*state_owner);
-        {
-            let mut ws = window_state.lock();
-            if ws.native_window.is_null() {
-                return;
-            }
-            if ws.cursor_style != style {
-                ws.cursor_style = style;
-                let _: () = msg_send![
-                    ws.native_window,
-                    invalidateCursorRectsForView: ws.native_view.as_ptr()
-                ];
-            }
+        let mut window_state = window_state.lock();
+        if window_state.native_window.is_null() {
             return;
         }
-        #[allow(unreachable_code)]
-        let window_state = get_window_state(&*state_owner);
-        let mut window_state = window_state.lock();
         if window_state.cursor_style != style {
             window_state.cursor_style = style;
             let _: () = msg_send![
@@ -687,6 +677,8 @@ unsafe fn apply_simple_fullscreen_plan(
 struct MacWindowState {
     handle: AnyWindowHandle,
     embedded: bool,
+    host_target: bool,
+    last_host: usize,
     foreground_executor: ForegroundExecutor,
     background_executor: BackgroundExecutor,
     native_window: *mut AnyObject,
@@ -878,6 +870,7 @@ impl MacWindowState {
 
     fn start_display_link(&mut self) {
         self.stop_display_link();
+        if self.embedded { return; }
         if self.native_window.is_null() {
             return;
         }
@@ -1146,6 +1139,8 @@ impl MacWindow {
             let state = Arc::new(Mutex::new(MacWindowState {
                 handle,
                 embedded: false,
+                last_host: 0,
+                host_target: false,
                 foreground_executor,
                 background_executor,
                 native_window,
@@ -1395,6 +1390,8 @@ impl MacWindow {
             let state = Arc::new(Mutex::new(MacWindowState {
                 handle,
                 embedded: true,
+                last_host: 0,
+                host_target: host_frame::take_mode(),
                 foreground_executor,
                 background_executor,
                 native_window: ptr::null_mut(),
@@ -1554,6 +1551,7 @@ impl Drop for MacWindow {
         this.renderer.destroy();
         if this.embedded {
             let view = this.native_view.as_ptr();
+            host_frame::forget(view as usize);
             this.frame_source.take();
             this.input_handler.take();
             this.visibility_callback.take();
@@ -2375,6 +2373,12 @@ impl PlatformWindow for MacWindow {
         self.0.lock().is_fullscreen()
     }
 
+    fn frame_waker(&self) -> Option<Rc<dyn Fn()>> {
+        let state = self.0.lock();
+        let key = state.native_view.as_ptr() as usize;
+        state.embedded.then(|| Rc::new(move || host_frame::wake(key)) as Rc<dyn Fn()>)
+    }
+
     fn on_request_frame(&self, callback: Box<dyn FnMut(RequestFrameOptions)>) {
         self.0.as_ref().lock().request_frame_callback = Some(callback);
     }
@@ -2494,7 +2498,11 @@ impl PlatformWindow for MacWindow {
 
     fn draw(&self, scene: &gpui::Scene) {
         let mut this = self.0.lock();
-        this.renderer.draw(scene);
+        if this.host_target {
+            host_frame::draw(&mut this, scene);
+        } else {
+            this.renderer.draw(scene);
+        }
     }
 
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
@@ -3731,6 +3739,10 @@ extern "C" fn close_window(this: &AnyObject, _: Sel) {
 extern "C" fn make_backing_layer(this: &AnyObject, _: Sel) -> *mut AnyObject {
     let window_state = unsafe { get_window_state(this) };
     let window_state = window_state.as_ref().lock();
+    if window_state.host_target {
+        drop(window_state);
+        return unsafe { msg_send![super(this, class!(NSView)), makeBackingLayer] };
+    }
     window_state.renderer.layer_ptr() as *mut AnyObject
 }
 
@@ -3750,6 +3762,14 @@ extern "C" fn view_did_move_to_window(this: &AnyObject, _: Sel) {
             lock.stop_display_link();
             return;
         }
+        // Flutter may reparent the input plane every time it samples a
+        // texture. Replaying the resize and theme callbacks here would
+        // invalidate the scene, forming a permanent frame feedback loop.
+        // The address is an identity only. Never dereference it.
+        if lock.last_host == host_window as usize {
+            return;
+        }
+        lock.last_host = host_window as usize;
     }
     update_window_scale_factor(&window_state);
     {
@@ -3816,6 +3836,12 @@ extern "C" fn display_layer(this: &AnyObject, _: Sel, _: *mut AnyObject) {
     let signal_at = PlatformFrameSignal::capture(scheduler::Instant::now);
     let window_state = unsafe { get_window_state(this) };
     let mut lock = window_state.lock();
+    if lock.embedded {
+        let key = lock.native_view.as_ptr() as usize;
+        drop(lock);
+        host_frame::wake(key);
+        return;
+    }
     if let Some(mut callback) = lock.request_frame_callback.take() {
         lock.renderer.set_presents_with_transaction(true);
         lock.stop_display_link();
