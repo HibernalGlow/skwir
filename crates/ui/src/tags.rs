@@ -1841,10 +1841,10 @@ mod tests {
     #[test]
     fn manual_and_ai_tags_are_read_separately_with_fallback() {
         use skwir_core::entry::{EntryId, EntryKind, keys};
-        use skwir_core::metadata::Provenance;
+        use skwir_core::Provenance;
         use skwir_core::Value;
 
-        let mut legacy = skwir_core::Entry::new(EntryId::new(1), "a.avif", EntryKind::File);
+        let mut legacy = skwir_core::Entry::new(EntryId::place(1), "a.avif", EntryKind::File);
         legacy.metadata.set(
             keys::TAGS,
             Value::List(vec![Value::Text("favorite".into())]),
@@ -1853,7 +1853,7 @@ mod tests {
         assert_eq!(manual_tags_of(&legacy), vec!["favorite"]);
         assert!(ai_tags_of(&legacy).is_empty());
 
-        let mut layered = skwir_core::Entry::new(EntryId::new(2), "b.avif", EntryKind::File);
+        let mut layered = skwir_core::Entry::new(EntryId::place(2), "b.avif", EntryKind::File);
         layered.metadata.set(
             keys::TAGS,
             Value::List(vec![
@@ -1884,7 +1884,7 @@ mod tests {
         assert_eq!(ai_tags_of(&layered), vec!["blue_hair"]);
         assert_eq!(ai_tag_scores_of(&layered), vec![("blue_hair".to_owned(), 0.92)]);
 
-        let mut ai_only = skwir_core::Entry::new(EntryId::new(3), "c.avif", EntryKind::File);
+        let mut ai_only = skwir_core::Entry::new(EntryId::place(3), "c.avif", EntryKind::File);
         ai_only.metadata.set(
             keys::TAGS,
             Value::List(vec![Value::Text("solo".into())]),

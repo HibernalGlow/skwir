@@ -241,16 +241,16 @@ mod tests {
     #[test]
     fn collapse_and_expand_preserves_head_and_badge_count() {
         let items = vec![
-            (EntryId::new(1), stack_key("hero_p0.avif")),
-            (EntryId::new(2), stack_key("hero_p1.avif")),
-            (EntryId::new(3), stack_key("hero_p2.avif")),
-            (EntryId::new(4), stack_key("solo.avif")),
+            (EntryId::place(1), stack_key("hero_p0.avif")),
+            (EntryId::place(2), stack_key("hero_p1.avif")),
+            (EntryId::place(3), stack_key("hero_p2.avif")),
+            (EntryId::place(4), stack_key("solo.avif")),
         ];
         let mut expanded = HashSet::new();
         let (collapsed, badges) = collapse_items(&items, &expanded);
-        assert_eq!(collapsed, vec![EntryId::new(1), EntryId::new(4)]);
+        assert_eq!(collapsed, vec![EntryId::place(1), EntryId::place(4)]);
         assert_eq!(
-            badges.get(&EntryId::new(1)),
+            badges.get(&EntryId::place(1)),
             Some(&("hero".to_owned(), 3, false))
         );
 
@@ -258,10 +258,10 @@ mod tests {
         let (shown, badges) = collapse_items(&items, &expanded);
         assert_eq!(
             shown,
-            vec![EntryId::new(1), EntryId::new(2), EntryId::new(3), EntryId::new(4)]
+            vec![EntryId::place(1), EntryId::place(2), EntryId::place(3), EntryId::place(4)]
         );
         assert_eq!(
-            badges.get(&EntryId::new(1)),
+            badges.get(&EntryId::place(1)),
             Some(&("hero".to_owned(), 3, true))
         );
     }

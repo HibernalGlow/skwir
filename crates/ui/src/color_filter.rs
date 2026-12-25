@@ -262,8 +262,8 @@ mod tests {
     #[test]
     fn ephemeral_state_counts_toggles_and_clears() {
         let mut state = ColorFilterState::default();
-        state.record_rgba(EntryId::new(1), &solid(45, 95, 225));
-        state.record_rgba(EntryId::new(2), &solid(220, 40, 40));
+        state.record_rgba(EntryId::place(1), &solid(45, 95, 225));
+        state.record_rgba(EntryId::place(2), &solid(220, 40, 40));
         assert_eq!(
             state.counts(),
             vec![(ColorBucket::Red, 1), (ColorBucket::Blue, 1)]

@@ -3601,7 +3601,7 @@ mod tests {
     /// file: such a row is not copied.
     #[test]
     fn ai_tags_and_aesthetic_show_separately_and_not_in_more() {
-        let mut entry = Entry::new(EntryId::new(42), "art.avif", EntryKind::File);
+        let mut entry = Entry::new(EntryId::place(42), "art.avif", EntryKind::File);
         entry.metadata.set(
             keys::TAGS,
             Value::List(vec![
@@ -3632,7 +3632,12 @@ mod tests {
             .metadata
             .set(keys::AESTHETIC, Value::Float(87.5), Provenance::User);
 
-        let groups = entry_groups(&entry, std::path::Path::new(FILE), noting(&[]));
+        let groups = entry_groups(
+            &entry,
+            std::path::Path::new(FILE),
+            Some(noting(&[])),
+            &User::default(),
+        );
         let notes = groups
             .iter()
             .find(|g| g.title == "Notes")
