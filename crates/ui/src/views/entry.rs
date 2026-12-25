@@ -312,7 +312,7 @@ impl Shell {
                 icon_px,
             ),
             link: icons::Link::of(e),
-            tags: crate::tags::entry_tags(
+            tags: crate::tags::entry_manual_tags(
                 e,
                 &self.tag_colors,
                 &self.tag_pins,

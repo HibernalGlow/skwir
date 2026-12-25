@@ -45,6 +45,12 @@ pub enum Show {
         tags: Vec<String>,
         given: Vec<(String, usize)>,
     },
+    /// AI-generated tags with optional confidence score (0..1), rendered in
+    /// dashed chips with Promote/Reject context menu actions.
+    AiTags {
+        tags: Vec<(String, Option<f64>)>,
+        given: Vec<(String, usize)>,
+    },
     /// Stars to click (half stars, from 1 to 10, or unrated), rating
     /// `target`, the entry shown.
     Rating {
@@ -537,7 +543,7 @@ fn label_of(key: &str) -> String {
 }
 
 /// The fields Properties names itself; any other is shown under More.
-const CORE: [&str; 23] = [
+const CORE: [&str; 27] = [
     keys::SIZE,
     keys::MODIFIED,
     keys::CHANGED,
@@ -549,6 +555,10 @@ const CORE: [&str; 23] = [
     keys::GID,
     keys::LINK_TARGET,
     keys::TAGS,
+    keys::MANUAL_TAGS,
+    keys::AI_TAGS,
+    keys::AI_TAG_SCORES,
+    keys::AESTHETIC,
     keys::TAG_COLORS,
     keys::RATING,
     keys::COMMENT,
@@ -582,7 +592,7 @@ fn notes_groups(entry: &Entry, path: &std::path::Path, noting: Noting<'_>) -> [O
     let meta = &entry.metadata;
     let text = |key| meta.value(key).and_then(Value::as_str).map(str::to_owned);
     let target = serde_json::json!([EntryRef::new(entry.file(), path)]);
-    let (valued, tags): (Vec<String>, Vec<String>) = crate::tags::tags_of(entry)
+    let (valued, tags): (Vec<String>, Vec<String>) = crate::tags::manual_tags_of(entry)
         .into_iter()
         .partition(|t| skwir_core::metadata::exclusive_category(t, fields).is_some());
     let field_rows: Vec<Row> = valued
@@ -713,9 +723,59 @@ fn notes_groups(entry: &Entry, path: &std::path::Path, noting: Noting<'_>) -> [O
         }
         _ => Vec::new(),
     };
+    let ai_tags = crate::tags::ai_tags_of(entry);
+    let ai_tags_row = (!ai_tags.is_empty()).then(|| {
+        let scores = crate::tags::ai_tag_scores_of(entry);
+        let ai_with_scores: Vec<(String, Option<f64>)> = ai_tags
+            .iter()
+            .map(|t| {
+                let score = scores
+                    .iter()
+                    .find(|(name, _)| skwir_core::metadata::same_tag(name, t))
+                    .map(|(_, s)| *s);
+                (t.clone(), score)
+            })
+            .collect();
+        Row {
+            show: Show::AiTags {
+                tags: ai_with_scores,
+                given: crate::tags::given_colors(entry),
+            },
+            source: Some("AI".into()),
+            ..Row::new(
+                words!(
+                    properties_ai_tags = "AI Tags",
+                    note = "A row's label in Properties: AI-generated tags separated from manual tags."
+                )
+                .say(),
+                listed(words::List::and(ai_tags.iter().map(String::as_str))),
+            )
+        }
+    });
+    let aesthetic_row = match meta.value(keys::AESTHETIC) {
+        Some(Value::Float(score)) => Some(Row {
+            source: Some("AI".into()),
+            ..Row::new(
+                words!(
+                    properties_aesthetic = "Aesthetic",
+                    note = "A row's label in Properties: AI aesthetic percentile score."
+                )
+                .say(),
+                format!("{score:.1}%"),
+            )
+        }),
+        _ => None,
+    };
     let mut rows = vec![tags_row];
+    if let Some(ai_row) = ai_tags_row {
+        rows.push(ai_row);
+    }
     rows.extend(field_rows);
-    rows.extend([rating_row, comment_row]);
+    rows.push(rating_row);
+    if let Some(aes_row) = aesthetic_row {
+        rows.push(aes_row);
+    }
+    rows.push(comment_row);
     // Where the notes are, and the stores that say otherwise (ADR-027).
     let kept = titles(keys::NOTES_KEPT);
     if !kept.is_empty() {
@@ -2601,6 +2661,129 @@ fn tag_chips(
         }))
 }
 
+/// AI tag chips rendered with dashed borders and optional confidence scores.
+/// Right-click always opens the AI tag context menu (Promote / Reject);
+/// left-click refines the query by `ai:<tag>` when supported.
+fn ai_tag_chips(
+    shell: &Shell,
+    tags: &[(String, Option<f64>)],
+    given: &[(String, usize)],
+    row: usize,
+    theme: &Theme,
+    cx: &mut Context<Shell>,
+) -> gpui::Div {
+    let pane = shell.pane;
+    let make_chip = |i: usize, tag: &String, score: Option<f64>, cx: &mut Context<Shell>| {
+        let search = format!("ai:{tag}");
+        let chip = crate::tags::chip_ai_in_full(
+            tag,
+            score,
+            shell.tag_colors.of_given(tag, given),
+            theme,
+        )
+        .id(("detail-ai-tag", row * 64 + i))
+        .text_color(theme.text)
+        .on_mouse_down(
+            gpui::MouseButton::Right,
+            cx.listener({
+                let tag = tag.clone();
+                move |this, event: &gpui::MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    this.open_ai_tag_menu(&tag, true, event.position, window, cx);
+                }
+            }),
+        );
+        let refines = shell.runs_here(
+            "query.refine",
+            &serde_json::json!({ "facet": "also", "value": &search, "pane": pane }),
+        );
+        if !refines {
+            return chip;
+        }
+        chip.cursor_pointer()
+            .hover(gpui::Styled::underline)
+            .on_click(cx.listener(move |this, _, window, cx| {
+                cx.stop_propagation();
+                this.run(
+                    "query.refine",
+                    serde_json::json!({ "facet": "also", "value": search, "pane": pane }),
+                    window,
+                    cx,
+                );
+            }))
+    };
+
+    let grouped = skwir_core::tag_categories::is_active()
+        && tags
+            .iter()
+            .any(|(tag, _)| skwir_core::tag_categories::category(tag).is_some());
+    if !grouped {
+        return div()
+            .flex()
+            .flex_wrap()
+            .gap_1()
+            .children(
+                tags.iter()
+                    .enumerate()
+                    .map(|(i, (tag, score))| make_chip(i, tag, *score, cx)),
+            );
+    }
+
+    let mut groups: Vec<(Option<&'static str>, Vec<(usize, &String, Option<f64>)>)> = Vec::new();
+    for (i, (tag, score)) in tags.iter().enumerate() {
+        let cat = skwir_core::tag_categories::category(tag);
+        if let Some((_, bucket)) = groups.iter_mut().find(|(c, _)| *c == cat) {
+            bucket.push((i, tag, *score));
+        } else {
+            groups.push((cat, vec![(i, tag, *score)]));
+        }
+    }
+    groups.sort_by(|(a, _), (b, _)| {
+        let ra = a.map_or(usize::MAX, skwir_core::tag_categories::category_rank);
+        let rb = b.map_or(usize::MAX, skwir_core::tag_categories::category_rank);
+        ra.cmp(&rb).then_with(|| a.cmp(b))
+    });
+
+    div()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .children(groups.into_iter().map(|(cat, bucket)| {
+            let (dot_color, heading) = match cat {
+                Some(c) => (
+                    theme.tag(skwir_core::tag_categories::category_color_index(c)),
+                    skwir_core::tag_categories::display_name(c),
+                ),
+                None => (
+                    theme.text_muted,
+                    skwir_core::tag_categories::uncategorized_name(),
+                ),
+            };
+            let count = bucket.len();
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(sized(5.))
+                        .text_small()
+                        .text_color(theme.text_muted)
+                        .child(div().size(gpui::px(6.)).rounded_full().bg(dot_color).flex_none())
+                        .child(format!("{heading} ({count})")),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap_1()
+                        .children(bucket.into_iter().map(|(i, tag, score)| make_chip(i, tag, score, cx))),
+                )
+        }))
+}
+
 /// Five stars to click: the nth rates `target` n stars, and the one it has
 /// already takes its rating away. Where the window does not rate (a
 /// viewer's, ADR-151, 5: `Shell::runs_here`), the rating as it is, no
@@ -3176,6 +3359,8 @@ fn row_element(
         }
         Show::Tags { tags, given } => (!tags.is_empty())
             .then(|| tag_chips(shell, tags, given, id, theme, cx).into_any_element()),
+        Show::AiTags { tags, given } => (!tags.is_empty())
+            .then(|| ai_tag_chips(shell, tags, given, id, theme, cx).into_any_element()),
         Show::Rating { rating, target } => {
             Some(star_picker(shell, *rating, target, id, theme, cx).into_any_element())
         }
@@ -3414,6 +3599,68 @@ mod tests {
 
     /// A name that is not UTF-8 is said lossily, which names another
     /// file: such a row is not copied.
+    #[test]
+    fn ai_tags_and_aesthetic_show_separately_and_not_in_more() {
+        let mut entry = Entry::new(EntryId::new(42), "art.avif", EntryKind::File);
+        entry.metadata.set(
+            keys::TAGS,
+            Value::List(vec![
+                Value::Text("favorite".into()),
+                Value::Text("blue_hair".into()),
+            ]),
+            Provenance::User,
+        );
+        entry.metadata.set(
+            keys::MANUAL_TAGS,
+            Value::List(vec![Value::Text("favorite".into())]),
+            Provenance::User,
+        );
+        entry.metadata.set(
+            keys::AI_TAGS,
+            Value::List(vec![Value::Text("blue_hair".into())]),
+            Provenance::User,
+        );
+        entry.metadata.set(
+            keys::AI_TAG_SCORES,
+            Value::List(vec![Value::List(vec![
+                Value::Text("blue_hair".into()),
+                Value::Float(0.91),
+            ])]),
+            Provenance::User,
+        );
+        entry
+            .metadata
+            .set(keys::AESTHETIC, Value::Float(87.5), Provenance::User);
+
+        let groups = entry_groups(&entry, std::path::Path::new(FILE), noting(&[]));
+        let notes = groups
+            .iter()
+            .find(|g| g.title == "Notes")
+            .expect("Notes group");
+        let tags_row = notes.rows.iter().find(|r| r.label == "Tags").expect("Tags row");
+        assert!(matches!(
+            &tags_row.show,
+            Show::Tags { tags, .. } if tags == &vec!["favorite".to_owned()]
+        ));
+        let ai_row = notes
+            .rows
+            .iter()
+            .find(|r| r.label == "AI Tags")
+            .expect("AI Tags row");
+        assert!(matches!(
+            &ai_row.show,
+            Show::AiTags { tags, .. } if tags == &vec![("blue_hair".to_owned(), Some(0.91))]
+        ));
+        let aes_row = notes
+            .rows
+            .iter()
+            .find(|r| r.label == "Aesthetic")
+            .expect("Aesthetic row");
+        assert_eq!(aes_row.value, "87.5%");
+        let more = groups.iter().find(|g| g.title == "More");
+        assert!(more.is_none(), "provenance keys must stay out of More");
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_path_that_is_not_text_is_said_but_not_copied() {

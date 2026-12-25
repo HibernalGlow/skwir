@@ -823,6 +823,10 @@ pub struct TagMenuArgs {
     /// one whose selection `files` acts on.
     #[serde(default)]
     pub pane: Option<PaneId>,
+    /// True when the chip represents an AI-generated tag (`source: "ai"`):
+    /// offers Promote to Manual Tag and Reject AI Tag actions.
+    #[serde(default)]
+    pub ai: bool,
 }
 
 /// `tags.tag_menu`: a tag's menu where it is shown outside a tag location:
@@ -853,6 +857,26 @@ pub fn tag_menu(app: &App, known: &[String], a: TagMenuArgs) -> Outcome {
             // the chips are the way to it. The context menu has its own
             // (Tags…).
             if selected(app, a.pane) > 0 {
+                if a.ai {
+                    items.push(item(
+                        words!(
+                            tags_promote_item = "Promote to Manual Tag",
+                            note = "Context menu action on an AI tag chip: converts it into a manual tag."
+                        ),
+                        Invocation::with_args("tags.promote", &serde_json::json!({ "tags": [tag] })),
+                        205,
+                        "check",
+                    ));
+                    items.push(item(
+                        words!(
+                            tags_reject_ai_item = "Reject AI Tag",
+                            note = "Context menu action on an AI tag chip: removes it and records it in rejectedAiTags."
+                        ),
+                        Invocation::with_args("tags.reject_ai", &serde_json::json!({ "tags": [tag] })),
+                        206,
+                        "close",
+                    ));
+                }
                 items.push(item(
                     words!(
                         tags_edit_item = "Edit Tags…",

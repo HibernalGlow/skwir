@@ -1609,6 +1609,24 @@ impl Shell {
         self.open_menu(position, items, window, cx);
     }
 
+    /// Context menu for an AI-generated tag chip: includes Promote to Manual Tag
+    /// and Reject AI Tag alongside standard tag navigation actions.
+    pub fn open_ai_tag_menu(
+        &mut self,
+        tag: &str,
+        files: bool,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut items = self.sourced(
+            "tag",
+            serde_json::json!({ "tags": [tag], "files": files, "ai": true }),
+        );
+        items.sort_by_key(|m| m.order);
+        self.open_menu(position, items, window, cx);
+    }
+
     /// What every source of the menu `menu` answers, each asked with
     /// `args` beside its own (`MenuSource`).
     fn sourced(&self, menu: &str, args: serde_json::Value) -> Vec<MenuItem> {

@@ -129,6 +129,53 @@ pub fn tags_of(e: &skwir_core::Entry) -> Vec<String> {
     }
 }
 
+/// Manual (non-AI) tags from `MANUAL_TAGS`, falling back to `tags_of(e)` when
+/// neither `MANUAL_TAGS` nor `AI_TAGS` provenance keys are populated.
+pub fn manual_tags_of(e: &skwir_core::Entry) -> Vec<String> {
+    match e.metadata.value(skwir_core::entry::keys::MANUAL_TAGS) {
+        Some(skwir_core::Value::List(items)) => items
+            .iter()
+            .filter_map(|v| v.as_str().map(str::to_owned))
+            .collect(),
+        Some(skwir_core::Value::Text(t)) => vec![t.to_string()],
+        _ if e.metadata.value(skwir_core::entry::keys::AI_TAGS).is_some() => Vec::new(),
+        _ => tags_of(e),
+    }
+}
+
+/// AI-generated tags from `AI_TAGS`.
+pub fn ai_tags_of(e: &skwir_core::Entry) -> Vec<String> {
+    match e.metadata.value(skwir_core::entry::keys::AI_TAGS) {
+        Some(skwir_core::Value::List(items)) => items
+            .iter()
+            .filter_map(|v| v.as_str().map(str::to_owned))
+            .collect(),
+        Some(skwir_core::Value::Text(t)) => vec![t.to_string()],
+        _ => Vec::new(),
+    }
+}
+
+/// AI tag confidence scores from `AI_TAG_SCORES` (`[(name, score_0_to_1), ...]`).
+pub fn ai_tag_scores_of(e: &skwir_core::Entry) -> Vec<(String, f64)> {
+    match e.metadata.value(skwir_core::entry::keys::AI_TAG_SCORES) {
+        Some(skwir_core::Value::List(items)) => items
+            .iter()
+            .filter_map(|v| match v {
+                skwir_core::Value::List(pair) if pair.len() == 2 => {
+                    let name = pair[0].as_str()?;
+                    let score = match &pair[1] {
+                        skwir_core::Value::Float(f) => *f,
+                        _ => return None,
+                    };
+                    Some((name.to_owned(), score))
+                }
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 /// The tags the user pinned to the sidebar (`metadata::TAG_PINNED_SETTING`,
 /// the tags plugin's), in its order, read when the settings change: they
 /// come first wherever an entry's tags are drawn.
@@ -162,6 +209,21 @@ pub fn entry_tags(
     left_out: &[String],
 ) -> Vec<(String, usize)> {
     let tags = tags_of(e)
+        .into_iter()
+        .filter(|t| !left_out.iter().any(|out| same_tag(out, t)))
+        .collect();
+    ordered(tags, &given_colors(e), colors, pins)
+}
+
+/// Manual-only entry tags for grid/list thumbnail badges so high-volume AI
+/// suggestions never clutter thumbnail badges by default.
+pub fn entry_manual_tags(
+    e: &skwir_core::Entry,
+    colors: &TagColors,
+    pins: &TagPins,
+    left_out: &[String],
+) -> Vec<(String, usize)> {
+    let tags = manual_tags_of(e)
         .into_iter()
         .filter(|t| !left_out.iter().any(|out| same_tag(out, t)))
         .collect();
@@ -266,6 +328,59 @@ pub fn chip_in_full(tag: &str, color: usize, theme: &Theme) -> Div {
             )
             .child(tag_leaf(tag).to_owned()),
         None => frame.child(tag.to_owned()),
+    }
+}
+
+/// An AI-generated tag chip rendered with a dashed border and optional
+/// confidence percentage so it stays visually distinct from manual tags.
+pub fn chip_ai_in_full(tag: &str, score: Option<f64>, color: usize, theme: &Theme) -> Div {
+    let frame = div()
+        .flex_none()
+        .h(sized(CHIP_HEIGHT))
+        .flex()
+        .items_center()
+        .whitespace_nowrap()
+        .pad_start(sized(6.))
+        .pad_end(sized(7.))
+        .rounded_sm()
+        .border_1()
+        .border_dashed()
+        .border_color(theme.tag(color))
+        .text_body()
+        .opacity(0.85)
+        .child(dot(color, theme).size(px(8.)).margin_end(px(5.)));
+    let chip = if let Some(label) = tag_labels::label(tag) {
+        let (name, beside) = match tag_labels::in_full(tag) {
+            shown if shown == tag => (shown, label),
+            shown => (shown, tag.to_owned()),
+        };
+        named(
+            frame,
+            &Drawn {
+                name,
+                beside: Some(beside),
+            },
+        )
+    } else {
+        match tag_parent(tag) {
+            Some(categories) => frame
+                .child(
+                    div()
+                        .opacity(0.6)
+                        .child(format!("{}/", tag_labels::in_full(categories))),
+                )
+                .child(tag_leaf(tag).to_owned()),
+            None => frame.child(tag.to_owned()),
+        }
+    };
+    match score {
+        Some(s) => chip.child(
+            div()
+                .opacity(0.6)
+                .margin_start(px(4.))
+                .child(format!("{:.0}%", s * 100.0)),
+        ),
+        None => chip,
     }
 }
 
@@ -1721,6 +1836,67 @@ mod tests {
             given: None,
             label: None,
         }
+    }
+
+    #[test]
+    fn manual_and_ai_tags_are_read_separately_with_fallback() {
+        use skwir_core::entry::{EntryId, EntryKind, keys};
+        use skwir_core::metadata::Provenance;
+        use skwir_core::Value;
+
+        let mut legacy = skwir_core::Entry::new(EntryId::new(1), "a.avif", EntryKind::File);
+        legacy.metadata.set(
+            keys::TAGS,
+            Value::List(vec![Value::Text("favorite".into())]),
+            Provenance::User,
+        );
+        assert_eq!(manual_tags_of(&legacy), vec!["favorite"]);
+        assert!(ai_tags_of(&legacy).is_empty());
+
+        let mut layered = skwir_core::Entry::new(EntryId::new(2), "b.avif", EntryKind::File);
+        layered.metadata.set(
+            keys::TAGS,
+            Value::List(vec![
+                Value::Text("favorite".into()),
+                Value::Text("blue_hair".into()),
+            ]),
+            Provenance::User,
+        );
+        layered.metadata.set(
+            keys::MANUAL_TAGS,
+            Value::List(vec![Value::Text("favorite".into())]),
+            Provenance::User,
+        );
+        layered.metadata.set(
+            keys::AI_TAGS,
+            Value::List(vec![Value::Text("blue_hair".into())]),
+            Provenance::User,
+        );
+        layered.metadata.set(
+            keys::AI_TAG_SCORES,
+            Value::List(vec![Value::List(vec![
+                Value::Text("blue_hair".into()),
+                Value::Float(0.92),
+            ])]),
+            Provenance::User,
+        );
+        assert_eq!(manual_tags_of(&layered), vec!["favorite"]);
+        assert_eq!(ai_tags_of(&layered), vec!["blue_hair"]);
+        assert_eq!(ai_tag_scores_of(&layered), vec![("blue_hair".to_owned(), 0.92)]);
+
+        let mut ai_only = skwir_core::Entry::new(EntryId::new(3), "c.avif", EntryKind::File);
+        ai_only.metadata.set(
+            keys::TAGS,
+            Value::List(vec![Value::Text("solo".into())]),
+            Provenance::User,
+        );
+        ai_only.metadata.set(
+            keys::AI_TAGS,
+            Value::List(vec![Value::Text("solo".into())]),
+            Provenance::User,
+        );
+        assert!(manual_tags_of(&ai_only).is_empty());
+        assert_eq!(ai_tags_of(&ai_only), vec!["solo"]);
     }
 
     #[test]

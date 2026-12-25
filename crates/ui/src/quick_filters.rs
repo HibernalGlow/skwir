@@ -83,6 +83,8 @@ pub struct Offer {
     pub categories: Vec<Count<String>>,
     pub kinds: Vec<Count<Kind>>,
     pub years: Vec<Count<i64>>,
+    /// Ephemeral aesthetic percentile thresholds (e.g. >=80%, >=60%) when files carry aesthetic scores.
+    pub aesthetic: Vec<Count<u16>>,
     /// Nothing offered, every file known: what they all are.
     pub alike: Option<Alike>,
 }
@@ -268,6 +270,7 @@ impl Offer {
             && self.categories.is_empty()
             && self.kinds.is_empty()
             && self.years.is_empty()
+            && self.aesthetic.is_empty()
     }
 }
 
@@ -276,6 +279,7 @@ pub struct File {
     pub tags: Vec<String>,
     pub kinds: Vec<Kind>,
     pub year: Option<i64>,
+    pub aesthetic: Option<f64>,
 }
 
 /// A pane's bar: what it offers, what that was counted for, and whether
@@ -470,12 +474,27 @@ pub fn offer(files: &[File], tags: &[String], listed: bool, known: bool) -> Offe
     } else {
         Vec::new()
     };
+    let aesthetic = if known {
+        [80u16, 60u16]
+            .into_iter()
+            .filter_map(|t| {
+                let n = files
+                    .iter()
+                    .filter(|f| f.aesthetic.is_some_and(|v| v >= f64::from(t)))
+                    .count();
+                (n > 0 && n < all).then_some(Count { value: t, files: n })
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     Offer {
         within,
         related,
         categories,
         kinds,
         years,
+        aesthetic,
         alike: None,
     }
 }
@@ -726,6 +745,10 @@ fn count(app: &App, ask: &Ask, cancel: &CancelToken) -> Counted {
                         .metadata
                         .value(skwir_core::entry::keys::MODIFIED)
                         .and_then(skwir_core::Value::as_time),
+                    aesthetic: match e.metadata.value(skwir_core::entry::keys::AESTHETIC) {
+                        Some(skwir_core::Value::Float(v)) => Some(*v),
+                        _ => None,
+                    },
                 })
                 .collect()
         };
@@ -741,6 +764,7 @@ fn count(app: &App, ask: &Ask, cancel: &CancelToken) -> Counted {
                     .map(|m| skwir_platform::mime::kinds(&m))
                     .unwrap_or_default(),
                 year: r.modified.map(|t| calendar.year_of(t)),
+                aesthetic: r.aesthetic,
             }
         }));
     }
@@ -787,6 +811,7 @@ struct Read {
     tags: Vec<String>,
     typed: Option<skwir_core::Typed>,
     modified: Option<SystemTime>,
+    aesthetic: Option<f64>,
 }
 
 /// What the bar asked for says when it offers nothing: what it waits for,
@@ -1062,6 +1087,26 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
             ));
         }
     }
+    if !offer.aesthetic.is_empty() {
+        row = row.child(label(
+            words!(
+                quick_filters_aesthetic = "Aesthetic",
+                note = "A heading of the Quick filters bar, before aesthetic score threshold pills."
+            )
+            .say(),
+        ));
+        for c in &offer.aesthetic {
+            row = row.child(pill(
+                format!("≥{}%", c.value),
+                c.files,
+                None,
+                format!("Aesthetic score ≥ {}%", c.value),
+                "also",
+                format!("aesthetic>={}", c.value),
+                false,
+            ));
+        }
+    }
     if offer.is_empty() {
         row = row.child(said(why_empty(quick)));
     } else if quick.files.unknown > 0 {
@@ -1307,7 +1352,25 @@ mod tests {
             tags: tags.iter().map(|t| (*t).to_owned()).collect(),
             kinds: kinds.to_vec(),
             year: Some(year),
+            aesthetic: None,
         }
+    }
+
+    #[test]
+    fn aesthetic_thresholds_offer_narrowing_buckets() {
+        let mut a = file(&[], &[Kind::Image], 2025);
+        a.aesthetic = Some(91.2);
+        let mut b = file(&[], &[Kind::Image], 2025);
+        b.aesthetic = Some(68.0);
+        let c = file(&[], &[Kind::Image], 2025);
+        let offered = offer(&[a, b, c], &[], true, true);
+        assert_eq!(
+            offered.aesthetic,
+            vec![
+                Count { value: 80, files: 1 },
+                Count { value: 60, files: 2 },
+            ]
+        );
     }
 
     /// Nothing to offer, the bar says what every file is.

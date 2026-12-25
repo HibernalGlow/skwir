@@ -190,6 +190,12 @@ struct EditArgs {
     /// Tags to take from every selected entry that has them.
     #[serde(default)]
     remove: Vec<String>,
+    /// AI tags to promote to manual tags on every selected entry.
+    #[serde(default)]
+    promote: Vec<String>,
+    /// AI tags to reject (remove and record in `rejectedAiTags`) on every selected entry.
+    #[serde(default)]
+    reject_ai: Vec<String>,
     /// The entries to act on, by absolute path; the pane's selection when
     /// omitted.
     #[serde(default)]
@@ -383,22 +389,60 @@ fn gave(app: &App, vocabulary: &Arc<Vocabulary>, tags: &[String], refs: &[EntryR
     }
 }
 
+fn edit_plan_title(
+    add: &[String],
+    remove: &[String],
+    promote: &[String],
+    reject_ai: &[String],
+) -> Words {
+    if !promote.is_empty() && add.is_empty() && remove.is_empty() && reject_ai.is_empty() {
+        return words!(
+            tags_promote_plan = "promote { $count ->
+                    [1] tag
+                   *[other] tags
+                } { $tags }",
+            count = promote.len(),
+            tags = tag_list(promote),
+            note = "A plan's title when promoting AI tags to manual tags."
+        );
+    }
+    if !reject_ai.is_empty() && add.is_empty() && remove.is_empty() && promote.is_empty() {
+        return words!(
+            tags_reject_ai_plan = "reject { $count ->
+                    [1] AI tag
+                   *[other] AI tags
+                } { $tags }",
+            count = reject_ai.len(),
+            tags = tag_list(reject_ai),
+            note = "A plan's title when rejecting AI tags."
+        );
+    }
+    edit_title(add, remove)
+}
+
 fn edit_plan(app: &App, vocabulary: &Arc<Vocabulary>, a: EditArgs) -> anyhow::Result<Outcome> {
     let add = parse_tags(&a.add.join(","));
     let remove = parse_tags(&a.remove.join(","));
+    let promote = parse_tags(&a.promote.join(","));
+    let reject_ai = parse_tags(&a.reject_ai.join(","));
     let exclusive = fields::exclusive(app);
     let refs = app.targets(a.pane, a.entries)?;
     gave(app, vocabulary, &add, &refs);
+    if !promote.is_empty() {
+        gave(app, vocabulary, &promote, &refs);
+    }
     // What each file holds is read when the plan is applied, where a file
     // that would not change is skipped: nothing is read here, on the
     // thread that dispatched it.
     let change = skwir_core::notes::TagChange {
         add: add.clone(),
         remove: remove.clone(),
+        promote: promote.clone(),
+        reject_ai: reject_ai.clone(),
         exclusive,
         ..Default::default()
     };
-    per_entry(refs, edit_title(&add, &remove), |r| {
+    per_entry(refs, edit_plan_title(&add, &remove, &promote, &reject_ai), |r| {
         Some(app.notes.edit(r).change_tags(change.clone()))
     })
 }
@@ -1393,6 +1437,8 @@ impl Plugin for TagsPlugin {
                         EditArgs {
                             add: a.tags,
                             remove: Vec::new(),
+                            promote: Vec::new(),
+                            reject_ai: Vec::new(),
                             entries: a.entries,
                             pane: a.pane,
                         },
@@ -1419,6 +1465,8 @@ impl Plugin for TagsPlugin {
                         EditArgs {
                             add: Vec::new(),
                             remove: a.tags,
+                            promote: Vec::new(),
+                            reject_ai: Vec::new(),
                             entries: a.entries,
                             pane: a.pane,
                         },
@@ -1439,6 +1487,62 @@ impl Plugin for TagsPlugin {
         )
         .in_dialogs()
         .plans();
+        let v = Arc::clone(&vocabulary);
+        app.commands
+            .register::<TagsArgs, _>(
+                ID,
+                Topic::Notes,
+                "tags.promote",
+                words!(tags_promote = "Promote AI tags"),
+                words!(
+                    tags_promote_description =
+                        "Promote AI tags to manual tags on the entries given, or the selection (plan)"
+                ),
+                move |a, app| {
+                    edit_plan(
+                        app,
+                        &v,
+                        EditArgs {
+                            add: Vec::new(),
+                            remove: Vec::new(),
+                            promote: a.tags,
+                            reject_ai: Vec::new(),
+                            entries: a.entries,
+                            pane: a.pane,
+                        },
+                    )
+                },
+            )
+            .in_dialogs()
+            .plans();
+        let v = Arc::clone(&vocabulary);
+        app.commands
+            .register::<TagsArgs, _>(
+                ID,
+                Topic::Notes,
+                "tags.reject_ai",
+                words!(tags_reject_ai = "Reject AI tags"),
+                words!(
+                    tags_reject_ai_description =
+                        "Reject AI tags and add them to rejectedAiTags on the entries given, or the selection (plan)"
+                ),
+                move |a, app| {
+                    edit_plan(
+                        app,
+                        &v,
+                        EditArgs {
+                            add: Vec::new(),
+                            remove: Vec::new(),
+                            promote: Vec::new(),
+                            reject_ai: a.tags,
+                            entries: a.entries,
+                            pane: a.pane,
+                        },
+                    )
+                },
+            )
+            .in_dialogs()
+            .plans();
         let (v, jobs) = (Arc::clone(&vocabulary), lifetime.clone());
         app.commands.register::<ToggleArgs, _>(
             ID, Topic::Notes,
@@ -1463,6 +1567,8 @@ impl Plugin for TagsPlugin {
                         EditArgs {
                             add,
                             remove,
+                            promote: Vec::new(),
+                            reject_ai: Vec::new(),
                             entries: a.entries,
                             pane: a.pane,
                         },
@@ -1502,6 +1608,8 @@ impl Plugin for TagsPlugin {
                         EditArgs {
                             add,
                             remove,
+                            promote: Vec::new(),
+                            reject_ai: Vec::new(),
                             entries: refs.into_iter().map(Into::into).collect(),
                             pane: a.pane,
                         },
@@ -2337,6 +2445,26 @@ mod tests {
         );
         let (_, chip) = &submenus(&chip)[0];
         assert_eq!(chip[..3], ["Show Its Files Here", "Open Tag", "Edit Tags…"]);
+        let Outcome::Value(ai_chip) = app
+            .dispatch(&Invocation::with_args(
+                "tags.tag_menu",
+                &serde_json::json!({ "tags": ["zeta"], "files": true, "pane": pane, "ai": true }),
+            ))
+            .unwrap()
+        else {
+            panic!("an answer")
+        };
+        let (_, ai_chip) = &submenus(&ai_chip)[0];
+        assert_eq!(
+            ai_chip[..5],
+            [
+                "Show Its Files Here",
+                "Open Tag",
+                "Promote to Manual Tag",
+                "Reject AI Tag",
+                "Edit Tags…",
+            ]
+        );
         // A tag with nothing under it holds no tags: no "One … at a Time".
         assert!(!chip.iter().any(|title| title.starts_with("One ")));
         // A chip's tag is a value: its categories may hold one at a time.
