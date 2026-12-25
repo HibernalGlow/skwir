@@ -445,6 +445,9 @@ pub struct Preferences {
     /// `ui.peek_header`: peek's and a viewer's header is drawn, with its
     /// buttons (ADR-151, 3).
     pub peek_header: bool,
+    /// `core.search_open_in_tab`: opening a folder or place from search results
+    /// opens it in a new tab instead of replacing the search.
+    pub search_open_in_tab: bool,
 }
 
 impl Default for Preferences {
@@ -475,6 +478,7 @@ impl Default for Preferences {
             folders_follow: false,
             preview_header: true,
             peek_header: true,
+            search_open_in_tab: true,
         }
     }
 }
@@ -5192,6 +5196,20 @@ impl Shell {
                 cx.notify();
                 crate::settings::remember(self, crate::settings::UP_BUTTON_KEY, on.to_string(), cx);
             }
+            "search_open_in_tab" => {
+                let on = args
+                    .get("on")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(!self.prefs.search_open_in_tab);
+                self.prefs.search_open_in_tab = on;
+                cx.notify();
+                crate::settings::remember(
+                    self,
+                    skwir_core::tabs::SEARCH_OPEN_IN_TAB_KEY,
+                    on.to_string(),
+                    cx,
+                );
+            }
             "preview_header" | "peek_header" => {
                 let panel = name == "preview_header";
                 let shown = if panel {
@@ -5635,12 +5653,21 @@ impl Shell {
             })
         };
         if let Some(location) = target {
-            self.run(
-                "navigate",
-                serde_json::json!({ "location": location, "pane": self.pane }),
-                window,
-                cx,
-            );
+            if self.app.opens_search_in_new_tab(self.pane) {
+                self.run(
+                    "tab.new",
+                    serde_json::json!({ "location": location, "pane": self.pane, "show": true }),
+                    window,
+                    cx,
+                );
+            } else {
+                self.run(
+                    "navigate",
+                    serde_json::json!({ "location": location, "pane": self.pane }),
+                    window,
+                    cx,
+                );
+            }
         }
     }
 
@@ -5918,6 +5945,8 @@ impl Shell {
                 .settings
                 .get::<bool>(crate::settings::KEEP_AWAKE_KEY)
                 .unwrap_or(true);
+            self.prefs.search_open_in_tab =
+                self.switch(skwir_core::tabs::SEARCH_OPEN_IN_TAB_KEY, true);
             // The system asked again for its title bar, or for none, as the
             // setting moves (the window opened asking, `finishing::open`).
             let title_bar = crate::title_bar::TitleBar::read(

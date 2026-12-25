@@ -582,6 +582,12 @@ address_search_folder = 搜索此文件夹及其子文件夹
 address_search_place = 搜索 { $place }
 
 # draft
+address_search_open_in_tab = 搜索中打开默认以新标签页打开
+
+# draft
+address_search_open_in_tab_tip = 在搜索结果中打开文件夹或位置时，默认在新标签页中打开，而不替换当前搜索结果
+
+# draft
 address_settings = 设置…
 
 # draft
@@ -2389,6 +2395,12 @@ commands_search_chip_description = 打开或关闭搜索胶囊的菜单
 
 # draft
 commands_search_description = 从地址栏搜索当前文件夹及其子文件夹，若给出 `text` 则以其开始；在此输入的内容会在该文件夹之下查找
+
+# draft
+commands_search_open_in_tab = 切换搜索中默认以新标签页打开
+
+# draft
+commands_search_open_in_tab_description = 切换在搜索结果中打开文件夹或位置时，是否默认在新标签页中打开而不替换搜索结果
 
 # draft
 commands_select_group = 选择分组

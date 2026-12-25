@@ -6090,8 +6090,8 @@ mod builtin {
                         note = "An error: Show in folder asked of a path that is a drive's top."
                     ));
                 };
-                app.navigate(pane, &Location::from_path(parent))?;
-                app.reveal(pane, name.to_owned());
+                let target_pane = app.open_location_from(pane, &Location::from_path(parent))?;
+                app.reveal(target_pane, name.to_owned());
                 Ok(Outcome::Done)
             },
         )

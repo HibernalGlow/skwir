@@ -3354,6 +3354,13 @@ tabs_sleep_description = A tab you are not looking at lets go of its list of fil
 # What a setting's description says after its first sentence, in its tooltip.
 tabs_sleep_description_more = Turn this off to keep every tab listed and up to date, which uses more memory and background work.
 
+tabs_search_open_in_tab = Open search results in a new tab
+
+tabs_search_open_in_tab_description = Opening a folder or place while viewing search results opens it in a new tab instead of replacing the search.
+
+# What a setting's description says after its first sentence, in its tooltip.
+tabs_search_open_in_tab_description_more = The search tab stays open behind it so closing the new tab returns to your search results.
+
 # Said to an agent or a script: `window` is the argument's name.
 tabs_which_window = which window: `window` is needed
 

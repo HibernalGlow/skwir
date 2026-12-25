@@ -296,7 +296,7 @@ fn open_targets(
         let [place] = places else {
             anyhow::bail!(nothing_to_open());
         };
-        app.navigate(pane, place)?;
+        app.open_location_from(pane, place)?;
         return Ok(Outcome::Done);
     }
     match targets.as_slice() {
@@ -308,7 +308,7 @@ fn open_targets(
                 ..
             },
         ] if !one.is_package() => {
-            app.navigate(pane, &Location::from_path(path))?;
+            app.open_location_from(pane, &Location::from_path(path))?;
             return Ok(Outcome::Done);
         }
         // A link may lead to a folder, which opens here like one; asking
@@ -340,8 +340,8 @@ fn open_targets(
                         if cancel.is_cancelled() {
                             return;
                         }
-                        match app.navigate(pane, &Location::from_path(&path)) {
-                            Ok(()) => app.wake(),
+                        match app.open_location_from(pane, &Location::from_path(&path)) {
+                            Ok(_) => app.wake(),
                             Err(e) => app.notify(NotifyLevel::Error, Words::of_error(e)),
                         }
                     } else {
@@ -943,7 +943,7 @@ fn show_package_contents(pane: Option<PaneId>, app: &App) -> anyhow::Result<Outc
             .or_else(|| p.path_of(id).map(|path| Location::from_path(&path)))
     };
     let location = location.ok_or_else(|| anyhow::Error::from(no_location()))?;
-    app.navigate(pane, &location)?;
+    app.open_location_from(pane, &location)?;
     Ok(Outcome::Done)
 }
 
@@ -4761,5 +4761,116 @@ mod tests {
             said(Some("Plain text document"), &["txt"]),
             "Open plain text document files with"
         );
+    }
+
+    struct SearchProviderFixture {
+        dir: PathBuf,
+    }
+
+    impl skwir_core::location::LocationProvider for SearchProviderFixture {
+        fn scheme(&self) -> &str {
+            "open-search"
+        }
+        fn searches(&self, _location: &Location) -> bool {
+            true
+        }
+        fn open(
+            &self,
+            _location: &Location,
+            ctx: skwir_core::location::OpenContext,
+        ) -> anyhow::Result<Arc<dyn skwir_core::location::OpenLocation>> {
+            skwir_core::fs::path_provider::PathProvider
+                .open(&Location::from_path(&self.dir), ctx)
+        }
+    }
+
+    #[test]
+    fn open_directory_from_search_uses_new_tab_when_enabled() {
+        let tmp = tempfile::tempdir().unwrap();
+        let sub = tmp.path().join("sub");
+        std::fs::create_dir_all(&sub).unwrap();
+        let app = App::new(AppConfig::ephemeral(tmp.path().join("state"))).unwrap();
+        app.plugins.add(Arc::new(OpenWithPlugin::default()), &app);
+        app.register_provider(
+            "open-search",
+            Arc::new(SearchProviderFixture {
+                dir: tmp.path().to_path_buf(),
+            }),
+        );
+        let search = Location::parse("open-search:sub");
+        let pane1 = app.workspace.read().active_id();
+        app.navigate(pane1, &search).unwrap();
+        assert!(app.pump_until_complete(pane1, Duration::from_secs(5)));
+
+        app.dispatch(&Invocation::with_args(
+            "select",
+            &serde_json::json!({ "names": ["sub"], "pane": pane1 }),
+        ))
+        .unwrap();
+        app.dispatch(&Invocation::new("open")).unwrap();
+
+        let pane2 = app.workspace.read().active_id();
+        assert_ne!(pane2, pane1);
+        assert_eq!(app.pane_location(pane1), Some(search.clone()));
+        assert_eq!(app.pane_location(pane2), Some(Location::from_path(&sub)));
+
+        app.settings.set(
+            skwir_core::tabs::SEARCH_OPEN_IN_TAB_KEY,
+            toml::Value::Boolean(false),
+        );
+        app.dispatch(&Invocation::with_args(
+            "select",
+            &serde_json::json!({ "names": ["sub"], "pane": pane1 }),
+        ))
+        .unwrap();
+        app.dispatch(&Invocation::with_args(
+            "open",
+            &serde_json::json!({ "pane": pane1 }),
+        ))
+        .unwrap();
+        assert_eq!(app.pane_location(pane1), Some(Location::from_path(&sub)));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn open_symlink_to_directory_from_search_uses_new_tab_when_enabled() {
+        let tmp = tempfile::tempdir().unwrap();
+        let sub = tmp.path().join("sub");
+        let link = tmp.path().join("link");
+        std::fs::create_dir_all(&sub).unwrap();
+        std::os::unix::fs::symlink(&sub, &link).unwrap();
+        let app = App::new(AppConfig::ephemeral(tmp.path().join("state"))).unwrap();
+        app.plugins.add(Arc::new(OpenWithPlugin::default()), &app);
+        app.register_provider(
+            "open-search",
+            Arc::new(SearchProviderFixture {
+                dir: tmp.path().to_path_buf(),
+            }),
+        );
+        let search = Location::parse("open-search:link");
+        let pane1 = app.workspace.read().active_id();
+        app.navigate(pane1, &search).unwrap();
+        assert!(app.pump_until_complete(pane1, Duration::from_secs(5)));
+
+        app.dispatch(&Invocation::with_args(
+            "select",
+            &serde_json::json!({ "names": ["link"], "pane": pane1 }),
+        ))
+        .unwrap();
+        app.dispatch(&Invocation::new("open")).unwrap();
+
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            let active = app.workspace.read().active_id();
+            if active != pane1 && app.pane_location(active) == Some(Location::from_path(&link)) {
+                assert_eq!(app.pane_location(pane1), Some(search));
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "symlink from search never opened in a new tab"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 }

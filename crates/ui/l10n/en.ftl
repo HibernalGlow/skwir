@@ -562,6 +562,11 @@ address_search_folder = Search this folder and its subfolders
 # The tooltip of the magnifier at the address's end over a place words can search (a tag, Recent); place: its name.
 address_search_place = Search { $place }
 
+# A switch of the View menu: open folders and places from search results in a new tab instead of replacing the search.
+address_search_open_in_tab = Open search results in a new tab
+
+address_search_open_in_tab_tip = Open folders and places from search results in a new tab instead of replacing the search
+
 address_settings = Settings…
 
 address_settings_tip = Settings
@@ -2011,6 +2016,10 @@ commands_search_chip_description = Open or close a search pill's menu
 
 # Read by agents and in F1's list of actions. What is in backquotes is written as it is: the command's argument.
 commands_search_description = Search the folder shown and its subfolders from the address field, starting from `text` where it is given; what is typed there is looked for below the folder
+
+commands_search_open_in_tab = Open search results in a new tab
+
+commands_search_open_in_tab_description = Toggle whether opening a folder or place while viewing search results opens it in a new tab instead of replacing the search
 
 commands_select_group = Select the group
 

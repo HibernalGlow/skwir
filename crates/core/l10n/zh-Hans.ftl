@@ -3557,6 +3557,15 @@ tabs_sleep_description = 您未在查看的标签页会释放其文件列表，�
 tabs_sleep_description_more = 关闭此项可让每个标签页始终保持列出且为最新，但会占用更多内存和后台工作。
 
 # draft
+tabs_search_open_in_tab = 搜索中打开默认以新标签页打开
+
+# draft
+tabs_search_open_in_tab_description = 在搜索结果中打开文件夹、位置或在文件夹中显示时，默认在新标签页中打开，而不替换当前搜索结果。
+
+# draft
+tabs_search_open_in_tab_description_more = 原搜索标签页会保持打开在后方，关闭新标签页即可直接回到搜索结果。
+
+# draft
 tabs_which_window = 哪个窗口：需要 `window`
 
 # draft

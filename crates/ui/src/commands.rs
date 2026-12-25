@@ -894,6 +894,7 @@ const KEEPS: &[&str] = &[
     "ui.toggle_folders",
     "ui.preview_header",
     "ui.peek_header",
+    "ui.search_open_in_tab",
 ];
 
 /// The window's commands an agent's call runs only once the user allows
@@ -3555,6 +3556,15 @@ pub fn declare_all(app: &App) {
         "ui.minimize_window",
         words!(commands_minimize_window = "Minimize window"),
         words!(commands_minimize_window_description = "Hide this window until it is chosen again"),
+    );
+    declare::<On>(
+        app,
+        Topic::Tabs,
+        "ui.search_open_in_tab",
+        words!(commands_search_open_in_tab = "Open search results in a new tab"),
+        words!(
+            commands_search_open_in_tab_description = "Toggle whether opening a folder or place while viewing search results opens it in a new tab instead of replacing the search"
+        ),
     );
     // The preview.
     none(

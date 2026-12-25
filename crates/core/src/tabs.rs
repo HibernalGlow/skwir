@@ -39,6 +39,10 @@ pub const LAST_TABS: &str = "core.last_tabs";
 /// stay listed and current.
 pub const SLEEP_KEY: &str = "core.sleep_hidden_tabs";
 
+/// Whether opening a folder or place from search results opens it in a new
+/// tab instead of replacing the search results.
+pub const SEARCH_OPEN_IN_TAB_KEY: &str = "core.search_open_in_tab";
+
 /// What a new tab's pane is filtered by.
 enum Filtered {
     /// The lens of the pane it opens from (ADR-107).
@@ -519,6 +523,54 @@ impl App {
             p.set_asked_by(asked_by);
         }
         shown
+    }
+
+    /// Whether opening a folder or place while viewing search results opens
+    /// it in a new tab (`SEARCH_OPEN_IN_TAB_KEY`, on by default).
+    pub fn search_open_in_tab(&self) -> bool {
+        self.settings
+            .get::<bool>(SEARCH_OPEN_IN_TAB_KEY)
+            .unwrap_or(true)
+    }
+
+    /// Whether `location` is a search result view whose listing should not be
+    /// replaced when opening an item from it (`query:` or incremental search
+    /// preset `pool:`).
+    pub fn is_search_result_location(&self, location: &Location) -> bool {
+        self.is_search(location) || &*location.scheme == "pool"
+    }
+
+    /// Whether opening an entry from `pane` should open in a new active tab
+    /// instead of navigating `pane` in place.
+    pub fn opens_search_in_new_tab(&self, pane: PaneId) -> bool {
+        if !self.search_open_in_tab() {
+            return false;
+        }
+        let ws = self.workspace.read();
+        ws.pane(pane).is_some_and(|p| {
+            p.shown()
+                .is_some_and(|loc| self.is_search_result_location(loc))
+                || (p.is_filtered() && p.lens().is_none())
+        })
+    }
+
+    /// Open `location` as triggered from `pane`: in a new active tab when
+    /// `pane` is showing search results and `SEARCH_OPEN_IN_TAB_KEY` is on,
+    /// otherwise navigate `pane` in place. Returns the pane showing
+    /// `location`.
+    pub fn open_location_from(
+        &self,
+        pane: PaneId,
+        location: &Location,
+    ) -> anyhow::Result<PaneId> {
+        if self.opens_search_in_new_tab(pane) {
+            let from = self.files_of(pane);
+            let (_, opened) = self.new_tab(Some(from), Some(location.clone()), true)?;
+            Ok(opened)
+        } else {
+            self.navigate(pane, location)?;
+            Ok(pane)
+        }
     }
 
     /// A new tab showing `location`, or what `from` (the active pane when
@@ -1703,6 +1755,24 @@ pub(crate) fn register(app: &App) {
         .section(crate::settings::section::TABS),
     );
 
+    app.settings.declare(
+        SettingSpec::toggle(
+            SEARCH_OPEN_IN_TAB_KEY,
+            crate::words!(tabs_search_open_in_tab = "Open search results in a new tab"),
+            (
+                crate::words!(
+                    tabs_search_open_in_tab_description = "Opening a folder or place while viewing search results opens it in a new tab instead of replacing the search."
+                ),
+                crate::words!(
+                    tabs_search_open_in_tab_description_more = "The search tab stays open behind it so closing the new tab returns to your search results.",
+                    note = "What a setting's description says after its first sentence, in its tooltip."
+                ),
+            ),
+            true,
+        )
+        .section(crate::settings::section::TABS),
+    );
+
     let new_tab = c.register::<NewTabArgs, _>(
         "core", Topic::Tabs,
         "tab.new",
@@ -2044,6 +2114,262 @@ pub(crate) fn register(app: &App) {
         |_, app| Ok(Outcome::Value(serde_json::to_value(app.window_list())?)),
     )
     .data();
+}
+
+#[cfg(test)]
+mod search_open_in_tab_tests {
+    use super::SEARCH_OPEN_IN_TAB_KEY;
+    use crate::app::{App, AppConfig};
+    use crate::command::Invocation;
+    use crate::entry::{Entry, EntryId, EntryKind};
+    use crate::location::{ListingEvent, Location, LocationProvider, OpenContext, OpenLocation};
+    use crate::scheduler::Priority;
+    use crate::workspace::PaneId;
+    use crossbeam_channel::Receiver;
+    use std::path::PathBuf;
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    struct FakeOpen {
+        location: Location,
+        events: Receiver<ListingEvent>,
+        paths: Vec<(EntryId, PathBuf)>,
+    }
+
+    impl OpenLocation for FakeOpen {
+        fn location(&self) -> &Location {
+            &self.location
+        }
+        fn events(&self) -> &Receiver<ListingEvent> {
+            &self.events
+        }
+        fn hydrate(&self, _ids: &[EntryId], _priority: Priority) {}
+        fn path_of(&self, id: EntryId) -> Option<PathBuf> {
+            self.paths
+                .iter()
+                .find(|(entry_id, _)| *entry_id == id)
+                .map(|(_, path)| path.clone())
+        }
+        fn refresh(&self) {}
+        fn close(&self) {}
+    }
+
+    struct FakeProvider {
+        scheme: &'static str,
+        searches: bool,
+        files: Vec<PathBuf>,
+    }
+
+    impl LocationProvider for FakeProvider {
+        fn scheme(&self) -> &str {
+            self.scheme
+        }
+        fn searches(&self, _location: &Location) -> bool {
+            self.searches
+        }
+        fn open(
+            &self,
+            location: &Location,
+            ctx: OpenContext,
+        ) -> anyhow::Result<Arc<dyn OpenLocation>> {
+            let (sink, events) = ctx.channel();
+            let mut entries = Vec::new();
+            let mut paths = Vec::new();
+            for path in &self.files {
+                let meta = std::fs::symlink_metadata(path)?;
+                let kind = if meta.is_dir() {
+                    EntryKind::Directory
+                } else {
+                    EntryKind::File
+                };
+                let id = EntryId::at_path(
+                    crate::fs::stat::identity(path, &meta).unwrap(),
+                    path,
+                );
+                entries.push(Entry::new(id, path.file_name().unwrap().to_owned(), kind));
+                paths.push((id, path.clone()));
+            }
+            if !entries.is_empty() {
+                sink.send(ListingEvent::Added(entries));
+            }
+            sink.send(ListingEvent::Complete);
+            Ok(Arc::new(FakeOpen {
+                location: location.clone(),
+                events,
+                paths,
+            }))
+        }
+    }
+
+    fn tab_count(app: &App) -> usize {
+        let ws = app.workspace.read();
+        ws.window(ws.active_window_id()).unwrap().tabs().len()
+    }
+
+    fn test_app(tmp: &tempfile::TempDir, files: Vec<PathBuf>) -> (Arc<App>, PaneId) {
+        let app = App::new(AppConfig::ephemeral(tmp.path().join("state"))).unwrap();
+        app.register_provider(
+            "test-search",
+            Arc::new(FakeProvider {
+                scheme: "test-search",
+                searches: true,
+                files,
+            }),
+        );
+        app.register_provider(
+            "test-pool",
+            Arc::new(FakeProvider {
+                scheme: "pool",
+                searches: false,
+                files: Vec::new(),
+            }),
+        );
+        let pane = app.workspace.read().active_id();
+        (app, pane)
+    }
+
+    #[test]
+    fn defaults_to_true_and_declared_in_tabs_section() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (app, _) = test_app(&tmp, Vec::new());
+        assert!(app.search_open_in_tab());
+        let spec = app.settings.spec(SEARCH_OPEN_IN_TAB_KEY).unwrap();
+        assert_eq!(spec.section, crate::settings::section::TABS.id);
+    }
+
+    #[test]
+    fn opens_new_tab_from_search_and_pool_and_replaces_when_disabled() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dest_dir = tmp.path().join("dest");
+        std::fs::create_dir_all(&dest_dir).unwrap();
+        let dest = Location::from_path(&dest_dir);
+        let (app, pane1) = test_app(&tmp, Vec::new());
+
+        let search = Location::parse("test-search:cats");
+        app.navigate(pane1, &search).unwrap();
+        assert!(app.pump_until_complete(pane1, Duration::from_secs(5)));
+
+        let pane2 = app.open_location_from(pane1, &dest).unwrap();
+        assert_ne!(pane2, pane1);
+        assert_eq!(tab_count(&app), 2);
+        assert_eq!(app.workspace.read().active_id(), pane2);
+        assert_eq!(app.pane_location(pane1), Some(search.clone()));
+        assert_eq!(app.pane_location(pane2), Some(dest.clone()));
+
+        let pool = Location::parse("pool:/fav");
+        app.navigate(pane2, &pool).unwrap();
+        assert!(app.pump_until_complete(pane2, Duration::from_secs(5)));
+
+        let pane3 = app.open_location_from(pane2, &dest).unwrap();
+        assert_ne!(pane3, pane2);
+        assert_eq!(tab_count(&app), 3);
+        assert_eq!(
+            app.workspace.read().pane(pane2).unwrap().shown().cloned(),
+            Some(pool)
+        );
+        assert_eq!(app.pane_location(pane3), Some(dest.clone()));
+
+        app.settings
+            .set(SEARCH_OPEN_IN_TAB_KEY, toml::Value::Boolean(false));
+        let same_pane = app.open_location_from(pane1, &dest).unwrap();
+        assert_eq!(same_pane, pane1);
+        assert_eq!(tab_count(&app), 3);
+        assert_eq!(app.pane_location(pane1), Some(dest));
+    }
+
+    #[test]
+    fn filtered_folder_without_lens_opens_in_new_tab_while_unfiltered_navigates_in_place() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("root");
+        let sub = root.join("sub");
+        std::fs::create_dir_all(&sub).unwrap();
+        let (app, pane1) = test_app(&tmp, Vec::new());
+
+        app.navigate(pane1, &Location::from_path(&root)).unwrap();
+        assert!(app.pump_until_complete(pane1, Duration::from_secs(5)));
+
+        let in_place = app
+            .open_location_from(pane1, &Location::from_path(&sub))
+            .unwrap();
+        assert_eq!(in_place, pane1);
+        assert_eq!(tab_count(&app), 1);
+
+        app.navigate(pane1, &Location::from_path(&root)).unwrap();
+        assert!(app.pump_until_complete(pane1, Duration::from_secs(5)));
+        app.dispatch(&Invocation::with_args(
+            "filter",
+            &serde_json::json!({ "text": "sub", "pane": pane1 }),
+        ))
+        .unwrap();
+
+        let pane2 = app
+            .open_location_from(pane1, &Location::from_path(&sub))
+            .unwrap();
+        assert_ne!(pane2, pane1);
+        assert_eq!(tab_count(&app), 2);
+        assert_eq!(
+            app.workspace.read().pane(pane1).unwrap().shown().cloned(),
+            Some(Location::from_path(&root))
+        );
+        assert_eq!(app.pane_location(pane2), Some(Location::from_path(&sub)));
+    }
+
+    #[test]
+    fn show_in_folder_opens_new_tab_and_reveals_target_when_enabled() {
+        let tmp = tempfile::tempdir().unwrap();
+        let parent = tmp.path().join("parent");
+        std::fs::create_dir_all(&parent).unwrap();
+        let file = parent.join("target.txt");
+        std::fs::write(&file, b"hello").unwrap();
+        let (app, pane1) = test_app(&tmp, vec![file]);
+
+        let search = Location::parse("test-search:cats");
+        app.navigate(pane1, &search).unwrap();
+        assert!(app.pump_until_complete(pane1, Duration::from_secs(5)));
+        app.dispatch(&Invocation::with_args(
+            "select",
+            &serde_json::json!({ "names": ["target.txt"], "pane": pane1 }),
+        ))
+        .unwrap();
+        app.dispatch(&Invocation::with_args(
+            "show_in_folder",
+            &serde_json::json!({ "pane": pane1 }),
+        ))
+        .unwrap();
+
+        let active = app.workspace.read().active_id();
+        assert_ne!(active, pane1);
+        assert_eq!(tab_count(&app), 2);
+        assert_eq!(app.pane_location(pane1), Some(search.clone()));
+        assert_eq!(app.pane_location(active), Some(Location::from_path(&parent)));
+        assert!(app.pump_until_complete(active, Duration::from_secs(5)));
+        let selected: Vec<String> = app
+            .workspace
+            .read()
+            .pane(active)
+            .unwrap()
+            .selection
+            .iter()
+            .filter_map(|id| {
+                app.workspace
+                    .read()
+                    .pane(active)?
+                    .entry(id)
+                    .map(|e| e.name_str().into_owned())
+            })
+            .collect();
+        assert_eq!(selected, ["target.txt"]);
+
+        app.settings
+            .set(SEARCH_OPEN_IN_TAB_KEY, toml::Value::Boolean(false));
+        app.dispatch(&Invocation::with_args(
+            "show_in_folder",
+            &serde_json::json!({ "pane": pane1 }),
+        ))
+        .unwrap();
+        assert_eq!(tab_count(&app), 2);
+        assert_eq!(app.pane_location(pane1), Some(Location::from_path(&parent)));
+    }
 }
 
 #[cfg(test)]

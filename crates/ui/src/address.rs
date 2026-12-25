@@ -1112,6 +1112,24 @@ fn view_options(shell: &Shell) -> Vec<MenuPart> {
             ),
         ));
     }
+    if shell.chooser.is_none() && shell.viewer.is_none() {
+        drawn.push(menu_item(
+            Button::new(
+                "menu-search-open-in-tab",
+                "",
+                words!(
+                    address_search_open_in_tab_tip = "Open folders and places from search results in a new tab instead of replacing the search"
+                ),
+                "ui.search_open_in_tab",
+            )
+            .active(shell.prefs.search_open_in_tab)
+            .keeps_open(),
+            words!(
+                address_search_open_in_tab = "Open search results in a new tab",
+                note = "A switch of the View menu: open folders and places from search results in a new tab instead of replacing the search."
+            ),
+        ));
+    }
     let mut parts = vec![
         MenuPart::Title(
             words!(
