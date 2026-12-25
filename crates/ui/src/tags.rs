@@ -71,13 +71,15 @@ impl TagColors {
     }
 
     /// The color `tag` wears where its file gives it `given`: the user's
-    /// choice, else the file's, else the one the user chose for its
-    /// nearest category, else its name's.
+    /// choice, else the user's choice for its nearest category, else its
+    /// shared tag category color (when active), else the file's, else its
+    /// name's.
     pub fn of_or(&self, tag: &str, given: Option<usize>) -> usize {
         let chosen = |t: &str| self.0.get(&t.to_lowercase()).copied();
         chosen(tag)
-            .or(given)
             .or_else(|| tag_lineage(tag).skip(1).find_map(chosen))
+            .or_else(|| skwir_core::tag_categories::color_index(tag))
+            .or(given)
             .unwrap_or_else(|| tag_color(tag))
     }
 
@@ -181,9 +183,17 @@ pub fn ordered(
             (t, color)
         })
         .collect();
+    let by_category = skwir_core::tag_categories::is_active();
     tags.sort_by_cached_key(|(t, _)| {
+        let cat_rank = if by_category {
+            skwir_core::tag_categories::category(t)
+                .map_or(usize::MAX, skwir_core::tag_categories::category_rank)
+        } else {
+            0
+        };
         (
             pins.rank(t).unwrap_or(usize::MAX),
+            cat_rank,
             skwir_core::collate::sort_key(std::ffi::OsStr::new(t)),
         )
     });

@@ -1520,7 +1520,7 @@ pub fn render(
     let mut last_group: Option<String> = None;
     let mut indices: HashMap<(String, String), usize> = HashMap::new();
     // A group's tags, drawn as their chips, wrapping together.
-    let mut pills: Vec<AnyElement> = Vec::new();
+    let mut pills: Vec<(Option<&'static str>, Item, AnyElement)> = Vec::new();
     let mut last_pill_suggested: Option<bool> = None;
     // As they read among each other (ADR-175).
     let raw_tags: Vec<&str> = places
@@ -1541,7 +1541,7 @@ pub fn render(
         let name = place.tag.as_ref().and_then(|_| chips.next());
         let folded = sections.folded.contains(&place.group);
         if last_group.as_deref() != Some(place.group.as_str()) {
-            column = wrap_pills(column, &mut pills, &mut children);
+            column = wrap_pills(column, &mut pills, &mut children, &mut drawn, &theme);
             last_pill_suggested = None;
             if section_left && sections.rank(crate::unfold::SECTION) < sections.rank(&place.group) {
                 section_left = false;
@@ -1595,11 +1595,21 @@ pub fn render(
         let named = place.location.to_string();
         let is_current = (named == current || current_kept.as_ref() == Some(&named))
             && (place.is_its_location() || place.filter() == filter.as_deref());
-        let color = place.color.as_deref().and_then(|c| {
-            skwir_core::metadata::TAG_COLORS
-                .iter()
-                .position(|x| *x == c)
-        });
+        let color = place
+            .color
+            .as_deref()
+            .and_then(|c| {
+                skwir_core::metadata::TAG_COLORS
+                    .iter()
+                    .position(|x| *x == c)
+            })
+            .map(|c| {
+                if skwir_core::tag_categories::is_active() {
+                    place.tag.as_deref().map_or(c, |t| shell.tag_colors.of(t))
+                } else {
+                    c
+                }
+            });
         // Its position among the places it moves among, if it moves.
         let index = moves.as_ref().map(|moves| {
             let index = indices.entry(mover(&place.group, moves)).or_default();
@@ -1624,7 +1634,7 @@ pub fn render(
             .unwrap_or(&no_order);
         if let Some(color) = color {
             if last_pill_suggested == Some(false) && place.suggested {
-                column = wrap_pills(column, &mut pills, &mut children);
+                column = wrap_pills(column, &mut pills, &mut children, &mut drawn, &theme);
             }
             last_pill_suggested = Some(place.suggested);
             let mut pill = pill(i, (place, name), color, is_current, at_cursor, cx)
@@ -1645,11 +1655,14 @@ pub fn render(
                 pill = movable_pill(pill, said.clone(), drag, order, cx);
             }
             // In the line of pills that is the column's next child.
-            drawn.push((item, children));
-            pills.push(pill.into_any_element());
+            let category = place
+                .tag
+                .as_deref()
+                .and_then(skwir_core::tag_categories::category);
+            pills.push((category, item, pill.into_any_element()));
             continue;
         }
-        column = wrap_pills(column, &mut pills, &mut children);
+        column = wrap_pills(column, &mut pills, &mut children, &mut drawn, &theme);
         last_pill_suggested = None;
         // Present but not mounted: clicking mounts it (or asks to unlock it).
         let open = open_invocation(place);
@@ -1922,7 +1935,7 @@ pub fn render(
             children += 1;
         }
     }
-    column = wrap_pills(column, &mut pills, &mut children);
+    column = wrap_pills(column, &mut pills, &mut children, &mut drawn, &theme);
     if section_left {
         let (heading, body) = folders_section(
             shell,
@@ -2189,25 +2202,96 @@ fn group_header(
 /// The pills gathered so far, as one line that wraps, left-aligned (a
 /// justified line would stretch the gaps of its last pills apart).
 fn wrap_pills(
-    column: gpui::Stateful<gpui::Div>,
-    pills: &mut Vec<AnyElement>,
+    mut column: gpui::Stateful<gpui::Div>,
+    pills: &mut Vec<(Option<&'static str>, Item, AnyElement)>,
     children: &mut usize,
+    drawn: &mut Vec<(Item, usize)>,
+    theme: &Theme,
 ) -> gpui::Stateful<gpui::Div> {
     if pills.is_empty() {
         return column;
     }
-    *children += 1;
-    column.child(
-        div()
-            .flex_none()
-            .mx_1()
-            .px_1()
-            .py_1()
-            .flex()
-            .flex_wrap()
-            .gap(sized(4.))
-            .children(pills.drain(..)),
-    )
+    let grouped = skwir_core::tag_categories::is_active()
+        && pills.iter().any(|(cat, _, _)| cat.is_some());
+    if !grouped {
+        let mut els = Vec::with_capacity(pills.len());
+        for (_, item, el) in pills.drain(..) {
+            drawn.push((item, *children));
+            els.push(el);
+        }
+        *children += 1;
+        return column.child(
+            div()
+                .flex_none()
+                .mx_1()
+                .px_1()
+                .py_1()
+                .flex()
+                .flex_wrap()
+                .gap(sized(4.))
+                .children(els),
+        );
+    }
+
+    let mut groups: Vec<(Option<&'static str>, Vec<(Item, AnyElement)>)> = Vec::new();
+    for (cat, item, el) in pills.drain(..) {
+        if let Some((_, bucket)) = groups.iter_mut().find(|(c, _)| *c == cat) {
+            bucket.push((item, el));
+        } else {
+            groups.push((cat, vec![(item, el)]));
+        }
+    }
+    groups.sort_by(|(a, _), (b, _)| {
+        let ra = a.map_or(usize::MAX, skwir_core::tag_categories::category_rank);
+        let rb = b.map_or(usize::MAX, skwir_core::tag_categories::category_rank);
+        ra.cmp(&rb).then_with(|| a.cmp(b))
+    });
+
+    for (cat, bucket) in groups {
+        let (dot_color, heading) = match cat {
+            Some(c) => (
+                theme.tag(skwir_core::tag_categories::category_color_index(c)),
+                skwir_core::tag_categories::display_name(c),
+            ),
+            None => (
+                theme.text_muted,
+                skwir_core::tag_categories::uncategorized_name(),
+            ),
+        };
+        *children += 1;
+        column = column.child(
+            div()
+                .flex_none()
+                .mx_1()
+                .px_1()
+                .pt(sized(4.))
+                .flex()
+                .items_center()
+                .gap(sized(5.))
+                .text_small()
+                .text_color(theme.text_muted)
+                .child(div().size(px(6.)).rounded_full().bg(dot_color).flex_none())
+                .child(heading),
+        );
+        let mut els = Vec::with_capacity(bucket.len());
+        for (item, el) in bucket {
+            drawn.push((item, *children));
+            els.push(el);
+        }
+        *children += 1;
+        column = column.child(
+            div()
+                .flex_none()
+                .mx_1()
+                .px_1()
+                .py_1()
+                .flex()
+                .flex_wrap()
+                .gap(sized(4.))
+                .children(els),
+        );
+    }
+    column
 }
 
 /// What a place's row is known by from one frame to the next: the place it

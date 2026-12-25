@@ -117,6 +117,7 @@ impl Colors {
         chosen(tag)
             .or_else(|| vocabulary.given_color(tag))
             .or_else(|| tag_lineage(tag).skip(1).find_map(chosen))
+            .or_else(|| skwir_core::tag_categories::color_name(tag).map(str::to_owned))
             .unwrap_or_else(|| TAG_COLORS[tag_color(tag)].to_owned())
     }
 }

@@ -2499,43 +2499,105 @@ fn tag_chips(
     cx: &mut Context<Shell>,
 ) -> gpui::Div {
     let pane = shell.pane;
+    let make_chip = |i: usize, tag: &String, cx: &mut Context<Shell>| {
+        let search = tag.clone();
+        let chip = crate::tags::chip_in_full(tag, shell.tag_colors.of_given(tag, given), theme)
+            .id(("detail-tag", row * 64 + i))
+            .text_color(theme.text);
+        let refines = shell.runs_here(
+            "query.refine",
+            &serde_json::json!({ "facet": "tag", "value": &search, "pane": pane }),
+        );
+        if !refines {
+            return chip;
+        }
+        chip.cursor_pointer()
+            .hover(gpui::Styled::underline)
+            .on_mouse_down(
+                gpui::MouseButton::Right,
+                cx.listener({
+                    let tag = tag.clone();
+                    move |this, event: &gpui::MouseDownEvent, window, cx| {
+                        cx.stop_propagation();
+                        this.open_tag_menu(&tag, true, event.position, window, cx);
+                    }
+                }),
+            )
+            .on_click(cx.listener(move |this, _, window, cx| {
+                cx.stop_propagation();
+                this.run(
+                    "query.refine",
+                    serde_json::json!({ "facet": "tag", "value": search, "pane": pane }),
+                    window,
+                    cx,
+                );
+            }))
+    };
+
+    let grouped = skwir_core::tag_categories::is_active()
+        && tags
+            .iter()
+            .any(|tag| skwir_core::tag_categories::category(tag).is_some());
+    if !grouped {
+        return div()
+            .flex()
+            .flex_wrap()
+            .gap_1()
+            .children(tags.iter().enumerate().map(|(i, tag)| make_chip(i, tag, cx)));
+    }
+
+    let mut groups: Vec<(Option<&'static str>, Vec<(usize, &String)>)> = Vec::new();
+    for (i, tag) in tags.iter().enumerate() {
+        let cat = skwir_core::tag_categories::category(tag);
+        if let Some((_, bucket)) = groups.iter_mut().find(|(c, _)| *c == cat) {
+            bucket.push((i, tag));
+        } else {
+            groups.push((cat, vec![(i, tag)]));
+        }
+    }
+    groups.sort_by(|(a, _), (b, _)| {
+        let ra = a.map_or(usize::MAX, skwir_core::tag_categories::category_rank);
+        let rb = b.map_or(usize::MAX, skwir_core::tag_categories::category_rank);
+        ra.cmp(&rb).then_with(|| a.cmp(b))
+    });
+
     div()
         .flex()
-        .flex_wrap()
-        .gap_1()
-        .children(tags.iter().enumerate().map(|(i, tag)| {
-            let search = tag.clone();
-            let chip = crate::tags::chip_in_full(tag, shell.tag_colors.of_given(tag, given), theme)
-                .id(("detail-tag", row * 64 + i))
-                .text_color(theme.text);
-            let refines = shell.runs_here(
-                "query.refine",
-                &serde_json::json!({ "facet": "tag", "value": &search, "pane": pane }),
-            );
-            if !refines {
-                return chip;
-            }
-            chip.cursor_pointer()
-                .hover(gpui::Styled::underline)
-                .on_mouse_down(
-                    gpui::MouseButton::Right,
-                    cx.listener({
-                        let tag = tag.clone();
-                        move |this, event: &gpui::MouseDownEvent, window, cx| {
-                            cx.stop_propagation();
-                            this.open_tag_menu(&tag, true, event.position, window, cx);
-                        }
-                    }),
+        .flex_col()
+        .gap_2()
+        .children(groups.into_iter().map(|(cat, bucket)| {
+            let (dot_color, heading) = match cat {
+                Some(c) => (
+                    theme.tag(skwir_core::tag_categories::category_color_index(c)),
+                    skwir_core::tag_categories::display_name(c),
+                ),
+                None => (
+                    theme.text_muted,
+                    skwir_core::tag_categories::uncategorized_name(),
+                ),
+            };
+            let count = bucket.len();
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(sized(5.))
+                        .text_small()
+                        .text_color(theme.text_muted)
+                        .child(div().size(gpui::px(6.)).rounded_full().bg(dot_color).flex_none())
+                        .child(format!("{heading} ({count})")),
                 )
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    cx.stop_propagation();
-                    this.run(
-                        "query.refine",
-                        serde_json::json!({ "facet": "tag", "value": search, "pane": pane }),
-                        window,
-                        cx,
-                    );
-                }))
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap_1()
+                        .children(bucket.into_iter().map(|(i, tag)| make_chip(i, tag, cx))),
+                )
         }))
 }
 
