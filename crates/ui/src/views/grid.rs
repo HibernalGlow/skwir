@@ -26,6 +26,8 @@
 //! the same lines, said or blank, so its height is still its name's and
 //! the captions', never what its metadata holds.
 
+mod covers;
+
 use crate::sides::Sides;
 use crate::sizes::TextSizes;
 use std::collections::HashMap;
@@ -343,6 +345,7 @@ impl Shell {
 
 #[derive(Default)]
 pub struct GridView {
+    covers: Rc<std::cell::RefCell<covers::VisibleCovers>>,
     scroll: UniformGridScrollHandle,
     /// Lines each name needs, in sorted order.
     lines: Rc<[u8]>,
@@ -607,9 +610,11 @@ impl GridView {
                     return 1;
                 };
                 wrapped_now += 1;
-                // As the tile draws it, its controls shown.
+                // Same controls as DrawnName, without allocating a shared
+                // display string for every offscreen name in the folder.
+                let name = entry.drawn_name().to_string_lossy();
                 let lines = crate::name_lines::count(
-                    &crate::views::entry::DrawnName::of(entry.drawn_name()),
+                    &skwir_core::words::shown_controls(&name),
                     width,
                     usize::from(MAX_LINES),
                     &mut wrapper,
@@ -618,8 +623,9 @@ impl GridView {
                 lines
             })
             .collect();
-        // Entries that left keep no memory: bounded by the listing.
-        if self.wrapped.len() > 2 * self.lines.len() + 1024 {
+        // Keep measured names across a trip into a small child folder.
+        // Beyond this allowance retain only the current listing's names.
+        if self.wrapped.len() > (2 * self.lines.len() + 1024).max(32_768) {
             let ids: skwir_core::hashing::Set<EntryId> = list.sorted.iter().copied().collect();
             self.wrapped.retain(|id, _| ids.contains(id));
         }
@@ -725,8 +731,10 @@ fn shown_name(
 
 /// A tile: `group` says what a screen reader hears of its group where it
 /// is the group's first (`groups::said`).
+#[allow(clippy::too_many_arguments)]
 fn cell(
     shell: &mut Shell,
+    covers: &covers::VisibleCovers,
     theme: &Theme,
     row: &RowData,
     lines: u8,
@@ -800,6 +808,11 @@ fn cell(
             look.on_selection(),
             theme,
         ),
+    };
+    let pictures = if pictures.is_empty() && look.is_dir && look.place.is_none() {
+        covers.pictures(id)
+    } else {
+        pictures
     };
     // A place with pictures (a tag's) shows a few of them; a normal folder
     // with a discovered cover shows it in a neutral frame and falls back to
@@ -1394,6 +1407,7 @@ impl PaneView for GridView {
             }
         };
         let drawn = rows.clone();
+        let covers = self.covers.clone();
         let render = cx.processor(
             move |this: &mut Shell, (range, cols): (Range<usize>, usize), _, cx| {
                 this.with_pane(pane, |this| {
@@ -1407,6 +1421,8 @@ impl PaneView for GridView {
                         .filter_map(|ix| this.ui().list.sorted.get(ix).copied())
                         .collect();
                     // Metadata for the whole visible range in one request.
+                    let mut covers = covers.borrow_mut();
+                    covers.sync(this, &ids);
                     this.request_hydrate(ids);
                     // What every tile shows, and the details its captions
                     // say, read as the list reads its rows.
@@ -1434,7 +1450,9 @@ impl PaneView for GridView {
                             match drawn.at_tile(tile) {
                                 Some(Tile::Entry(ix)) => match rows.next_if(|row| row.ix == ix) {
                                     Some(row) => {
-                                        cell(this, &theme, row, lines, &said, first_of(ix), cx)
+                                        cell(
+                                            this, &covers, &theme, row, lines, &said, first_of(ix), cx,
+                                        )
                                     }
                                     None => div().into_any_element(),
                                 },
@@ -1681,6 +1699,7 @@ impl PaneView for GridView {
     }
 
     fn reset(&mut self) {
+        self.covers = Default::default();
         self.folds_at = None;
         self.among = None;
         self.scroll.scroll_to_item_strict(0);

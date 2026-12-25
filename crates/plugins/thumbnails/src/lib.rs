@@ -554,7 +554,7 @@ impl Plugin for ThumbnailsPlugin {
             .section(skwir_core::settings::section::THUMBNAILS),
         );
         app.metadata
-            .register(ID, Arc::new(folder_covers::Provider { app: app.weak() }));
+            .register(ID, Arc::new(folder_covers::Provider::new(app.weak())));
         budget(app);
         self.providers(app);
         #[cfg(target_os = "linux")]
