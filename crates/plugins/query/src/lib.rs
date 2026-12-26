@@ -11,6 +11,7 @@
 #[cfg(test)]
 mod any_input;
 pub mod assist;
+pub mod cache;
 pub mod facets;
 pub mod field;
 pub mod groups;
@@ -877,11 +878,16 @@ fn describe_place(edit: &Edit, name: &dyn Fn() -> Name, done: bool) -> Option<Wo
 struct Editor {
     saving: Arc<Mutex<()>>,
     lifetime: CancelToken,
+    cache: Arc<cache::ResultCache>,
 }
 
 impl Editor {
     fn run(&self, app: &App, edit: Edit, undo: bool) {
-        let (saving, weak) = (Arc::clone(&self.saving), app.weak());
+        let (saving, weak, cache) = (
+            Arc::clone(&self.saving),
+            app.weak(),
+            Arc::clone(&self.cache),
+        );
         let save = move || {
             let Some(app) = weak.upgrade() else { return };
             let shown = saved(&app)
@@ -890,6 +896,9 @@ impl Editor {
                 .map(|s| s.name);
             match apply_edit(&app, &saving, &edit) {
                 Ok(Some(inverse)) => {
+                    if matches!(edit, Edit::Remove { .. } | Edit::Change { .. }) {
+                        cache.retain_saved(&saved(&app));
+                    }
                     if let Some(text) = describe(&app, &edit, shown.as_deref(), true) {
                         app.notify_undoable(text, undo, invocation(&inverse, !undo));
                     }
@@ -916,6 +925,94 @@ impl Editor {
             save();
         }
     }
+}
+
+
+/// Capture the currently displayed matches from `pane` when saving a search or
+/// preset so the results already found are retained immediately rather than
+/// discarded until the next full walk.
+fn capture_pane_results(
+    app: &App,
+    pane: PaneId,
+    searches: &provider::Searches,
+    cache: &cache::ResultCache,
+    key: &Key,
+) {
+    if key.at.is_some() {
+        return;
+    }
+    let Ok(saved_criteria) = strip_scope(&key.expr) else {
+        return;
+    };
+    let location = {
+        let ws = app.workspace.read();
+        let Some(p) = ws.pane(pane) else {
+            return;
+        };
+        let Some(loc) = p.location().cloned() else {
+            return;
+        };
+        if &*loc.scheme != SCHEME {
+            return;
+        }
+        loc
+    };
+    let Ok(parsed) = lang::parse(&location.rest) else {
+        return;
+    };
+    if parsed.within.is_some() || parsed.ranking().is_some() {
+        return;
+    }
+    let Some(pane_criteria) = cache::criteria_expr(&parsed) else {
+        return;
+    };
+    if pane_criteria != saved_criteria {
+        return;
+    }
+    let Some(paths) = searches.snapshot(&location) else {
+        return;
+    };
+    if !paths.is_empty() {
+        cache.put(&saved_criteria, &parsed.root, paths);
+    }
+}
+
+/// Incrementally reconcile retained results for closed saved searches/presets
+/// when Skwir executes file operations.
+fn reconcile_cache(
+    weak: &std::sync::Weak<App>,
+    cache: &Arc<cache::ResultCache>,
+    lifetime: &CancelToken,
+    changes: &[skwir_core::op::Change],
+) {
+    let pending = cache.reconcile(changes);
+    if pending.is_empty() {
+        return;
+    }
+    let Some(app) = weak.upgrade() else {
+        return;
+    };
+    let weak = std::sync::Weak::clone(weak);
+    let cache = Arc::clone(cache);
+    let cancel = lifetime.child();
+    app.scheduler.spawn(
+        Priority::Background,
+        "query.cache_reconcile",
+        cancel.clone(),
+        move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            for item in pending {
+                if cancel.is_cancelled() {
+                    return;
+                }
+                let (add, remove) =
+                    provider::evaluate_cached_paths(&app, &item.expr, &item.root, &item.paths);
+                cache.apply_delta(&item.expr, &item.root, &add, &remove);
+            }
+        },
+    );
 }
 
 /// An item of a saved search's own menu.
@@ -1139,6 +1236,9 @@ impl Plugin for QueryPlugin {
             previous.cancel();
         }
         let searches = provider::Searches::default();
+        let cache = Arc::new(cache::ResultCache::open(cache::cache_path(
+            app.settings.data_path(),
+        )));
         // plocate's database, a names index of `/` (ADR-150, 4).
         app.names.register(ID, Arc::new(plocate::Index::default()));
         // The system's own index, a hint for names where none answers.
@@ -1146,16 +1246,25 @@ impl Plugin for QueryPlugin {
         app.hints.register(ID, Arc::new(system_index::Hint));
         app.register_provider(
             ID,
-            Arc::new(QueryProvider::new(
-                lifetime.clone(),
-                searches.clone(),
-                app.weak(),
-            )),
+            Arc::new(
+                QueryProvider::new(lifetime.clone(), searches.clone(), app.weak())
+                    .with_cache(Arc::clone(&cache)),
+            ),
         );
-        // What skwir changed, an open search sees at once.
+        // What skwir changed, an open search sees at once, and closed saved
+        // searches/presets reconcile their retained results in the background.
         let open_searches = searches.clone();
-        app.executor
-            .observe(ID, Arc::new(move |changes| searches.changed(changes)));
+        let search_open = open_searches.clone();
+        let obs_weak = app.weak();
+        let obs_cache = Arc::clone(&cache);
+        let obs_life = lifetime.clone();
+        app.executor.observe(
+            ID,
+            Arc::new(move |changes| {
+                searches.changed(changes);
+                reconcile_cache(&obs_weak, &obs_cache, &obs_life, changes);
+            }),
+        );
         // The locale's first weekday is a process away: asked once, on a
         // worker, before anyone reads a week.
         app.scheduler.spawn(
@@ -1215,7 +1324,7 @@ impl Plugin for QueryPlugin {
                     }
                     // Enter on what its typing showed: searched as any is.
                     if let Some(shown) = app.pane_location(pane) {
-                        open_searches.searched(&shown);
+                        search_open.searched(&shown);
                     }
                 }
                 if a.remember && skwir_core::permissions::agent_call().is_none() {
@@ -1284,8 +1393,11 @@ impl Plugin for QueryPlugin {
         let editor = Editor {
             saving: Arc::clone(&self.saving),
             lifetime: lifetime.clone(),
+            cache: Arc::clone(&cache),
         };
         let edits = editor.clone();
+        let save_searches = open_searches.clone();
+        let save_cache = Arc::clone(&cache);
         app.commands.register::<SaveArgs, _>(
             ID,
             Topic::Find,
@@ -1295,19 +1407,21 @@ impl Plugin for QueryPlugin {
                 query_save_description = "Keep a search in the sidebar's Saved, with `at` a place and what filters it there (ADR-109), or with `preset: true` a folder-agnostic search preset; what the pane shows when `expr` is omitted"
             ),
             move |a, app| {
+                let pane = app.pane_or_active(a.pane);
                 let key = if a.preset {
                     let raw = match a.expr {
                         Some(expr) => expr,
-                        None => shown_preset_expr(app, app.pane_or_active(a.pane))?,
+                        None => shown_preset_expr(app, pane)?,
                     };
                     Key::preset(strip_scope(&raw)?)
                 } else {
                     match a.expr {
                         Some(expr) => key_of(expr, a.at.as_ref(), false),
-                        None => shown_key(app, app.pane_or_active(a.pane))?,
+                        None => shown_key(app, pane)?,
                     }
                 };
                 check_kept(&key.expr, key.at.as_ref())?;
+                capture_pane_results(app, pane, &save_searches, &save_cache, &key);
                 let name = name_or_suggested(app, a.name.as_deref().unwrap_or_default(), &key);
                 let edit = Edit::Add {
                     name,
@@ -1320,6 +1434,8 @@ impl Plugin for QueryPlugin {
         );
 
         let edits = editor.clone();
+        let preset_searches = open_searches.clone();
+        let preset_cache = Arc::clone(&cache);
         app.commands.register::<SavePresetArgs, _>(
             ID,
             Topic::Find,
@@ -1329,12 +1445,14 @@ impl Plugin for QueryPlugin {
                 query_save_preset_description = "Save a combination of search criteria as a folder-agnostic preset (`in:` stripped) in the sidebar, reusable on any folder"
             ),
             move |a, app| {
+                let pane = app.pane_or_active(a.pane);
                 let raw = match a.expr {
                     Some(expr) => expr,
-                    None => shown_preset_expr(app, app.pane_or_active(a.pane))?,
+                    None => shown_preset_expr(app, pane)?,
                 };
                 let expr = strip_scope(&raw)?;
                 let key = Key::preset(expr);
+                capture_pane_results(app, pane, &preset_searches, &preset_cache, &key);
                 let name = name_or_suggested(app, a.name.as_deref().unwrap_or_default(), &key);
                 let edit = Edit::Add {
                     name,
@@ -2135,6 +2253,91 @@ mod tests {
         assert_eq!(
             run(&app, "content:MIT", &root),
             set(&["one/COPYING", "one/LICENSE", "two/LICENSE"])
+        );
+    }
+
+    #[test]
+    fn saved_preset_retains_and_updates_results_on_disk() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("t");
+        std::fs::create_dir(&root).unwrap();
+        tree(&root);
+        let docs = root.join("docs");
+        let data_file = tmp.path().join("data.toml");
+        let settings_file = tmp.path().join("settings.toml");
+        let cache_file = cache::cache_path(Some(&data_file)).unwrap();
+
+        let make_app = || {
+            let mut cfg = AppConfig::ephemeral(tmp.path());
+            cfg.settings_path = Some(settings_file.clone());
+            cfg.data_path = Some(data_file.clone());
+            let app = App::new(cfg).unwrap();
+            app.plugins.add(Arc::new(QueryPlugin::default()), &app);
+            app
+        };
+
+        // 1. Search in `docs` and save as a preset: matched results are retained on disk immediately.
+        let app = make_app();
+        let pane = app.workspace.read().active_id();
+        app.navigate(pane, &Location::from_path(&docs)).unwrap();
+        assert!(app.pump_until_complete(pane, Duration::from_secs(10)));
+        app.dispatch(&Invocation::with_args(
+            "query.search",
+            &serde_json::json!({ "expr": "ext:txt" }),
+        ))
+        .unwrap();
+        assert!(app.pump_until_complete(pane, Duration::from_secs(10)));
+
+        edit(
+            &app,
+            "query.save_preset",
+            serde_json::json!({ "name": "Text Files" }),
+        );
+        let stored = cache::ResultCache::open(Some(cache_file.clone()))
+            .get("ext:txt", &docs)
+            .expect("preset results persisted on save");
+        let stored_names: BTreeSet<String> = stored
+            .iter()
+            .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+            .collect();
+        assert_eq!(stored_names, set(&["notes.txt", "old.txt"]));
+
+        // 2. Navigate away (preset closed), mutate files on disk, then reopen in a fresh App:
+        //    retained results are loaded and updated in place with the new file.
+        std::fs::write(docs.join("fresh.txt"), b"hello").unwrap();
+        std::fs::remove_file(docs.join("notes.txt")).unwrap();
+        drop(app);
+
+        let app2 = make_app();
+        let pane2 = app2.workspace.read().active_id();
+        app2.navigate(pane2, &Location::from_path(&docs)).unwrap();
+        assert!(app2.pump_until_complete(pane2, Duration::from_secs(10)));
+        app2.dispatch(&Invocation::with_args(
+            "query.apply_preset",
+            &serde_json::json!({ "name": "Text Files", "pane": pane2 }),
+        ))
+        .unwrap();
+        assert!(app2.pump_until_complete(pane2, Duration::from_secs(10)));
+
+        let reloaded = cache::ResultCache::open(Some(cache_file.clone()))
+            .get("ext:txt", &docs)
+            .expect("preset results updated on reopen");
+        let reloaded_names: BTreeSet<String> = reloaded
+            .iter()
+            .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+            .collect();
+        assert_eq!(reloaded_names, set(&["old.txt", "fresh.txt"]));
+
+        // 3. Forgetting the preset prunes its retained results from disk.
+        edit(
+            &app2,
+            "query.forget",
+            serde_json::json!({ "expr": "ext:txt", "preset": true }),
+        );
+        assert!(
+            cache::ResultCache::open(Some(cache_file))
+                .get("ext:txt", &docs)
+                .is_none()
         );
     }
 

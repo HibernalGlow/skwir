@@ -19,7 +19,7 @@ use skwir_core::entry::{Entry, EntryId, EntryKind};
 use skwir_core::fs::{Dir, Newest, Read, Reading, Statter, Tickets, reach};
 use skwir_core::location::{
     EmptyState, EventSink, ListingEvent, Location, LocationProvider, Nearest, OpenContext,
-    OpenLocation, RestsOn,
+    OpenLocation, RestsOn, SearchProgress,
 };
 use skwir_core::names::Absent;
 use skwir_core::op::Change;
@@ -41,6 +41,7 @@ pub struct QueryProvider {
     open: Searches,
     /// To name the folder a search looks in as the sidebar does.
     app: Weak<App>,
+    cache: Arc<crate::cache::ResultCache>,
 }
 
 /// The searches open now, to check again what a plan changed.
@@ -83,6 +84,19 @@ impl Searches {
                 },
             );
         }
+    }
+}
+
+impl Searches {
+    /// Current matched file paths for an open search at `location`, if open.
+    pub fn snapshot(&self, location: &Location) -> Option<Vec<PathBuf>> {
+        let shared = self
+            .0
+            .lock()
+            .iter()
+            .find(|(l, _)| l == location)
+            .and_then(|(_, s)| s.upgrade())?;
+        Some(shared.results.lock().paths())
     }
 }
 
@@ -147,8 +161,70 @@ impl QueryProvider {
             lifetime,
             open,
             app,
+            cache: Arc::new(crate::cache::ResultCache::open(None)),
         }
     }
+
+    pub(crate) fn with_cache(mut self, cache: Arc<crate::cache::ResultCache>) -> Self {
+        self.cache = cache;
+        self
+    }
+}
+
+/// Re-evaluate specific candidate `paths` under `root` against `expr` so
+/// retained results for closed saved searches and presets stay up to date.
+pub fn evaluate_cached_paths(
+    app: &App,
+    expr: &str,
+    root: &Path,
+    paths: &[PathBuf],
+) -> (Vec<PathBuf>, Vec<PathBuf>) {
+    let Ok(mut q) = lang::parse(expr) else {
+        return (Vec::new(), Vec::new());
+    };
+    if q.expr.is_none() || q.ranking().is_some() || q.within.is_some() {
+        return (Vec::new(), Vec::new());
+    }
+    q.root = root.to_path_buf();
+    let mut statter = Statter::default();
+    let cancel = CancelToken::new();
+    let late = Late {
+        fields: &app.fields,
+        cancel: &cancel,
+        unread: None,
+    };
+    let mut add = Vec::new();
+    let mut remove = Vec::new();
+    for path in paths {
+        let Some(name) = path.file_name() else {
+            remove.push(path.clone());
+            continue;
+        };
+        let Some(known) = Known::stated(path, &mut statter) else {
+            remove.push(path.clone());
+            continue;
+        };
+        let matched = match first(&q, path, name, known, late, &mut statter) {
+            First::No => false,
+            First::Yes(_) => true,
+            First::NeedsMetadata(entry) => {
+                if let Some(dir) = path.parent() {
+                    let mut entries = [entry];
+                    app.metadata.fill(dir, &mut entries);
+                    let [entry] = entries;
+                    full_match(&q, &entry, path, late)
+                } else {
+                    false
+                }
+            }
+        };
+        if matched {
+            add.push(path.clone());
+        } else {
+            remove.push(path.clone());
+        }
+    }
+    (add, remove)
 }
 
 impl LocationProvider for QueryProvider {
@@ -352,7 +428,16 @@ impl LocationProvider for QueryProvider {
         } else {
             Typing::No
         };
-        let open = QueryLocation::open(location.clone(), query, &ctx, &self.lifetime, rule, typing);
+        let open = QueryLocation::open(
+            location.clone(),
+            query,
+            &ctx,
+            &self.lifetime,
+            rule,
+            typing,
+            Some(Arc::clone(&self.cache)),
+            self.app.clone(),
+        );
         let mut searches = self.open.0.lock();
         // The searches closed since are let go of here too, not only when
         // a plan runs: each search typed is one.
@@ -412,7 +497,11 @@ fn leads(words: &str, dir: &Path, ctx: &OpenContext, rule: Rule) -> Option<bool>
         lifetime: ctx.cancel.clone(),
         first: Some(stop.clone()),
         unlooked: AtomicBool::new(false),
+        progress: Mutex::default(),
         typing: Mutex::new(Typing::Typed),
+        cache: None,
+        criteria: None,
+        app: Weak::new(),
         ctx,
         #[cfg(test)]
         counted: Counted::default(),
@@ -468,8 +557,16 @@ pub struct Shared {
     /// Something below the root was not looked at: a folder that could
     /// not be read, a network mount never entered.
     unlooked: AtomicBool,
+    // A fresh counter per walk. Cancelled workers retain their old counter.
+    progress: Mutex<Arc<WalkProgress>>,
     /// Whether it was shown as its words were typed (ADR-150, 13).
     typing: Mutex<Typing>,
+    /// Retained result store shared with the plugin for saved searches/presets.
+    cache: Option<Arc<crate::cache::ResultCache>>,
+    /// Normalized criteria expression without `in:`/`within:` scope.
+    criteria: Option<String>,
+    /// App handle for checking whether `(criteria, root)` is saved.
+    app: Weak<App>,
     /// Rechecks run, results they looked at, and folders whose names were
     /// read for the stores: what the tests count.
     #[cfg(test)]
@@ -1111,6 +1208,10 @@ impl Results {
     /// Every result taken out: their ids. The rows asked to be read stay
     /// asked, their reads (the old walk's) ended: told again by the walk
     /// after, they are read again.
+    fn paths(&self) -> Vec<PathBuf> {
+        self.by_id.values().map(|p| p.to_path_buf()).collect()
+    }
+
     fn clear(&mut self) -> Vec<EntryId> {
         self.again = None;
         self.by_path.clear();
@@ -1383,8 +1484,39 @@ pub struct QueryLocation {
     rx: Receiver<ListingEvent>,
 }
 
+struct WalkProgress {
+    started: Instant,
+    checked: AtomicUsize,
+    folder: Mutex<Option<OsString>>,
+}
+
+impl Default for WalkProgress {
+    fn default() -> Self {
+        Self {
+            started: Instant::now(),
+            checked: AtomicUsize::new(0),
+            folder: Mutex::default(),
+        }
+    }
+}
+
+impl WalkProgress {
+    fn check(&self, path: &Path) {
+        // Sample the first candidate and then one in 128. No per-file
+        // path copies, filesystem calls or events on the walk's hot path.
+        if self
+            .checked
+            .fetch_add(1, Ordering::Relaxed)
+            .is_multiple_of(128)
+        {
+            *self.folder.lock() = path.parent().and_then(Path::file_name).map(OsStr::to_owned);
+        }
+    }
+}
+
 /// Batches results and flushes by size or age so the first ones show early.
 struct Batcher<'a> {
+    progress: Option<Arc<WalkProgress>>,
     shared: &'a Shared,
     cancel: &'a CancelToken,
     pending: Mutex<(Vec<(Entry, PathBuf)>, Instant)>,
@@ -1423,6 +1555,7 @@ impl<'a> Batcher<'a> {
     /// match as found.
     fn new(shared: &'a Shared, cancel: &'a CancelToken, ticket: u64) -> Self {
         Batcher {
+            progress: None,
             shared,
             cancel,
             pending: Mutex::new((Vec::new(), Instant::now())),
@@ -1433,6 +1566,17 @@ impl<'a> Batcher<'a> {
             found: AtomicUsize::new(0),
             once_each: std::sync::OnceLock::new(),
         }
+    }
+
+    /// Only full walks report progress. Rechecking individual changes
+    /// must leave the search totals alone.
+    fn walking(shared: &'a Shared, cancel: &'a CancelToken, ticket: u64) -> Self {
+        let progress = shared.progress.lock().clone();
+        let mut batch = Self::new(shared, cancel, ticket);
+        if !cancel.is_cancelled() {
+            batch.progress = Some(progress);
+        }
+        batch
     }
 
     /// What the late terms read with, under this search's token, the files
@@ -1771,6 +1915,10 @@ fn kind_of(ft: Option<std::fs::FileType>) -> EntryKind {
 }
 
 impl QueryLocation {
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "internal constructor forwarding open context, cache, and app handle"
+    )]
     fn open(
         location: Location,
         query: Query,
@@ -1778,9 +1926,12 @@ impl QueryLocation {
         plugin: &CancelToken,
         rule: Rule,
         typing: Typing,
+        cache: Option<Arc<crate::cache::ResultCache>>,
+        app: Weak<App>,
     ) -> Arc<Self> {
         let (tx, rx) = ctx.channel();
         let lifetime = ctx.cancel.linked(plugin);
+        let criteria = crate::cache::criteria_expr(&query);
         let shared = Arc::new_cyclic(|me| Shared {
             me: me.clone(),
             ctx: ctx.clone(),
@@ -1795,7 +1946,11 @@ impl QueryLocation {
             lifetime,
             first: None,
             unlooked: AtomicBool::new(false),
+            progress: Mutex::default(),
             typing: Mutex::new(typing),
+            cache,
+            criteria,
+            app,
             #[cfg(test)]
             counted: Counted::default(),
         });
@@ -1850,6 +2005,7 @@ impl Shared {
     fn start(this: &Arc<Self>, location: &Location, query: Query) {
         let cancel = {
             let walk = this.walk.lock();
+            *this.progress.lock() = Arc::default();
             this.results.lock().walking = true;
             walk.clone()
         };
@@ -1863,10 +2019,71 @@ impl Shared {
             "query.walk",
             cancel.clone(),
             move || {
+                s.seed_cached(&query, &cancel);
                 let lane = skwir_core::scheduler::running_lane().unwrap_or(Lane::SHARED);
                 Shared::begin(&s, query, cancel, lane);
             },
         );
+    }
+
+    fn tracked_cache(&self) -> Option<(&crate::cache::ResultCache, &str)> {
+        let cache = self.cache.as_deref()?;
+        let criteria = self.criteria.as_deref()?;
+        let app = self.app.upgrade()?;
+        crate::cache::is_tracked(&crate::saved(&app), criteria, &self.root)
+            .then_some((cache, criteria))
+    }
+
+    fn persist_results(&self, paths: Vec<PathBuf>) {
+        if let Some((cache, criteria)) = self.tracked_cache() {
+            cache.put(criteria, &self.root, paths);
+        }
+    }
+
+    /// Seed the listing from previously retained paths for a saved search or
+    /// preset, then arm ADR-166 in-place refresh (`Results::again`) so the
+    /// walk updates existing entries and removes stale ones on completion.
+    fn seed_cached(&self, query: &Query, cancel: &CancelToken) {
+        if query.ranking().is_some() || cancel.is_cancelled() {
+            return;
+        }
+        let Some((cache, criteria)) = self.tracked_cache() else {
+            return;
+        };
+        let Some(cached_paths) = cache.get(criteria, &self.root) else {
+            return;
+        };
+        if cached_paths.is_empty() {
+            return;
+        }
+        let mut statter = Statter::default();
+        let mut seeded = Vec::with_capacity(cached_paths.len());
+        for path in cached_paths {
+            if cancel.is_cancelled() {
+                return;
+            }
+            if let Some(entry) = statter.stat(&path) {
+                seeded.push((entry, path));
+            }
+        }
+        if seeded.is_empty() {
+            return;
+        }
+        let _walk = self.walk.lock();
+        if cancel.is_cancelled() {
+            return;
+        }
+        let mut results = self.results.lock();
+        if !results.by_id.is_empty() || results.again.is_some() {
+            return;
+        }
+        let mut entries = Vec::with_capacity(seeded.len());
+        for (entry, path) in seeded {
+            results.insert(entry.id, path, false);
+            entries.push(entry);
+        }
+        results.again = Some(skwir_core::hashing::Set::default());
+        self.tx.send(ListingEvent::Added(entries));
     }
 
     /// Opening the root can wait too. Start in its known lane; if its
@@ -2091,6 +2308,9 @@ fn consider(
     deferred: &Deferred<'_>,
     statter: &mut Statter,
 ) {
+    if let Some(progress) = &batcher.progress {
+        progress.check(path);
+    }
     match first(q, path, name, known, batcher.late(), statter) {
         First::No => {
             if q.needs_metadata()
@@ -2665,6 +2885,10 @@ impl Shared {
         // Freed with no lock held, on the worker that ran (and built it).
         drop(let_go);
         self.read_again(again);
+        if complete && !cancel.is_cancelled() && self.tracked_cache().is_some() {
+            let paths = self.results.lock().paths();
+            self.persist_results(paths);
+        }
     }
 
     /// Read again of its own accord the rows asked to be read whose
@@ -2780,7 +3004,7 @@ impl Shared {
             self.ranked(q, by, &self.below(q), cancel);
             return;
         }
-        let batcher = Batcher::new(self, cancel, self.tickets.take());
+        let batcher = Batcher::walking(self, cancel, self.tickets.take());
         let deferred = Deferred::new(self, q, &batcher);
         let below = self.below(q);
         if self.first.is_some()
@@ -3487,7 +3711,7 @@ impl Shared {
             // What can find no more than the answer keeps is sent as found.
             let batcher = Batcher {
                 held: (kept + admitted.len() > MEANING_LIMIT).then(Mutex::default),
-                ..Batcher::new(self, cancel, read)
+                ..Batcher::walking(self, cancel, read)
             };
             {
                 let deferred = Deferred::new(self, q, &batcher);
@@ -3906,6 +4130,10 @@ impl Shared {
         }
         deferred.finish();
         batcher.flush();
+        if !cancel.is_cancelled() && self.tracked_cache().is_some() {
+            let paths = self.results.lock().paths();
+            self.persist_results(paths);
+        }
     }
 
     /// `path` as a result of `q`, if it is one now and the walk would
@@ -4085,6 +4313,15 @@ impl Shared {
 }
 
 impl OpenLocation for QueryLocation {
+    fn search_progress(&self) -> Option<SearchProgress> {
+        let progress = self.shared.progress.lock().clone();
+        Some(SearchProgress {
+            checked: progress.checked.load(Ordering::Relaxed),
+            folder: progress.folder.lock().clone(),
+            elapsed: progress.started.elapsed(),
+        })
+    }
+
     fn location(&self) -> &Location {
         &self.location
     }
@@ -4187,6 +4424,8 @@ mod tests {
             &CancelToken::new(),
             rule,
             Typing::No,
+            None,
+            Weak::new(),
         );
         (open, location)
     }
@@ -4212,6 +4451,26 @@ mod tests {
                 | ListingEvent::Moved(_) => {}
             }
         }
+    }
+
+    #[test]
+    fn search_progress_counts_misses_and_isolated_refreshes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("Example");
+        std::fs::create_dir(&root).unwrap();
+        std::fs::write(root.join("a.txt"), "").unwrap();
+        std::fs::write(root.join("b.bin"), "").unwrap();
+        let (open, _) = open(&root);
+        assert_eq!(until_complete(&open).0, 1);
+        let first = open.search_progress().unwrap();
+        assert_eq!(first.checked, 2);
+        assert_eq!(first.folder.as_deref(), Some(OsStr::new("Example")));
+        let old = open.shared.progress.lock().clone();
+        std::fs::remove_file(root.join("a.txt")).unwrap();
+        open.refresh();
+        old.check(&root.join("late.txt"));
+        assert_eq!(until_complete(&open).0, 0);
+        assert_eq!(open.search_progress().unwrap().checked, 1);
     }
 
     /// Stand in for a root whose opened device identified a remote alias.
@@ -6813,7 +7072,11 @@ mod tests {
             lifetime: cancel.clone(),
             first: None,
             unlooked: AtomicBool::new(false),
+            progress: Mutex::default(),
             typing: Mutex::new(Typing::No),
+            cache: None,
+            criteria: None,
+            app: Weak::new(),
             ctx,
             counted: Counted::default(),
         };

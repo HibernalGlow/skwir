@@ -24,10 +24,10 @@ ignore.workspace = true
 grep-searcher.workspace = true
 grep-regex.workspace = true
 globset.workspace = true
+tempfile.workspace = true
 
 [dev-dependencies]
 skwir-core = { workspace = true, features = ["testing"] }
-tempfile.workspace = true
 # The home's test folder, on the filesystem a test needs (btrfs).
 dirs.workspace = true
 proptest.workspace = true
