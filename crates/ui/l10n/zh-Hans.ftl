@@ -395,6 +395,10 @@ address_grid_fill = 填充缩略图
 # draft
 address_grid_fill_tip = 裁剪网格中的缩略图以填满其方框
 
+address_grid_hide_empty_captions = 隐藏空行
+
+address_grid_hide_empty_captions_tip = 隐藏项目没有值的已选说明行
+
 # draft
 address_group_by = 按{ $key }分组
 
@@ -1381,6 +1385,10 @@ commands_grid_fill = 切换填充缩略图
 
 # draft
 commands_grid_fill_description = 裁剪网格中的缩略图以填满其方框
+
+commands_grid_hide_empty_captions = 切换隐藏空的网格说明行
+
+commands_grid_hide_empty_captions_description = 当项目没有值时，隐藏网格名称下方已选的空说明行
 
 # draft
 commands_history_menu = 后退：历史记录…
@@ -5450,6 +5458,8 @@ palette_full_width = 切换全宽阅读
 # draft
 palette_grid_fill = 切换填充缩略图
 
+palette_grid_hide_empty_captions = 切换隐藏空的网格说明行
+
 # draft
 palette_history_menu = 后退：历史记录…
 
@@ -7904,6 +7914,12 @@ settings_grid_fill_description = 将网格中的每个缩略图裁剪为正方�
 
 # draft
 settings_grid_fill_description_more = 关闭后显示每张图片的全貌。
+
+settings_grid_hide_empty_captions = 隐藏空说明行
+
+settings_grid_hide_empty_captions_description = 在网格中省略项目没有值的已选说明行，让每行只占用所需空间。
+
+settings_grid_hide_empty_captions_description_more = 关闭后每个项目都会保留所有已选行，详情陆续加载时行高保持稳定。
 
 # draft
 settings_hidden_look = 隐藏文件的外观

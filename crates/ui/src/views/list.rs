@@ -1895,25 +1895,28 @@ fn detail(r: &RowData, detail: Detail, cell: Div, scale: Scale, theme: &Theme) -
     .into_any_element()
 }
 
+/// A picture's width and height from `keys::DIMENSIONS`, when both are
+/// known.
+pub(crate) fn dimensions_pair(value: Option<&skwir_core::Value>) -> Option<(u64, u64)> {
+    let skwir_core::Value::List(sides) = value? else {
+        return None;
+    };
+    Some((sides.first()?.as_u64()?, sides.get(1)?.as_u64()?))
+}
+
 /// A picture's size as a column says it: `4032 × 3024`, a dash while
 /// unknown or where it has none.
 fn dimensions(value: Option<&skwir_core::Value>) -> String {
-    let Some(skwir_core::Value::List(sides)) = value else {
-        return "—".to_owned();
-    };
-    match (
-        sides.first().and_then(skwir_core::Value::as_u64),
-        sides.get(1).and_then(skwir_core::Value::as_u64),
-    ) {
-        (Some(width), Some(height)) => format::dimensions(width, height),
-        _ => "—".to_owned(),
-    }
+    dimensions_pair(value).map_or_else(
+        || "—".to_owned(),
+        |(width, height)| format::dimensions(width, height),
+    )
 }
 
 /// When a camera's clock (`keys::TAKEN`: `20260701083000`, in no zone)
 /// says a picture was taken, as the time it is here at that hour: said as
 /// every date is, it reads as the clock read.
-fn on_the_clock(clock: u64) -> Option<std::time::SystemTime> {
+pub(crate) fn on_the_clock(clock: u64) -> Option<std::time::SystemTime> {
     let part = |by: u64| i8::try_from(clock / by % 100).ok();
     let civil = jiff::civil::DateTime::new(
         i16::try_from(clock / 10_000_000_000).ok()?,

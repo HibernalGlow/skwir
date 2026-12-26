@@ -166,6 +166,11 @@ fn ui_command_table() -> Vec<(&'static str, &'static str, Words)> {
             words!(palette_grid_fill = "Toggle filled thumbnails"),
         ),
         (
+            "ui.grid_hide_empty_captions",
+            "{}",
+            words!(palette_grid_hide_empty_captions = "Toggle hiding empty grid captions"),
+        ),
+        (
             "ui.view_buttons_shown",
             "{}",
             words!(palette_view_buttons_shown = "Toggle view buttons"),

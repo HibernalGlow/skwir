@@ -634,13 +634,18 @@ around the views is in [shell.md](shell.md).
   below.
 - **Captions** (`grid::CAPTIONS`, `ui.grid_caption_*`, off until chosen
   in Settings or the View menu's Under names, a submenu beside its row,
-  as Sort by's, listing them in the sort's order and groups): a line
-  under every name
-  for each one chosen that applies here (`Shell::caption_applies`, as
-  the list's columns apply), said or blank, the same lines on every
-  tile; `GridView::tile_height` counts them, `measure` still counts only
-  names. The tags as a caption leave the picture to itself. A detail is
-  read as the list reads its rows (`Shell::rows_showing`).
+  as Sort by's, listing them in the sort's order and groups): by default,
+  a line under every name for each one chosen that applies here
+  (`Shell::caption_applies`, as the list's columns apply), said or blank,
+  the same lines on every tile; `GridView::tile_height` counts them,
+  `measure` still counts only names. When **Hide empty captions**
+  (`ui.grid_hide_empty_captions`, off by default, in Settings and the
+  Under names submenu) is on, each tile omits chosen captions that have
+  no value (including missing-value `—` placeholders) and `GridView`
+  counts each tile's present captions without formatting, bumping its
+  layout revision only when the counts change. The tags as a caption
+  leave the picture to itself. A detail is read as the list reads its
+  rows (`Shell::rows_showing`).
 - Fill thumbnails (`ui.grid_fill`) crops pictures to the box.
 
 ## Names and zoom

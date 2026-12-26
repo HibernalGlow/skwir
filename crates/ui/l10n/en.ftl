@@ -397,6 +397,11 @@ address_grid_fill = Fill thumbnails
 
 address_grid_fill_tip = Crop thumbnails in the grid to fill their box
 
+# A switch in the View menu's Under names submenu: hide caption lines that have no value for an item.
+address_grid_hide_empty_captions = Hide empty lines
+
+address_grid_hide_empty_captions_tip = Hide chosen caption lines that have no value for an item
+
 # The tooltip of a criterion of the View menu's Group by; key: the criterion inside a sentence (name, date modified).
 address_group_by = Group by { $key }
 
@@ -1290,6 +1295,11 @@ commands_grid_caption_description = Say one caption under every name in the grid
 commands_grid_fill = Toggle filled thumbnails
 
 commands_grid_fill_description = Crop thumbnails in the grid to fill their box
+
+# A window command's title: hide chosen caption lines under names in the grid when an item has no value for them, or keep them.
+commands_grid_hide_empty_captions = Toggle hiding empty grid captions
+
+commands_grid_hide_empty_captions_description = Hide chosen caption lines under names in the grid when an item has no value for them
 
 # A window command's title: Back is the button; this lists the history behind it.
 commands_history_menu = Back: history…
@@ -5067,6 +5077,8 @@ palette_full_width = Toggle full-width reading
 
 palette_grid_fill = Toggle filled thumbnails
 
+palette_grid_hide_empty_captions = Toggle hiding empty grid captions
+
 palette_history_menu = Back: history…
 
 palette_history_menu_forward = Forward: history…
@@ -7505,6 +7517,13 @@ settings_grid_fill_description = Crop each thumbnail in the grid to a square, so
 
 # What a setting's description says after its first sentence, in its tooltip.
 settings_grid_fill_description_more = Off shows every picture whole.
+
+settings_grid_hide_empty_captions = Hide empty captions
+
+settings_grid_hide_empty_captions_description = In the grid, leave out any chosen caption line that has no value for an item, so rows take only the space they need.
+
+# What a setting's description says after its first sentence, in its tooltip.
+settings_grid_hide_empty_captions_description_more = Off keeps every chosen line on every tile, so rows stay the same height as details arrive.
 
 # A setting's title: how hidden files and folders are drawn when they are shown.
 settings_hidden_look = How hidden files look

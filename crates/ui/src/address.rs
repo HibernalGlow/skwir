@@ -753,6 +753,27 @@ pub(crate) fn view_submenu(shell: &Shell, name: &str) -> Vec<toolbar::FlyRow> {
                     spec.label_words(),
                 )));
             }
+            if !rows.is_empty() {
+                rows.push(FlyRow::Line);
+            }
+            let hide_empty = shell.prefs.grid_hide_empty_captions;
+            rows.push(FlyRow::Row(menu_item(
+                Button::new(
+                    "menu-grid-hide-empty-captions",
+                    if hide_empty { "check" } else { "" },
+                    words!(
+                        address_grid_hide_empty_captions_tip =
+                            "Hide chosen caption lines that have no value for an item"
+                    ),
+                    "ui.grid_hide_empty_captions",
+                )
+                .active(hide_empty)
+                .keeps_open(),
+                words!(
+                    address_grid_hide_empty_captions = "Hide empty lines",
+                    note = "A switch in the View menu's Under names submenu: hide caption lines that have no value for an item."
+                ),
+            )));
         }
         _ => {}
     }

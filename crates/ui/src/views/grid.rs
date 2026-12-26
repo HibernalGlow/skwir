@@ -364,6 +364,13 @@ pub struct GridView {
     revision: u64,
     /// How many captions the tiles were counted with.
     captions: usize,
+    /// Whether `caption_counts` is active (`ui.grid_hide_empty_captions`).
+    hide_empty_captions: bool,
+    /// How many chosen captions each tile actually has a value for, in tile
+    /// order, when `ui.grid_hide_empty_captions` is on.
+    caption_counts: Rc<[u8]>,
+    /// What `caption_counts` was counted for.
+    captions_for: Option<CaptionsKey>,
     /// Lines each tile's name needs, in the order drawn: `lines`, with
     /// what arrives among them (ADR-135); `lines` itself while nothing
     /// does.
@@ -382,6 +389,129 @@ pub struct GridView {
     /// What a rename moved, made tiles of the rows as they are when it
     /// draws (`PaneView::reveal_among`).
     among: Option<crate::view::Among>,
+}
+
+/// What `GridView::caption_counts` depends on when
+/// `ui.grid_hide_empty_captions` is on.
+#[derive(Clone, PartialEq, Eq)]
+struct CaptionsKey {
+    rows: (usize, usize, usize),
+    listing: (u64, u64),
+    captions: u16,
+    tags_shown: Vec<String>,
+    known_kinds: usize,
+}
+
+fn captions_mask(captions: &[Caption]) -> u16 {
+    CAPTIONS.iter().enumerate().fold(0u16, |mask, (i, spec)| {
+        if captions.contains(&spec.caption) {
+            mask | (1u16 << i)
+        } else {
+            mask
+        }
+    })
+}
+
+/// Whether `caption` has a real value for `entry` (not blank and not a
+/// missing-value `—` placeholder), without formatting strings. Must agree
+/// with `caption_has_value` on `RowData`.
+fn caption_present(
+    entry: &skwir_core::Entry,
+    caption: Caption,
+    has_parent: &dyn Fn() -> bool,
+    tags_left_out: &[String],
+    type_names: &crate::typenames::TypeNames,
+) -> bool {
+    use skwir_core::entry::keys;
+    let value = |key: &str| entry.metadata.value(key);
+    match caption {
+        Caption::Tags => crate::tags::has_entry_tags(entry, tags_left_out),
+        Caption::Detail(Detail::Rating) => value(keys::RATING)
+            .and_then(skwir_core::Value::as_u64)
+            .is_some(),
+        Caption::Detail(Detail::Folder) => {
+            !entry.is_place()
+                && (value(keys::TRASHED_FROM)
+                    .and_then(skwir_core::Value::as_str)
+                    .is_some()
+                    || has_parent())
+        }
+        Caption::Detail(Detail::Size) => {
+            (!entry.is_folder_on_disk()
+                && value(keys::SIZE)
+                    .and_then(skwir_core::Value::as_u64)
+                    .is_some())
+                || value(keys::FILES)
+                    .and_then(skwir_core::Value::as_u64)
+                    .is_some()
+        }
+        Caption::Detail(Detail::Dimensions) => {
+            crate::views::list::dimensions_pair(value(keys::DIMENSIONS)).is_some()
+        }
+        Caption::Detail(Detail::Duration) => value(keys::DURATION)
+            .and_then(skwir_core::Value::as_u64)
+            .is_some(),
+        Caption::Detail(Detail::Modified) => value(keys::MODIFIED)
+            .and_then(skwir_core::Value::as_time)
+            .is_some(),
+        Caption::Detail(Detail::Created) => value(keys::CREATED)
+            .and_then(skwir_core::Value::as_time)
+            .is_some(),
+        Caption::Detail(Detail::Accessed) => value(keys::ACCESSED)
+            .and_then(skwir_core::Value::as_time)
+            .is_some(),
+        Caption::Detail(Detail::Deleted) => value(keys::TRASHED)
+            .and_then(skwir_core::Value::as_time)
+            .is_some(),
+        Caption::Detail(Detail::Taken) => value(keys::TAKEN)
+            .and_then(skwir_core::Value::as_u64)
+            .and_then(crate::views::list::on_the_clock)
+            .is_some(),
+        Caption::Detail(Detail::Type) => true,
+        Caption::Detail(Detail::Kind) => {
+            entry.is_place()
+                || entry.is_dir()
+                || entry.is_broken_link()
+                || skwir_platform::mime::of_entry(entry)
+                    .as_ref()
+                    .is_some_and(|mime| type_names.has_kind(mime))
+        }
+        Caption::Detail(Detail::Vcs) => skwir_core::vcs::State::of(entry).is_some(),
+        Caption::Detail(Detail::Owner) => value(keys::UID)
+            .and_then(skwir_core::Value::as_u64)
+            .is_some(),
+    }
+}
+
+fn count_captions(
+    entry: &skwir_core::Entry,
+    captions: &[Caption],
+    has_parent: &dyn Fn() -> bool,
+    tags_left_out: &[String],
+    type_names: &crate::typenames::TypeNames,
+) -> u8 {
+    let count = captions
+        .iter()
+        .filter(|&&caption| caption_present(entry, caption, has_parent, tags_left_out, type_names))
+        .count();
+    u8::try_from(count).unwrap_or(u8::MAX)
+}
+
+/// Whether `caption` produced a visible value in `row`, agreeing with
+/// `caption_present` (including treating missing-value `—` placeholders as
+/// empty while preserving literal folder names such as `—`).
+fn caption_has_value(row: &RowData, caption: Caption) -> bool {
+    match caption {
+        Caption::Tags => !row.look.tags.is_empty(),
+        Caption::Detail(Detail::Rating) => row.rating.is_some(),
+        Caption::Detail(detail @ (Detail::Folder | Detail::Type | Detail::Kind | Detail::Vcs)) => {
+            !row.said[detail].text.is_empty()
+        }
+        Caption::Detail(detail) => {
+            let text = row.said[detail].text.as_str();
+            !text.is_empty() && text != "—"
+        }
+    }
 }
 
 /// Whether the lines counted for `last` (an order and a zoom) are not
@@ -681,6 +811,116 @@ impl GridView {
         }
     }
 
+    /// Count how many chosen captions each tile actually has a value for
+    /// when `ui.grid_hide_empty_captions` is on; bumps `revision` only when
+    /// the counts change so unrelated hydration batches do not rebuild slots.
+    fn measure_captions(&mut self, shell: &Shell, captions: &[Caption]) {
+        let hide_empty = shell.prefs.grid_hide_empty_captions && !captions.is_empty();
+        if !hide_empty {
+            if self.hide_empty_captions || captions.len() != self.captions {
+                self.hide_empty_captions = false;
+                self.captions = captions.len();
+                self.caption_counts = Rc::from([]);
+                self.captions_for = None;
+                self.revision += 1;
+            }
+            return;
+        }
+        let ui = shell.ui();
+        let list = &ui.list;
+        let rows = &list.rows;
+        let ws = shell.app.workspace.read();
+        let pane = ws.pane(shell.pane);
+        let listing = pane.map_or((0, 0), |p| (p.listing.id(), p.listing.version()));
+        let tags_shown = if captions.contains(&Caption::Tags) {
+            ui.place.tags_shown.clone()
+        } else {
+            Vec::new()
+        };
+        let known_kinds = if captions.contains(&Caption::Detail(Detail::Kind)) {
+            shell.type_names.known_kinds()
+        } else {
+            0
+        };
+        let key = CaptionsKey {
+            rows: rows.key(),
+            listing,
+            captions: captions_mask(captions),
+            tags_shown,
+            known_kinds,
+        };
+        if self.hide_empty_captions && self.captions_for.as_ref() == Some(&key) {
+            return;
+        }
+        let tags_left_out = &ui.place.tags_shown;
+        let type_names = &shell.type_names;
+        let counts: Vec<u8> = if rows.arrives() {
+            (0..rows.tiles())
+                .map(|tile| match rows.at_tile(tile) {
+                    Some(Tile::Entry(position)) => {
+                        let Some(pane) = pane else {
+                            return 0;
+                        };
+                        let Some(&id) = list.sorted.get(position) else {
+                            return 0;
+                        };
+                        let Some(entry) = pane.drawn_entry(id) else {
+                            return 0;
+                        };
+                        let has_parent = || {
+                            pane.path_of(id)
+                                .and_then(|p| p.parent().map(|_| ()))
+                                .is_some()
+                        };
+                        count_captions(entry, captions, &has_parent, tags_left_out, type_names)
+                    }
+                    Some(Tile::Arriving(i)) => {
+                        let Some(arriving) = list.arriving.get(i) else {
+                            return 0;
+                        };
+                        let has_parent = || true;
+                        count_captions(
+                            &arriving.arrival.like,
+                            captions,
+                            &has_parent,
+                            tags_left_out,
+                            type_names,
+                        )
+                    }
+                    None => 0,
+                })
+                .collect()
+        } else {
+            list.sorted
+                .iter()
+                .map(|id| {
+                    let Some(pane) = pane else {
+                        return 0;
+                    };
+                    let Some(entry) = pane.drawn_entry(*id) else {
+                        return 0;
+                    };
+                    let has_parent = || {
+                        pane.path_of(*id)
+                            .and_then(|p| p.parent().map(|_| ()))
+                            .is_some()
+                    };
+                    count_captions(entry, captions, &has_parent, tags_left_out, type_names)
+                })
+                .collect()
+        };
+        let changed = !self.hide_empty_captions
+            || self.captions != captions.len()
+            || *self.caption_counts != *counts;
+        self.hide_empty_captions = true;
+        self.captions = captions.len();
+        self.captions_for = Some(key);
+        if changed {
+            self.caption_counts = Rc::from(counts);
+            self.revision += 1;
+        }
+    }
+
     /// An icon fills its box, like a square thumbnail does: a theme's glyph
     /// already keeps a margin inside its canvas, so an icon drawn smaller
     /// than the box floats above its name with a blank on top. The theme
@@ -878,9 +1118,20 @@ fn cell(
             .line_clamp(usize::from(lines)),
         shown_name(&look.name, lines, zoom, scale, theme, cx),
     ))
-    .when(!captions.is_empty(), |d| {
-        d.child(caption_lines(row, captions, scale, theme, act.clone()))
-    })
+    .children(
+        (!captions.is_empty())
+            .then(|| {
+                caption_lines(
+                    row,
+                    captions,
+                    shell.prefs.grid_hide_empty_captions,
+                    scale,
+                    theme,
+                    act.clone(),
+                )
+            })
+            .flatten(),
+    )
     .children(
         on.as_ref()
             .map(|arriving| crate::views::arriving::pill(arriving, PillOn::Picture, theme))
@@ -971,9 +1222,21 @@ fn arriving_cell(
                 .line_clamp(usize::from(lines)),
             shown_name(&look.name, lines, zoom, scale, theme, cx),
         ))
-        .when(!captions.is_empty(), |d| {
-            d.child(caption_lines(row, captions, scale, theme, act).opacity(dim))
-        })
+        .children(
+            (!captions.is_empty())
+                .then(|| {
+                    caption_lines(
+                        row,
+                        captions,
+                        shell.prefs.grid_hide_empty_captions,
+                        scale,
+                        theme,
+                        act,
+                    )
+                    .map(|el| el.opacity(dim))
+                })
+                .flatten(),
+        )
         .child(div().absolute().top(px(FRAME)).inset_end(px(FRAME)).child(
             crate::views::arriving::pill(arriving, PillOn::Picture, theme),
         ));
@@ -981,64 +1244,78 @@ fn arriving_cell(
     crate::views::arriving::expose(el, &look.name, arriving, shell.a11y).into_any_element()
 }
 
-/// A tile's captions under its name, a line each, said or blank.
+/// A tile's captions under its name, a line each, said or blank (or
+/// omitting empty lines when `hide_empty` is on). Returns `None` when no
+/// caption line is drawn, so the tile adds no gap below the name.
 fn caption_lines(
     row: &RowData,
     captions: &[Caption],
+    hide_empty: bool,
     scale: Scale,
     theme: &Theme,
     act: crate::tags::TagAct,
-) -> gpui::Div {
+) -> Option<gpui::Div> {
+    let shown: Vec<(usize, Caption)> = captions
+        .iter()
+        .copied()
+        .enumerate()
+        .filter(|&(_, caption)| !hide_empty || caption_has_value(row, caption))
+        .collect();
+    if shown.is_empty() {
+        return None;
+    }
     let look = &row.look;
     // Drawn in the selection's ink where chosen (`Chosen`).
     let muted = theme.text_muted;
-    div()
-        .w_full()
-        .flex()
-        .flex_col()
-        .children(captions.iter().enumerate().map(|(k, caption)| {
-            let line = div()
-                .h(scale.px(CAPTION_LINE))
-                .w_full()
-                .min_w_0()
-                .flex()
-                .items_center()
-                .justify_center()
-                .overflow_hidden();
-            let text = |text: &str, whole: &str| {
-                crate::elements::clip::clipped_with(
-                    div()
-                        .id(("caption", row.ix * CAPTIONS.len() + k))
-                        .min_w_0()
-                        .truncate()
-                        .text_small()
-                        .text_color(muted),
-                    text.to_owned(),
-                    (!whole.is_empty()).then(|| whole.to_owned().into()),
-                )
-            };
-            match caption {
-                Caption::Tags => line.child(
-                    crate::views::entry::tags(
-                        look,
-                        crate::tags::StripOn::Row {
-                            selected: look.on_selection(),
-                        },
-                        theme,
-                        Some(act.clone()),
+    Some(
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .children(shown.into_iter().map(|(k, caption)| {
+                let line = div()
+                    .h(scale.px(CAPTION_LINE))
+                    .w_full()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .overflow_hidden();
+                let text = |text: &str, whole: &str| {
+                    crate::elements::clip::clipped_with(
+                        div()
+                            .id(("caption", row.ix * CAPTIONS.len() + k))
+                            .min_w_0()
+                            .truncate()
+                            .text_small()
+                            .text_color(muted),
+                        text.to_owned(),
+                        (!whole.is_empty()).then(|| whole.to_owned().into()),
                     )
-                    .centered(),
-                ),
-                Caption::Detail(Detail::Rating) => line.children(
-                    row.rating
-                        .map(|stars| crate::tags::stars(stars, 12., theme)),
-                ),
-                Caption::Detail(detail) => {
-                    let said = &row.said[*detail];
-                    line.child(text(&said.text, &said.whole))
+                };
+                match caption {
+                    Caption::Tags => line.child(
+                        crate::views::entry::tags(
+                            look,
+                            crate::tags::StripOn::Row {
+                                selected: look.on_selection(),
+                            },
+                            theme,
+                            Some(act.clone()),
+                        )
+                        .centered(),
+                    ),
+                    Caption::Detail(Detail::Rating) => line.children(
+                        row.rating
+                            .map(|stars| crate::tags::stars(stars, 12., theme)),
+                    ),
+                    Caption::Detail(detail) => {
+                        let said = &row.said[detail];
+                        line.child(text(&said.text, &said.whole))
+                    }
                 }
-            }
-        }))
+            })),
+    )
 }
 
 /// The details `captions` say, as the list's columns would.
@@ -1281,10 +1558,7 @@ impl PaneView for GridView {
         self.measure(shell, cx);
         self.measure_tiles(shell, cx);
         let captions: Rc<[Caption]> = shell.grid_captions().into();
-        if captions.len() != self.captions {
-            self.captions = captions.len();
-            self.revision += 1;
-        }
+        self.measure_captions(shell, &captions);
         let lines = self.tile_lines.clone();
         let zoom = shell.zoom;
         let scale = files_scale(cx.global::<Theme>());
@@ -1413,8 +1687,15 @@ impl PaneView for GridView {
                 revision: self.revision,
                 of: {
                     let lines = self.tile_lines.clone();
+                    let caption_counts = self.caption_counts.clone();
+                    let hide_empty = self.hide_empty_captions;
                     let captions = captions.len();
                     Rc::new(move |ix| {
+                        let captions = if hide_empty {
+                            usize::from(caption_counts.get(ix).copied().unwrap_or(0))
+                        } else {
+                            captions
+                        };
                         GridView::tile_height(
                             zoom,
                             lines.get(ix).copied().unwrap_or(1),
@@ -1695,5 +1976,134 @@ mod tests {
         assert_eq!(fitted((43., 128.), 64.), (21.5, 64.));
         // A picture smaller than the box stays its size.
         assert_eq!(fitted((40., 60.), 128.), (40., 60.));
+    }
+
+    #[test]
+    fn caption_presence_matches_non_empty_values_and_omits_placeholders() {
+        use skwir_core::entry::keys;
+        use skwir_core::{Entry, EntryKind, Provenance, Value};
+
+        let type_names = crate::typenames::TypeNames::default();
+        let no_parent = || false;
+        let has_parent = || true;
+
+        // A bare folder has neither size, dimensions, duration, tags nor rating.
+        let mut dir = Entry::new(EntryId::UNKNOWN, "Albums", EntryKind::Directory);
+        dir.metadata
+            .set(keys::SIZE, Value::UInt(4096), Provenance::Filesystem);
+        let chosen = [
+            Caption::Tags,
+            Caption::Detail(Detail::Size),
+            Caption::Detail(Detail::Dimensions),
+            Caption::Detail(Detail::Duration),
+            Caption::Detail(Detail::Rating),
+            Caption::Detail(Detail::Taken),
+            Caption::Detail(Detail::Vcs),
+        ];
+        assert_eq!(
+            super::count_captions(&dir, &chosen, &no_parent, &[], &type_names),
+            0,
+            "a disk folder with no metadata values takes zero caption lines"
+        );
+        // Folder still reports Type and Kind, and Folder when it has a parent.
+        assert!(super::caption_present(
+            &dir,
+            Caption::Detail(Detail::Type),
+            &no_parent,
+            &[],
+            &type_names,
+        ));
+        assert!(super::caption_present(
+            &dir,
+            Caption::Detail(Detail::Kind),
+            &no_parent,
+            &[],
+            &type_names,
+        ));
+        assert!(super::caption_present(
+            &dir,
+            Caption::Detail(Detail::Folder),
+            &has_parent,
+            &[],
+            &type_names,
+        ));
+
+        // A photo with tags, size, dimensions, rating and a valid camera clock.
+        let mut photo = Entry::new(EntryId::UNKNOWN, "sky.png", EntryKind::File);
+        photo.metadata.set(
+            keys::TAGS,
+            Value::List(vec![Value::Text("Sky".into())]),
+            Provenance::Filesystem,
+        );
+        photo
+            .metadata
+            .set(keys::SIZE, Value::UInt(2048), Provenance::Filesystem);
+        photo.metadata.set(
+            keys::DIMENSIONS,
+            Value::List(vec![Value::UInt(1920), Value::UInt(1080)]),
+            Provenance::Filesystem,
+        );
+        photo
+            .metadata
+            .set(keys::RATING, Value::UInt(8), Provenance::Filesystem);
+        photo.metadata.set(
+            keys::TAKEN,
+            Value::UInt(20260701083000),
+            Provenance::Filesystem,
+        );
+        assert_eq!(
+            super::count_captions(&photo, &chosen, &no_parent, &[], &type_names),
+            5,
+            "tags, size, dimensions, rating and taken are present"
+        );
+        // When viewing the Sky tag place, Sky is left out so the tags caption is empty.
+        assert_eq!(
+            super::count_captions(
+                &photo,
+                &[Caption::Tags],
+                &no_parent,
+                &["Sky".to_owned()],
+                &type_names,
+            ),
+            0,
+            "tags left out by the current place count as empty"
+        );
+        // Malformed dimensions or taken clock count as empty, matching the `—` placeholder.
+        let mut bad = Entry::new(EntryId::UNKNOWN, "broken.png", EntryKind::File);
+        bad.metadata.set(
+            keys::DIMENSIONS,
+            Value::List(vec![Value::UInt(1920)]),
+            Provenance::Filesystem,
+        );
+        bad.metadata.set(
+            keys::TAKEN,
+            Value::UInt(20269999999999),
+            Provenance::Filesystem,
+        );
+        assert!(!super::caption_present(
+            &bad,
+            Caption::Detail(Detail::Dimensions),
+            &no_parent,
+            &[],
+            &type_names,
+        ));
+        assert!(!super::caption_present(
+            &bad,
+            Caption::Detail(Detail::Taken),
+            &no_parent,
+            &[],
+            &type_names,
+        ));
+    }
+
+    #[test]
+    fn tile_height_reclaims_gap_and_lines_when_all_captions_collapse() {
+        let scale = crate::sizes::Scale::ONE;
+        let none = super::GridView::tile_height(128, 1, 0, scale);
+        let one = super::GridView::tile_height(128, 1, 1, scale);
+        let three = super::GridView::tile_height(128, 1, 3, scale);
+        assert!(none < one);
+        assert!(one < three);
+        assert!((three - one - 2. * super::CAPTION_LINE).abs() < f32::EPSILON);
     }
 }

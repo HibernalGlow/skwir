@@ -876,6 +876,7 @@ const KEEPS: &[&str] = &[
     "ui.up_button",
     "ui.text_size",
     "ui.grid_fill",
+    "ui.grid_hide_empty_captions",
     "ui.printed_pages",
     "ui.wrap_lines",
     "ui.text_continuous",
@@ -2377,6 +2378,17 @@ pub fn declare_all(app: &App) {
             note = "A window command's title: thumbnails cropped to fill their box in the grid, or not."
         ),
         words!(commands_grid_fill_description = "Crop thumbnails in the grid to fill their box"),
+    );
+    none(
+        Topic::View,
+        "ui.grid_hide_empty_captions",
+        words!(
+            commands_grid_hide_empty_captions = "Toggle hiding empty grid captions",
+            note = "A window command's title: hide chosen caption lines under names in the grid when an item has no value for them, or keep them."
+        ),
+        words!(
+            commands_grid_hide_empty_captions_description = "Hide chosen caption lines under names in the grid when an item has no value for them"
+        ),
     );
     none(
         Topic::Find,

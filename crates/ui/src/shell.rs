@@ -389,6 +389,9 @@ pub struct Preferences {
     pub friendly_dates: bool,
     /// `ui.grid_fill`: thumbnails cropped to their box.
     pub grid_fill: bool,
+    /// `ui.grid_hide_empty_captions`: omit chosen grid caption lines that
+    /// have no value for an entry.
+    pub grid_hide_empty_captions: bool,
     /// `ui.hidden_look`: how hidden files are drawn while shown (issue
     /// #46).
     pub hidden_look: crate::views::entry::HiddenLook,
@@ -450,6 +453,7 @@ impl Default for Preferences {
         Self {
             friendly_dates: true,
             grid_fill: false,
+            grid_hide_empty_captions: false,
             hidden_look: crate::views::entry::HiddenLook::default(),
             single_tab: false,
             tabs_in_sidebar: false,
@@ -3302,6 +3306,15 @@ impl Shell {
         crate::settings::remember(self, crate::settings::GRID_FILL_KEY, on, cx);
     }
 
+    /// `ui.grid_hide_empty_captions`: hide empty caption lines under grid
+    /// names, saved as the dialog's switch is.
+    fn toggle_grid_hide_empty_captions(&mut self, cx: &mut Context<Self>) {
+        self.prefs.grid_hide_empty_captions = !self.prefs.grid_hide_empty_captions;
+        cx.notify();
+        let on = self.prefs.grid_hide_empty_captions.to_string();
+        crate::settings::remember(self, crate::settings::GRID_HIDE_EMPTY_CAPTIONS_KEY, on, cx);
+    }
+
     /// `ui.quick_filters`: Quick filters above the pane's files, or not,
     /// as it shows its view: the pane's own, remembered with the window's
     /// shape (`session.rs`).
@@ -5107,6 +5120,7 @@ impl Shell {
                 crate::settings::remember(self, key, on.to_string(), cx);
             }
             "grid_fill" => self.toggle_grid_fill(cx),
+            "grid_hide_empty_captions" => self.toggle_grid_hide_empty_captions(cx),
             "quick_filters" => self.toggle_quick_filters(cx),
             "full_width" => self.toggle_full_width(cx),
             "printed_pages" => {
@@ -5622,6 +5636,8 @@ impl Shell {
             // What the window saves itself is read as it stands, a change
             // still waiting its turn included (`settings::remember`).
             self.prefs.grid_fill = self.switch(crate::settings::GRID_FILL_KEY, false);
+            self.prefs.grid_hide_empty_captions =
+                self.switch(crate::settings::GRID_HIDE_EMPTY_CAPTIONS_KEY, false);
             self.prefs.hidden_look = crate::views::entry::HiddenLook::named(
                 self.app
                     .settings

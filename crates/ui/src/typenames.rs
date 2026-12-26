@@ -175,6 +175,17 @@ impl TypeNames {
         self.known.get(mime).cloned().flatten()
     }
 
+    /// Whether `mime` already has a known kind (`kind`), without requesting
+    /// it or allocating.
+    pub fn has_kind(&self, mime: &Mime) -> bool {
+        self.kinds.contains_key(mime.as_str())
+    }
+
+    /// How many MIME types have a known kind: advances as types arrive.
+    pub fn known_kinds(&self) -> usize {
+        self.kinds.len()
+    }
+
     /// What a file of `mime` is (`Image`, `Other`) once its type was read;
     /// otherwise note that it is wanted.
     pub fn kind(&mut self, mime: &Mime) -> Option<Arc<str>> {

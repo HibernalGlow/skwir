@@ -127,6 +127,20 @@ pub fn tags_of(e: &skwir_core::Entry) -> Vec<String> {
     }
 }
 
+/// Whether `e` has any tag to draw after leaving out `left_out`
+/// (`LocationProvider::tags_shown`), without allocating.
+pub fn has_entry_tags(e: &skwir_core::Entry, left_out: &[String]) -> bool {
+    let shown = |tag: &str| !left_out.iter().any(|out| same_tag(out, tag));
+    match e.metadata.value(skwir_core::entry::keys::TAGS) {
+        Some(skwir_core::Value::List(items)) => items
+            .iter()
+            .filter_map(skwir_core::Value::as_str)
+            .any(shown),
+        Some(skwir_core::Value::Text(tag)) => shown(tag),
+        _ => false,
+    }
+}
+
 /// The tags the user pinned to the sidebar (`metadata::TAG_PINNED_SETTING`,
 /// the tags plugin's), in its order, read when the settings change: they
 /// come first wherever an entry's tags are drawn.
