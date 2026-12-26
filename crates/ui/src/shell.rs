@@ -387,6 +387,7 @@ pub enum CornerAt {
 pub struct Preferences {
     /// `ui.date_format`: Today 14:02 rather than an ISO date.
     pub friendly_dates: bool,
+    pub grid_pack_folders: bool,
     /// `ui.grid_fill`: thumbnails cropped to their box.
     pub grid_fill: bool,
     /// `ui.hidden_look`: how hidden files are drawn while shown (issue
@@ -454,6 +455,7 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             friendly_dates: true,
+            grid_pack_folders: false,
             grid_fill: false,
             hidden_look: crate::views::entry::HiddenLook::default(),
             single_tab: false,
@@ -5231,6 +5233,12 @@ impl Shell {
                 cx.notify();
                 crate::settings::remember(self, key, on.to_string(), cx);
             }
+            "grid_pack_folders" => {
+                self.prefs.grid_pack_folders = !self.prefs.grid_pack_folders;
+                let on = self.prefs.grid_pack_folders.to_string();
+                crate::settings::remember(self, crate::settings::GRID_PACK_FOLDERS_KEY, on, cx);
+                cx.notify();
+            }
             "grid_fill" => self.toggle_grid_fill(cx),
             "single_click" => self.toggle_single_click(cx),
             "quick_filters" => self.toggle_quick_filters(cx),
@@ -5896,6 +5904,8 @@ impl Shell {
             skwir_core::locale::set_iso_dates(!self.prefs.friendly_dates);
             // What the window saves itself is read as it stands, a change
             // still waiting its turn included (`settings::remember`).
+            self.prefs.grid_pack_folders =
+                self.switch(crate::settings::GRID_PACK_FOLDERS_KEY, false);
             self.prefs.grid_fill = self.switch(crate::settings::GRID_FILL_KEY, false);
             self.prefs.hidden_look = crate::views::entry::HiddenLook::named(
                 self.app

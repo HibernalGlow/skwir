@@ -876,6 +876,7 @@ const KEEPS: &[&str] = &[
     "ui.view_buttons_shown",
     "ui.up_button",
     "ui.text_size",
+    "ui.grid_pack_folders",
     "ui.grid_fill",
     "ui.single_click",
     "ui.printed_pages",
@@ -2371,6 +2372,12 @@ pub fn declare_all(app: &App) {
         words!(
             commands_text_size_description = "Write a part of the window larger or smaller, a step at a time, or back at 100%: the file views by default, else the interface, reading or code, as its setting does"
         ),
+    );
+    none(
+        Topic::View,
+        "ui.grid_pack_folders",
+        words!(commands_grid_pack_folders = "Toggle side-by-side folder groups"),
+        words!(commands_grid_pack_folders_description = "Let small folder groups share a grid row"),
     );
     none(
         Topic::View,
