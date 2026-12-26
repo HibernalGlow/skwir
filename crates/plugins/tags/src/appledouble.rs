@@ -803,8 +803,8 @@ pub(crate) mod tests {
         let notes = Notes {
             tags: vec![
                 Tag {
-                    name: "Rouge".into(),
                     color: Some("red".into()),
+                    ..Tag::named("Rouge")
                 },
                 Tag::named("a, b"),
             ],

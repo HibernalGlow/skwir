@@ -192,7 +192,7 @@ impl TagPins {
     }
 
     /// Where `tag` stands among the pins.
-    fn rank(&self, tag: &str) -> Option<usize> {
+    pub(crate) fn rank(&self, tag: &str) -> Option<usize> {
         self.0.iter().position(|pin| same_tag(pin, tag))
     }
 }
@@ -302,7 +302,7 @@ pub fn whole(tag: &str) -> String {
 }
 
 /// A tag as a chip with its categories before its name, dimmed, where
-/// there is room for them (Properties); one with a label, with both.
+/// there is room for them (the menu title); one with a label, with both.
 pub fn chip_in_full(tag: &str, color: usize, theme: &Theme) -> Div {
     let frame = chip_frame(color, theme);
     if let Some(label) = tag_labels::label(tag) {
@@ -331,57 +331,74 @@ pub fn chip_in_full(tag: &str, color: usize, theme: &Theme) -> Div {
     }
 }
 
-/// An AI-generated tag chip rendered with a dashed border and optional
-/// confidence percentage so it stays visually distinct from manual tags.
-pub fn chip_ai_in_full(tag: &str, score: Option<f64>, color: usize, theme: &Theme) -> Div {
-    let frame = div()
+/// Properties shows both names (ADR-175), in the preferred order. Keep
+/// them in one text run for line breaking, even in long unspaced names.
+fn detail_text(tag: &str) -> (String, std::ops::Range<usize>) {
+    let shown = tag_labels::in_full(tag);
+    let other = if shown == tag {
+        tag_labels::label(tag).filter(|label| label != tag)
+    } else {
+        Some(tag.to_owned())
+    };
+    if let Some(other) = other {
+        let text = format!("{shown} · {other}");
+        let muted = shown.len()..text.len();
+        (text, muted)
+    } else {
+        let prefix = shown.len() - tag_leaf(&shown).len();
+        (shown, 0..prefix)
+    }
+}
+
+/// Only expanded Properties has room for multiple lines. The dot, pin
+/// and score stay intact while the name can shrink below its widest word.
+pub(crate) fn detail_chip(
+    tag: &str,
+    color: usize,
+    pinned: bool,
+    ai: bool,
+    score: Option<f64>,
+    theme: &Theme,
+) -> Div {
+    let (text, muted) = detail_text(tag);
+    let secondary = gpui::HighlightStyle {
+        color: Some(theme.text_muted),
+        ..Default::default()
+    };
+    let name = gpui::StyledText::new(text)
+        .with_highlights((!muted.is_empty()).then_some((muted, secondary)));
+    div()
         .flex_none()
-        .h(sized(CHIP_HEIGHT))
+        .min_w_0()
+        .max_w_full()
+        .min_h(sized(CHIP_HEIGHT))
         .flex()
         .items_center()
-        .whitespace_nowrap()
+        .whitespace_normal()
         .pad_start(sized(6.))
         .pad_end(sized(7.))
         .rounded_sm()
-        .border_1()
-        .border_dashed()
-        .border_color(theme.tag(color))
         .text_body()
-        .opacity(0.85)
-        .child(dot(color, theme).size(px(8.)).margin_end(px(5.)));
-    let chip = if let Some(label) = tag_labels::label(tag) {
-        let (name, beside) = match tag_labels::in_full(tag) {
-            shown if shown == tag => (shown, label),
-            shown => (shown, tag.to_owned()),
-        };
-        named(
-            frame,
-            &Drawn {
-                name,
-                beside: Some(beside),
-            },
-        )
-    } else {
-        match tag_parent(tag) {
-            Some(categories) => frame
-                .child(
-                    div()
-                        .opacity(0.6)
-                        .child(format!("{}/", tag_labels::in_full(categories))),
-                )
-                .child(tag_leaf(tag).to_owned()),
-            None => frame.child(tag.to_owned()),
-        }
-    };
-    match score {
-        Some(s) => chip.child(
-            div()
-                .opacity(0.6)
-                .margin_start(px(4.))
-                .child(format!("{:.0}%", s * 100.0)),
-        ),
-        None => chip,
-    }
+        .text_color(theme.text)
+        .when(!ai, |d| d.bg(theme.tag_fill(color)))
+        .when(ai || pinned, |d| {
+            d.border_1().border_color(theme.tag(color))
+        })
+        .when(ai, |d| d.border_dashed().opacity(0.85))
+        .when(pinned, |d| {
+            d.child(controls::glyph("pin", theme.tag(color), 11.).margin_end(px(4.)))
+        })
+        .child(dot(color, theme).size(px(8.)).margin_end(px(5.)))
+        .child(div().flex_initial().min_w_0().child(name))
+        .when_some(score, |d, score| {
+            d.child(
+                div()
+                    .flex_none()
+                    .text_color(theme.text_muted)
+                    .margin_start(px(4.))
+                    .child(format!("{:.0}%", score * 100.0)),
+            )
+        })
 }
 
 /// A chip's tint and its dot: what it is when there is no room for its
@@ -1836,6 +1853,53 @@ mod tests {
             given: None,
             label: None,
         }
+    }
+
+    #[test]
+    fn detail_names_keep_both_languages_in_the_preferred_order() {
+        use skwir_core::tag_labels::{Dictionaries, Labels, Showing};
+        let tag = "character:a_very_long_unspaced_name_from_a_dictionary";
+        let label = "一个很长的中文译名";
+        let labels = Dictionaries::new([std::sync::Arc::new(Labels::new([(
+            tag.to_owned(),
+            label.to_owned(),
+        )]))]);
+        for mode in [Showing::Label, Showing::Both, Showing::Tag] {
+            tag_labels::install(labels.clone(), mode);
+            let (first, second) = if mode == Showing::Tag {
+                (tag, label)
+            } else {
+                (label, tag)
+            };
+            let (text, muted) = detail_text(tag);
+            assert_eq!(&text[..muted.start], first);
+            assert_eq!(&text[muted], format!(" · {second}"));
+            assert_eq!(whole(tag), format!("{label} · {tag}"));
+        }
+        tag_labels::install(Dictionaries::default(), Showing::Label);
+        let (text, muted) = detail_text("Places/Paris");
+        assert_eq!(text, "Places/Paris");
+        assert_eq!(&text[muted], "Places/");
+    }
+
+    #[test]
+    fn detail_chips_allow_multiple_lines_without_changing_compact_chips() {
+        let theme = Theme::light();
+        let tag = "long_tag_without_spaces".repeat(10);
+        for (ai, score) in [(false, None), (true, Some(0.97)), (true, None)] {
+            let mut chip = detail_chip(&tag, 0, true, ai, score, &theme);
+            let style = chip.style();
+            assert_eq!(style.max_size.width, Some(gpui::relative(1.).into()));
+            assert_eq!(style.text.white_space, Some(gpui::WhiteSpace::Normal));
+            assert!(style.size.height.is_none());
+            assert_eq!(style.min_size.height, Some(sized(CHIP_HEIGHT).into()));
+        }
+        let mut compact = chip_frame(0, &theme);
+        assert_eq!(
+            compact.style().text.white_space,
+            Some(gpui::WhiteSpace::Nowrap)
+        );
+        assert_eq!(compact.style().size.height, Some(sized(CHIP_HEIGHT).into()));
     }
 
     #[test]

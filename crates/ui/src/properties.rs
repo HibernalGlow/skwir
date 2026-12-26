@@ -277,6 +277,11 @@ impl Row {
         self.actions_shown || self.value.is_empty()
     }
 
+    /// Tag rows put their title above the chips, outside the label column.
+    fn stacked(&self) -> bool {
+        matches!(self.show, Show::Tags { .. } | Show::AiTags { .. })
+    }
+
     /// A link that changes who may use the file.
     fn edit(mut self, words: &Words, command: Invocation) -> Self {
         self.actions.push((words.say().into(), command));
@@ -2545,244 +2550,7 @@ pub fn places(
         .collect()
 }
 
-/// Tags as chips in their colors: a click searches for the tag where the
-/// pane is (`query.refine`, which Back undoes); a right click opens the
-/// tag's menu (`Shell::open_tag_menu`). Where the window does not search
-/// (a viewer's, ADR-151, 5: `Shell::runs_here`), they are what they say,
-/// no control.
-fn tag_chips(
-    shell: &Shell,
-    tags: &[String],
-    given: &[(String, usize)],
-    row: usize,
-    theme: &Theme,
-    cx: &mut Context<Shell>,
-) -> gpui::Div {
-    let pane = shell.pane;
-    let make_chip = |i: usize, tag: &String, cx: &mut Context<Shell>| {
-        let search = tag.clone();
-        let chip = crate::tags::chip_in_full(tag, shell.tag_colors.of_given(tag, given), theme)
-            .id(("detail-tag", row * 64 + i))
-            .text_color(theme.text);
-        let refines = shell.runs_here(
-            "query.refine",
-            &serde_json::json!({ "facet": "tag", "value": &search, "pane": pane }),
-        );
-        if !refines {
-            return chip;
-        }
-        chip.cursor_pointer()
-            .hover(gpui::Styled::underline)
-            .on_mouse_down(
-                gpui::MouseButton::Right,
-                cx.listener({
-                    let tag = tag.clone();
-                    move |this, event: &gpui::MouseDownEvent, window, cx| {
-                        cx.stop_propagation();
-                        this.open_tag_menu(&tag, true, event.position, window, cx);
-                    }
-                }),
-            )
-            .on_click(cx.listener(move |this, _, window, cx| {
-                cx.stop_propagation();
-                this.run(
-                    "query.refine",
-                    serde_json::json!({ "facet": "tag", "value": search, "pane": pane }),
-                    window,
-                    cx,
-                );
-            }))
-    };
-
-    let grouped = skwir_core::tag_categories::is_active()
-        && tags
-            .iter()
-            .any(|tag| skwir_core::tag_categories::category(tag).is_some());
-    if !grouped {
-        return div()
-            .flex()
-            .flex_wrap()
-            .gap_1()
-            .children(tags.iter().enumerate().map(|(i, tag)| make_chip(i, tag, cx)));
-    }
-
-    let mut groups: Vec<(Option<&'static str>, Vec<(usize, &String)>)> = Vec::new();
-    for (i, tag) in tags.iter().enumerate() {
-        let cat = skwir_core::tag_categories::category(tag);
-        if let Some((_, bucket)) = groups.iter_mut().find(|(c, _)| *c == cat) {
-            bucket.push((i, tag));
-        } else {
-            groups.push((cat, vec![(i, tag)]));
-        }
-    }
-    groups.sort_by(|(a, _), (b, _)| {
-        let ra = a.map_or(usize::MAX, skwir_core::tag_categories::category_rank);
-        let rb = b.map_or(usize::MAX, skwir_core::tag_categories::category_rank);
-        ra.cmp(&rb).then_with(|| a.cmp(b))
-    });
-
-    div()
-        .flex()
-        .flex_col()
-        .gap_2()
-        .children(groups.into_iter().map(|(cat, bucket)| {
-            let (dot_color, heading) = match cat {
-                Some(c) => (
-                    theme.tag(skwir_core::tag_categories::category_color_index(c)),
-                    skwir_core::tag_categories::display_name(c),
-                ),
-                None => (
-                    theme.text_muted,
-                    skwir_core::tag_categories::uncategorized_name(),
-                ),
-            };
-            let count = bucket.len();
-            div()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(sized(5.))
-                        .text_small()
-                        .text_color(theme.text_muted)
-                        .child(div().size(gpui::px(6.)).rounded_full().bg(dot_color).flex_none())
-                        .child(format!("{heading} ({count})")),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap_1()
-                        .children(bucket.into_iter().map(|(i, tag)| make_chip(i, tag, cx))),
-                )
-        }))
-}
-
-/// AI tag chips rendered with dashed borders and optional confidence scores.
-/// Right-click always opens the AI tag context menu (Promote / Reject);
-/// left-click refines the query by `ai:<tag>` when supported.
-fn ai_tag_chips(
-    shell: &Shell,
-    tags: &[(String, Option<f64>)],
-    given: &[(String, usize)],
-    row: usize,
-    theme: &Theme,
-    cx: &mut Context<Shell>,
-) -> gpui::Div {
-    let pane = shell.pane;
-    let make_chip = |i: usize, tag: &String, score: Option<f64>, cx: &mut Context<Shell>| {
-        let search = format!("ai:{tag}");
-        let chip = crate::tags::chip_ai_in_full(
-            tag,
-            score,
-            shell.tag_colors.of_given(tag, given),
-            theme,
-        )
-        .id(("detail-ai-tag", row * 64 + i))
-        .text_color(theme.text)
-        .on_mouse_down(
-            gpui::MouseButton::Right,
-            cx.listener({
-                let tag = tag.clone();
-                move |this, event: &gpui::MouseDownEvent, window, cx| {
-                    cx.stop_propagation();
-                    this.open_ai_tag_menu(&tag, true, event.position, window, cx);
-                }
-            }),
-        );
-        let refines = shell.runs_here(
-            "query.refine",
-            &serde_json::json!({ "facet": "also", "value": &search, "pane": pane }),
-        );
-        if !refines {
-            return chip;
-        }
-        chip.cursor_pointer()
-            .hover(gpui::Styled::underline)
-            .on_click(cx.listener(move |this, _, window, cx| {
-                cx.stop_propagation();
-                this.run(
-                    "query.refine",
-                    serde_json::json!({ "facet": "also", "value": search, "pane": pane }),
-                    window,
-                    cx,
-                );
-            }))
-    };
-
-    let grouped = skwir_core::tag_categories::is_active()
-        && tags
-            .iter()
-            .any(|(tag, _)| skwir_core::tag_categories::category(tag).is_some());
-    if !grouped {
-        return div()
-            .flex()
-            .flex_wrap()
-            .gap_1()
-            .children(
-                tags.iter()
-                    .enumerate()
-                    .map(|(i, (tag, score))| make_chip(i, tag, *score, cx)),
-            );
-    }
-
-    let mut groups: Vec<(Option<&'static str>, Vec<(usize, &String, Option<f64>)>)> = Vec::new();
-    for (i, (tag, score)) in tags.iter().enumerate() {
-        let cat = skwir_core::tag_categories::category(tag);
-        if let Some((_, bucket)) = groups.iter_mut().find(|(c, _)| *c == cat) {
-            bucket.push((i, tag, *score));
-        } else {
-            groups.push((cat, vec![(i, tag, *score)]));
-        }
-    }
-    groups.sort_by(|(a, _), (b, _)| {
-        let ra = a.map_or(usize::MAX, skwir_core::tag_categories::category_rank);
-        let rb = b.map_or(usize::MAX, skwir_core::tag_categories::category_rank);
-        ra.cmp(&rb).then_with(|| a.cmp(b))
-    });
-
-    div()
-        .flex()
-        .flex_col()
-        .gap_2()
-        .children(groups.into_iter().map(|(cat, bucket)| {
-            let (dot_color, heading) = match cat {
-                Some(c) => (
-                    theme.tag(skwir_core::tag_categories::category_color_index(c)),
-                    skwir_core::tag_categories::display_name(c),
-                ),
-                None => (
-                    theme.text_muted,
-                    skwir_core::tag_categories::uncategorized_name(),
-                ),
-            };
-            let count = bucket.len();
-            div()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(sized(5.))
-                        .text_small()
-                        .text_color(theme.text_muted)
-                        .child(div().size(gpui::px(6.)).rounded_full().bg(dot_color).flex_none())
-                        .child(format!("{heading} ({count})")),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap_1()
-                        .children(bucket.into_iter().map(|(i, tag, score)| make_chip(i, tag, score, cx))),
-                )
-        }))
-}
+mod tag_chips;
 
 /// Five stars to click: the nth rates `target` n stars, and the one it has
 /// already takes its rating away. Where the window does not rate (a
@@ -3007,6 +2775,7 @@ pub fn render(
     }
     let share = preview.properties_share.get(room == Room::Beside);
     let section = div()
+        .min_w_0()
         .flex()
         .flex_col()
         .min_h_0()
@@ -3119,12 +2888,15 @@ pub fn render(
     let labels = label_width(
         groups
             .iter()
-            .flat_map(|group| group.rows.iter().map(|row| &row.label)),
+            .flat_map(|group| &group.rows)
+            .filter(|row| !row.stacked())
+            .map(|row| &row.label),
         theme,
         cx,
     );
     let mut list = div()
         .id("details-list")
+        .min_w_0()
         .track_scroll(&preview.properties_scroll)
         .overflow_y_scroll()
         .flex_1()
@@ -3189,6 +2961,7 @@ pub fn render(
                     .min_h_0()
                     .flex()
                     .flex_col()
+                    .min_w_0()
                     .child(list)
                     .child(crate::elements::scrollbar::vertical(
                         "details-scrollbar",
@@ -3333,7 +3106,8 @@ fn links(
     })
 }
 
-/// A row: its label, then its value. Links shown without the pointer
+/// A row: its label, then its value. Tags have their own line below
+/// the label and its links. Elsewhere, links shown without the pointer
 /// follow the value on its line, or go under it when the value takes the
 /// line (the line wraps, so nothing is measured); a row that says nothing
 /// but its links has them where its value would be. Links that show with
@@ -3352,15 +3126,24 @@ fn row_element(
     let id = g * 1000 + r;
     let (label, value, copies) = (row.label.clone(), row.value.clone(), row.copies);
     let clipboard = row.copied.clone().unwrap_or_else(|| value.clone());
+    let stacked = row.stacked();
     let shown = row.links_shown();
     let said = match &row.show {
         Show::Text => {
             (!row.value.is_empty()).then(|| div().child(row.value.clone()).into_any_element())
         }
-        Show::Tags { tags, given } => (!tags.is_empty())
-            .then(|| tag_chips(shell, tags, given, id, theme, cx).into_any_element()),
-        Show::AiTags { tags, given } => (!tags.is_empty())
-            .then(|| ai_tag_chips(shell, tags, given, id, theme, cx).into_any_element()),
+        Show::Tags { tags, given } => (!tags.is_empty()).then(|| {
+            let items = tags
+                .iter()
+                .map(|tag| (tag.as_str(), tag_chips::Kind::Manual));
+            tag_chips::render(shell, items, given, theme, cx).into_any_element()
+        }),
+        Show::AiTags { tags, given } => (!tags.is_empty()).then(|| {
+            let items = tags
+                .iter()
+                .map(|(tag, score)| (tag.as_str(), tag_chips::Kind::Ai(*score)));
+            tag_chips::render(shell, items, given, theme, cx).into_any_element()
+        }),
         Show::Rating { rating, target } => {
             Some(star_picker(shell, *rating, target, id, theme, cx).into_any_element())
         }
@@ -3368,16 +3151,14 @@ fn row_element(
     };
     let bare = said.is_none() && row.source.is_none();
     let links = links(row.actions, id, theme, cx);
-    let (inline, over) = if shown { (links, None) } else { (None, links) };
+
     // Known by what it says: another file's row where it stands is not
     // given its tooltip, nor its links' (inside it).
-    div()
+    let element = div()
         .id(crate::elements::known_by("detail", (g, r, &label, &value)))
         .group(ROW)
         .relative()
         .flex()
-        .items_start()
-        .gap_2()
         .py(sized(ROW_PAD))
         .rounded_sm()
         .cursor_pointer()
@@ -3402,7 +3183,34 @@ fn row_element(
         }))
         .when_some(row.tip, |d, tip| {
             d.tooltip(move |_, cx| crate::toolbar::tooltip(tip.clone(), cx))
-        })
+        });
+    // A tag row can span many lines. Keep Edit beside the title so it
+    // never covers the last chip, and let the chips use the whole width.
+    if stacked {
+        return element
+            .flex_col()
+            .w_full()
+            .min_w_0()
+            .gap_1()
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_x_3()
+                    .text_color(theme.text_muted)
+                    .child(row.label)
+                    .children(links.map(crate::sides::Sides::margin_start_auto)),
+            )
+            .children(said)
+            .when_some(row.source, |d, source| {
+                d.child(div().text_color(theme.text_muted).child(source))
+            });
+    }
+    let (inline, over) = if shown { (links, None) } else { (None, links) };
+    element
+        .items_start()
+        .gap_2()
         .child(
             div()
                 .w(labels)
