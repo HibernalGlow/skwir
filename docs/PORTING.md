@@ -259,6 +259,8 @@ How the cells were read:
 | --- | --- | --- | --- | --- | --- |
 | Side-by-side folder groups in the grid | not yet | built | not yet | `ui/src/elements/uniform_grid.rs`, `ui/src/views/grid.rs` | Small groups may share a row. Each keeps its own heading and fold control. |
 | The window opens and draws | built | built | compiled only | `ui/src/lib.rs`; gpui patches 0034, 0035 | Mac: `macos-reveal.yml` (a native build; the release app made on Linux never ran); Windows: Wine draws none |
+| Swimlane folder headers | not yet | built | not yet | `ui/src/views/swimlanes/{column,title}.rs` | A small parent path and hover scrolling for long names can be turned on independently. |
+| Swimlane gallery packing | not yet | built | not yet | `ui/src/views/swimlanes/{packing,card}.rs`, `ui/src/views/{grid,list}.rs` | Short folder groups stack vertically. Grid captions use the same on-demand metadata and changes to captions or zoom reflow the groups. |
 | Title bar drawn by Skwir | built | compiled only | compiled only | `ui/src/title_bar.rs`; ADR-138 | the default there is the system's bar |
 | Colors from the desktop, followed | built | compiled only | built | `platform/desktop_style.rs`; ADR-071 | Windows: read on the runner and Wine, followed under Wine |
 | Colors a desktop writes for its applications (`desktop-colors.toml`) | built | n/a | n/a | `platform/desktop_colors.rs`; ADR-071, `docs/desktop-colors.md` | a shell drawn over a compositor (Mandara) writes it in the session's runtime folder; macOS's and Windows' colors are the system's (the row above), which no shell replaces |

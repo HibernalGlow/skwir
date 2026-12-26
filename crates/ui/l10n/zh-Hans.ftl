@@ -7686,13 +7686,13 @@ settings_files_opacity_description = 文件区和终端遮挡窗口后方内容�
 settings_files_text_size = 文件区文字大小
 
 # draft
-settings_files_text_size_description = 列表、网格、分栏和看板中名称与详细信息的文字大小；100% 为界面的大小。
+settings_files_text_size_description = 列表、网格、分栏、看板和泳道中名称与详细信息的文字大小；100% 为界面的大小。
 
 # draft
 settings_files_text_size_more = 行和文字区域随文字变大，而图标和图片保持缩放所定的大小。
 
 # draft
-settings_files_text_size_now = 列表、网格、分栏和看板中名称与详细信息的文字大小；100% 为界面的大小，当前为 { $points } pt。
+settings_files_text_size_now = 列表、网格、分栏、看板和泳道中名称与详细信息的文字大小；100% 为界面的大小，当前为 { $points } pt。
 
 # draft
 settings_folder_preview_add_name = 添加名称
@@ -9951,7 +9951,13 @@ views_arriving_waiting = 等待中
 views_board = 看板
 
 # draft
+views_swimlanes = 泳道
+
+# draft
 views_board_more_groups = 另外 { $count } 个分组
+
+# draft
+views_swimlanes_more_groups = 另外 { $count } 个分组
 
 # draft
 views_columns = 分栏
@@ -10135,3 +10141,172 @@ commands_single_click = 切换单击打开
 
 # draft
 commands_single_click_description = 切换单击打开或双击打开文件和文件夹
+
+# draft
+settings_swimlanes_search_expand = 搜索结果中展开子文件夹
+# draft
+settings_swimlanes_search_expand_description = 在泳道视图中将匹配的子文件夹展开为列，而不是将搜索结果平铺占满全宽。
+# draft
+settings_swimlanes_group_by_folder = 按最小文件夹分组
+# draft
+settings_swimlanes_group_by_folder_description = 在多文件夹列表和搜索结果中，按条目所在的直接父文件夹划分泳道。
+# draft
+settings_swimlanes_folder_merge_level = 文件夹合并等级
+# draft
+settings_swimlanes_folder_merge_level_description = 按文件夹分组时，相对最深匹配目录向上合并到父级泳道的层级数。
+# draft
+settings_swimlanes_merge_0 = 最小文件夹（0）
+# draft
+settings_swimlanes_merge_1 = 合并 1 级
+# draft
+settings_swimlanes_merge_2 = 合并 2 级
+# draft
+settings_swimlanes_merge_3 = 合并 3 级
+# draft
+settings_swimlanes_merge_4 = 合并 4 级
+# draft
+settings_swimlanes_merge_5 = 合并 5 级
+# draft
+settings_swimlanes_merge_6 = 合并 6 级
+# draft
+settings_swimlanes_card_style = 卡片形式
+# draft
+settings_swimlanes_card_style_description = 泳道视图中条目的排列形式：紧凑左图右文或上大图下文卡片。
+# draft
+settings_swimlanes_card_compact = 列表（左图右文）
+# draft
+settings_swimlanes_card_gallery = 大图（上大图下文）
+# draft
+commands_swimlanes_search_expand = 搜索结果中展开子文件夹
+# draft
+commands_swimlanes_search_expand_description = 在泳道视图中切换是否将匹配的子文件夹展开为列
+# draft
+commands_swimlanes_group_by_folder = 按最小文件夹分组泳道
+# draft
+commands_swimlanes_group_by_folder_description = 切换在泳道视图中是否按直接父文件夹分组
+# draft
+commands_swimlanes_folder_merge = 泳道文件夹合并等级
+# draft
+commands_swimlanes_folder_merge_description = 调整泳道文件夹分组向上合并的父层级数（0 到 6）
+# draft
+commands_swimlanes_card_style = 泳道卡片形式
+# draft
+commands_swimlanes_card_style_description = 在紧凑左图右文与上大图下文卡片之间切换
+# draft
+palette_swimlanes_card_style = 切换泳道卡片形式
+# draft
+palette_swimlanes_group_by_folder = 切换泳道按文件夹分组
+# draft
+palette_swimlanes_merge_down = 将泳道向下拆分一级
+
+# draft
+palette_swimlanes_merge_up = 将泳道向上合并一级
+
+# draft
+palette_swimlanes_search_expand = 切换泳道搜索展开子文件夹
+# draft
+views_swimlanes_no_folder = 无文件夹
+# draft
+views_swimlanes_folder_merged_tip = { $path }（已合并 { $count } 个文件夹）
+# draft
+swimlanes_group_by_folder = 按文件夹分组
+# draft
+swimlanes_group_by_folder_tip = 按条目所在的最小父文件夹划分泳道
+# draft
+swimlanes_merge_smallest = 最小
+# draft
+swimlanes_merge_level_n = 合并 { $level } 级
+# draft
+swimlanes_merge_level_tip = 当前显示 { $lanes } 条泳道。增加合并等级可将子文件夹并入父级。
+# draft
+swimlanes_merge_down_tip = 拆分为更小的子文件夹泳道
+# draft
+swimlanes_merge_up_tip = 将同级子文件夹合并到父级泳道
+# draft
+swimlanes_search_expand = 展开子文件夹
+# draft
+swimlanes_search_expand_on_tip = 当前已展开子文件夹列。关闭后仅平铺展示搜索结果并占满全宽。
+# draft
+swimlanes_search_expand_off_tip = 当前仅平铺展示搜索结果并占满全宽。开启后展开匹配的子文件夹列。
+# draft
+swimlanes_collapse_all = 全部折叠
+# draft
+swimlanes_collapse_all_tip = 将所有泳道折叠为窄轨
+# draft
+swimlanes_expand_all = 全部展开
+# draft
+swimlanes_expand_all_tip = 展开所有已折叠的泳道
+# draft
+swimlanes_collapse_lane_tip = 折叠此泳道
+# draft
+swimlanes_style_compact = 列表
+# draft
+swimlanes_style_compact_tip = 紧凑卡片：左侧缩略图，右侧名称
+# draft
+swimlanes_style_gallery = 大图
+# draft
+swimlanes_style_gallery_tip = 大图卡片：上方大图，下方名称
+# draft
+swimlanes_zoom_out_tip = 缩小卡片（或按住 Ctrl 滚动滚轮）
+# draft
+swimlanes_zoom_in_tip = 放大卡片（或按住 Ctrl 滚动滚轮）
+# draft
+address_swimlanes_group_folder = 按最小文件夹分组
+# draft
+address_swimlanes_group_folder_tip = 按条目所在的最小父文件夹划分泳道
+# draft
+address_swimlanes_search_expand = 搜索结果中展开子文件夹
+# draft
+address_swimlanes_search_expand_tip = 在搜索结果中将匹配的子文件夹展开为列，而不是平铺显示命中项
+# draft
+address_swimlanes_card_style = 卡片形式
+# draft
+address_swimlanes_style_compact = 列表
+# draft
+address_swimlanes_style_compact_tip = 紧凑卡片：左侧缩略图，右侧名称
+# draft
+address_swimlanes_style_gallery = 大图
+# draft
+address_swimlanes_style_gallery_tip = 大图卡片：上方大图，下方名称
+# draft
+address_swimlanes_merge_level = 合并等级
+# draft
+address_swimlanes_merge_smallest = 最小
+# draft
+address_swimlanes_merge_n = 合并 { $level } 级
+# draft
+address_swimlanes_merge_down_tip = 拆分为更小的子文件夹泳道
+# draft
+address_swimlanes_merge_reset_tip = 重置为最小文件夹
+# draft
+address_swimlanes_merge_up_tip = 将同级子文件夹合并到父级泳道
+# draft
+swimlanes_search_progress = { $results } · 已检查 { $checked } 项 · { $elapsed }
+# draft
+swimlanes_search_folder = { $summary } · 最近扫描 { $folder }
+
+# draft
+settings_swimlanes_show_paths = 显示文件夹路径
+# draft
+settings_swimlanes_show_paths_description = 在泳道的文件夹名下方用小字显示父路径。
+# draft
+palette_swimlanes_show_paths = 切换泳道文件夹路径显示
+
+# draft
+settings_swimlanes_scroll_names = 悬停滚动长文件夹名
+# draft
+settings_swimlanes_scroll_names_description = 在泳道中，将鼠标悬停在被截断的文件夹名上，名称会自动滚动到末尾。
+# draft
+palette_swimlanes_scroll_names = 切换泳道长文件夹名滚动
+# draft
+commands_swimlanes_jump = 跳转到泳道
+# draft
+commands_swimlanes_jump_description = 根据位置显示泳道并保留当前选择
+# draft
+swimlanes_next = 下一列
+# draft
+swimlanes_previous = 上一列
+# draft
+swimlanes_jump = 跳转到泳道
+# draft
+swimlanes_position = { $first }–{ $last } / { $total }

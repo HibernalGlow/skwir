@@ -34,6 +34,7 @@ pub fn asset(path: &str) -> Option<&'static [u8]> {
         "grid",
         "columns",
         "board",
+        "swimlanes",
         "preview",
         "preview-bottom",
         "sidebar",

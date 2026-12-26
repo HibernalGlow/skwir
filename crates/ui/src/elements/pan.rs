@@ -27,7 +27,7 @@ pub const CLICK_SLOP: f32 = 4.;
 /// Whether the pointer at `at` has gone past a click's reach of a press at
 /// `from`: the one definition of a drag, for what moves, a selection's
 /// release and a double click alike.
-fn past_click(from: Point<Pixels>, at: Point<Pixels>) -> bool {
+pub(crate) fn past_click(from: Point<Pixels>, at: Point<Pixels>) -> bool {
     let gone = at - from;
     f32::from(gone.x).hypot(f32::from(gone.y)) > CLICK_SLOP
 }
@@ -288,7 +288,7 @@ impl Moves {
     /// -0 and 0 one, though it orders -0 below 0.) Sideways, in the
     /// direction the box was last laid out in, as its handle says: its own,
     /// whatever the layer's.
-    fn by(&self, delta: Point<Pixels>) -> bool {
+    pub(crate) fn by(&self, delta: Point<Pixels>) -> bool {
         match self {
             Moves::Offset(handle) => {
                 let (was, most) = (handle.offset(), handle.max_offset());

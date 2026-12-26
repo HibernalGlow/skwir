@@ -40,6 +40,7 @@ pub struct Looks {
     pub view: String,
     pub zoom: u32,
     pub row_zoom: u32,
+    pub swimlanes_zoom: u32,
 }
 
 impl Default for Looks {
@@ -48,6 +49,7 @@ impl Default for Looks {
             view: crate::view::GRID.to_owned(),
             zoom: 0,
             row_zoom: 0,
+            swimlanes_zoom: 0,
         }
     }
 }
@@ -58,6 +60,7 @@ impl Looks {
             view: session.view.clone(),
             zoom: session.zoom,
             row_zoom: session.row_zoom,
+            swimlanes_zoom: session.swimlanes_zoom,
         }
     }
 
@@ -65,6 +68,7 @@ impl Looks {
         session.view.clone_from(&self.view);
         session.zoom = self.zoom;
         session.row_zoom = self.row_zoom;
+        session.swimlanes_zoom = self.swimlanes_zoom;
     }
 }
 
@@ -80,6 +84,7 @@ fn first_dialog(user: Option<Session>) -> Session {
         view: user.view,
         zoom: user.zoom,
         row_zoom: user.row_zoom,
+        swimlanes_zoom: user.swimlanes_zoom,
         sidebar_hidden: user.sidebar_hidden,
         sidebar_sections: user.sidebar_sections,
         sidebar_width: user.sidebar_width,
@@ -147,6 +152,8 @@ pub struct Session {
     pub zoom: u32,
     /// Icon size of the list and columns views' rows.
     pub row_zoom: u32,
+    /// Card zoom step of the Swimlanes view; 0 until changed.
+    pub swimlanes_zoom: u32,
     /// Levels of folders the Usage map draws; 0 until changed.
     pub levels: u32,
     /// What the Usage map's blocks say.
@@ -487,6 +494,7 @@ impl Shell {
             view: self.ui().own_view().to_owned(),
             zoom: self.zoom,
             row_zoom: self.row_zoom,
+            swimlanes_zoom: self.swimlanes_zoom,
             levels: self.levels,
             usage_mode: self.usage_mode,
             sidebar_hidden: self.sidebar_hidden,
@@ -809,6 +817,7 @@ mod tests {
             view: "list".into(),
             zoom: 96,
             row_zoom: 24,
+            swimlanes_zoom: 176,
             sidebar_width: 210.,
             preview: true,
             properties_on: true,
@@ -830,6 +839,7 @@ mod tests {
             ),
             ("list", 96, 24, 210.)
         );
+        assert_eq!(first.swimlanes_zoom, 176);
         assert!(!first.preview && !first.properties_on && !first.timeline && !first.quick_filters);
         assert!(!first.terminal && !first.split && first.window.is_none());
         let pictures = dialog_shape(&app, true);
@@ -859,6 +869,7 @@ mod tests {
                 view: "grid".into(),
                 zoom: 160,
                 row_zoom: 24,
+                swimlanes_zoom: 176,
             }),
         };
         app.settings
@@ -874,7 +885,29 @@ mod tests {
         );
         let pictures = dialog_shape(&app, true);
         assert_eq!((pictures.view.as_str(), pictures.zoom), ("grid", 160));
+        assert_eq!(pictures.swimlanes_zoom, 176);
         assert!(pictures.preview, "the rest is every dialog's");
+    }
+
+    #[test]
+    fn swimlanes_restore_old_board_sessions_and_keep_zoom_separate() {
+        let mut session: Session =
+            toml::from_str("view = 'board'\nzoom = 128\nrow_zoom = 24").unwrap();
+        assert_eq!(session.view, crate::view::BOARD);
+        assert_eq!(session.swimlanes_zoom, 0);
+        session.view = crate::view::SWIMLANES.into();
+        for zoom in crate::views::swimlanes::SWIMLANES_ZOOMS {
+            session.swimlanes_zoom = zoom;
+            let restored = toml::Value::try_from(&session)
+                .unwrap()
+                .try_into::<Session>()
+                .unwrap();
+            assert_eq!(restored.view, crate::view::SWIMLANES);
+            assert_eq!(
+                (restored.swimlanes_zoom, restored.zoom, restored.row_zoom),
+                (zoom, 128, 24)
+            );
+        }
     }
 
     #[test]
@@ -1112,6 +1145,7 @@ mod tests {
                 view: "columns".into(),
                 zoom: 128,
                 row_zoom: 0,
+                swimlanes_zoom: 0,
             })
         );
         let bare: DialogShape = toml::from_str("[pictures]\n").unwrap();

@@ -19,10 +19,9 @@ pub struct State {
     open: Option<Arc<dyn OpenLocation>>,
     pub visible: bool,
     timer: Option<Task<()>>,
-    /// A look, a second on, at whether a remote still being listed stopped
-    /// answering (`message`): asked again while it is listed, never once
-    /// it is.
-    remote: Option<Task<()>>,
+    /// Wake once a second for remote timeouts and inline search progress,
+    /// even when no results arrive. Dropped when the wait ends.
+    refresh: Option<Task<()>>,
     /// The order waits for what it reads of the entries (ADR-121,
     /// amended): said by the footer once it has for 200 ms, as "Loading…".
     pub reading: bool,
@@ -86,7 +85,7 @@ impl Shell {
             if !pending || open.is_none() {
                 ui.loading.visible = false;
                 ui.loading.timer = None;
-                ui.loading.remote = None;
+                ui.loading.refresh = None;
                 continue;
             }
             if ui.loading.visible {
@@ -96,12 +95,15 @@ impl Shell {
                     .as_ref()
                     .and_then(|o| o.location().path())
                     .is_some_and(|path| skwir_core::fs::reach::of(&path).is_some());
-                if remote && ui.loading.remote.is_none() {
-                    ui.loading.remote = Some(cx.spawn(async move |this, cx| {
+                let inline = ui.view_id == crate::view::SWIMLANES && ui.place.search;
+                if !remote && !inline {
+                    ui.loading.refresh = None;
+                } else if ui.loading.refresh.is_none() {
+                    ui.loading.refresh = Some(cx.spawn(async move |this, cx| {
                         cx.background_executor().timer(Duration::from_secs(1)).await;
                         let _ = this.update(cx, |shell, cx| {
                             if let Some(ui) = shell.panes.iter_mut().find(|ui| ui.id == pane) {
-                                ui.loading.remote = None;
+                                ui.loading.refresh = None;
                             }
                             cx.notify();
                         });
@@ -186,7 +188,7 @@ impl Banner {
     }
 }
 
-pub fn message(shell: &Shell, pane: PaneId) -> Option<Banner> {
+pub fn message(shell: &Shell, pane: PaneId, inline_search: bool) -> Option<Banner> {
     let ws = shell.app.workspace.read();
     let pane_state = ws.pane(pane)?;
     // With nothing listed the pane itself explains the failure
@@ -227,6 +229,9 @@ pub fn message(shell: &Shell, pane: PaneId) -> Option<Banner> {
         return None;
     }
     if shell.ui().place.search {
+        if inline_search {
+            return None;
+        }
         return Some(Banner::said(&words!(
             loading_searching = "Searching…",
             note = "A banner above a search while it is still looking."

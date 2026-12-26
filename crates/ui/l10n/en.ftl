@@ -614,6 +614,38 @@ address_sort_said = { $key }, { $direction }
 # A button's label: split the pane in two, or close the split.
 address_split = Split
 
+address_swimlanes_card_style = Card layout
+
+# A switch of the View menu in Swimlanes: group entries into folder swimlanes.
+address_swimlanes_group_folder = Group by smallest folder
+
+address_swimlanes_group_folder_tip = Group entries into swimlanes by their smallest parent folder
+
+address_swimlanes_merge_down_tip = Split swimlanes into smaller subfolders
+
+address_swimlanes_merge_level = Merge level
+
+address_swimlanes_merge_n = Merge { $level }
+
+address_swimlanes_merge_reset_tip = Reset to smallest folder
+
+address_swimlanes_merge_smallest = Smallest
+
+address_swimlanes_merge_up_tip = Merge sibling subfolders into their parent swimlane
+
+# A switch of the View menu in Swimlanes: expand matched subfolders in search results.
+address_swimlanes_search_expand = Expand subfolders in search results
+
+address_swimlanes_search_expand_tip = In search results, expand matched subfolders as columns instead of laying matches flat
+
+address_swimlanes_style_compact = List
+
+address_swimlanes_style_compact_tip = Compact horizontal cards with thumbnail on the left
+
+address_swimlanes_style_gallery = Gallery
+
+address_swimlanes_style_gallery_tip = Large gallery cards with thumbnail on top
+
 # An item of the More menu: open or close the terminal panel.
 address_terminal = Terminal
 
@@ -2109,6 +2141,26 @@ commands_suggest = Address suggestions
 
 # Read by agents and in F1's list of actions. What is in backquotes is written as it is: the command's arguments and the values they take.
 commands_suggest_description = What the address field offers for `text`: its rows, each with its section, title, detail and the invocation Enter runs, and the spans the text is drawn with
+
+commands_swimlanes_card_style = Swimlanes card layout
+
+commands_swimlanes_card_style_description = Switch Swimlanes cards between compact rows and large gallery cards
+
+commands_swimlanes_folder_merge = Swimlanes folder merge level
+
+commands_swimlanes_folder_merge_description = Adjust how many parent folder levels are merged in Swimlanes folder grouping (0 to 6)
+
+commands_swimlanes_group_by_folder = Group swimlanes by smallest folder
+
+commands_swimlanes_group_by_folder_description = Toggle grouping entries into swimlanes by their immediate parent folder
+
+commands_swimlanes_jump = Go to a swimlane
+
+commands_swimlanes_jump_description = Reveal a swimlane by its location without changing the selection
+
+commands_swimlanes_search_expand = Expand subfolders in search results
+
+commands_swimlanes_search_expand_description = In Swimlanes, toggle expanding matched subfolders as columns instead of laying search results flat
 
 commands_tag_editor_apply = Apply tags
 
@@ -5242,6 +5294,20 @@ palette_split = Split pane
 
 palette_split_other = Split pane the other way
 
+palette_swimlanes_card_style = Toggle Swimlanes card layout
+
+palette_swimlanes_group_by_folder = Toggle Swimlanes folder grouping
+
+palette_swimlanes_merge_down = Split swimlanes by one folder level
+
+palette_swimlanes_merge_up = Merge swimlanes up one folder level
+
+palette_swimlanes_scroll_names = Toggle scrolling long folder names in Swimlanes
+
+palette_swimlanes_search_expand = Toggle expanding subfolders in Swimlanes search
+
+palette_swimlanes_show_paths = Toggle folder paths in Swimlanes
+
 palette_tags_prompt = Tags…
 
 palette_terminal = Toggle terminal
@@ -7209,13 +7275,13 @@ settings_files_opacity_description = How much the files and the terminal hide wh
 
 settings_files_text_size = Files text size
 
-settings_files_text_size_description = How large names and details are written in the list, the grid, the columns and the board; 100% is the interface's size.
+settings_files_text_size_description = How large names and details are written in the list, the grid, the columns, the board and Swimlanes; 100% is the interface's size.
 
 # What the Files text size setting's description says after its first sentence, in its tooltip.
 settings_files_text_size_more = Rows and labels grow with the text, while icons and pictures keep the zoom's size.
 
 # points: the size 100% comes to here, in points (10.5).
-settings_files_text_size_now = How large names and details are written in the list, the grid, the columns and the board; 100% is the interface's size, now { $points } pt.
+settings_files_text_size_now = How large names and details are written in the list, the grid, the columns, the board and Swimlanes; 100% is the interface's size, now { $points } pt.
 
 # The button adding a name to the list of files a folder's preview looks for.
 settings_folder_preview_add_name = Add name
@@ -7891,6 +7957,48 @@ settings_slideshow_pace = { $count ->
 # Written in each font offered, under the list of fonts, to show its letters and figures: a short sentence using most letters of the language (a pangram), then the figures.
 settings_specimen = Sphinx of black quartz, judge my vow. 0123456789
 
+settings_swimlanes_card_compact = Compact (left thumbnail)
+
+settings_swimlanes_card_gallery = Gallery (large top thumbnail)
+
+settings_swimlanes_card_style = Card layout
+
+settings_swimlanes_card_style_description = How each item is arranged in the Swimlanes view: compact horizontal rows or large vertical cards.
+
+settings_swimlanes_folder_merge_level = Folder merge level
+
+settings_swimlanes_folder_merge_level_description = How many folder levels above the deepest matched directory to merge into their parent swimlane.
+
+settings_swimlanes_group_by_folder = Group by smallest folder
+
+settings_swimlanes_group_by_folder_description = In multi-folder listings and search results, place entries into swimlanes by their immediate parent folder.
+
+settings_swimlanes_merge_0 = Smallest folder (0)
+
+settings_swimlanes_merge_1 = Merge 1 level
+
+settings_swimlanes_merge_2 = Merge 2 levels
+
+settings_swimlanes_merge_3 = Merge 3 levels
+
+settings_swimlanes_merge_4 = Merge 4 levels
+
+settings_swimlanes_merge_5 = Merge 5 levels
+
+settings_swimlanes_merge_6 = Merge 6 levels
+
+settings_swimlanes_scroll_names = Scroll long folder names on hover
+
+settings_swimlanes_scroll_names_description = In Swimlanes, hover over a truncated folder name to scroll to its end.
+
+settings_swimlanes_search_expand = Expand subfolders in search results
+
+settings_swimlanes_search_expand_description = In the Swimlanes view, expand matched subfolders as columns instead of laying search results flat across the pane.
+
+settings_swimlanes_show_paths = Show folder paths
+
+settings_swimlanes_show_paths_description = Show the parent path in smaller text below each folder name in Swimlanes.
+
 # A control on a line of a table of settings, as a screen reader names it: section is the line's, setting the column's (Read: Tags in attributes).
 settings_table_cell = { $section }: { $setting }
 
@@ -8493,6 +8601,68 @@ suggestions_place_filtered = { $location } · { $filter }
 
 # Under a tab's title in the address field's card: Enter shows that tab.
 suggestions_switch_tab = Switch to tab
+
+swimlanes_collapse_all = Collapse all
+
+swimlanes_collapse_all_tip = Collapse every swimlane to a narrow rail
+
+swimlanes_collapse_lane_tip = Collapse this swimlane
+
+swimlanes_expand_all = Expand all
+
+swimlanes_expand_all_tip = Expand every collapsed swimlane
+
+# Toggle button in the Swimlanes bar: group entries into folder swimlanes.
+swimlanes_group_by_folder = Group by folder
+
+swimlanes_group_by_folder_tip = Group entries into swimlanes by their smallest parent folder
+
+swimlanes_jump = Go to a swimlane
+
+swimlanes_merge_down_tip = Split swimlanes into smaller subfolders
+
+# Merge level label in Swimlanes bar when merging upward by N levels.
+swimlanes_merge_level_n = Merge { $level }
+
+# Tooltip describing the current swimlane count and folder merge stepper.
+swimlanes_merge_level_tip = { $lanes } swimlanes shown. Increase to merge subfolders into their parent.
+
+# Merge level label in Swimlanes bar when set to 0 (no upward merge).
+swimlanes_merge_smallest = Smallest
+
+swimlanes_merge_up_tip = Merge sibling subfolders into their parent swimlane
+
+swimlanes_next = Next column
+
+# First and last visible columns and the total column count.
+swimlanes_position = { $first }–{ $last } / { $total }
+
+swimlanes_previous = Previous column
+
+# Toggle button in the Swimlanes bar for search results.
+swimlanes_search_expand = Expand subfolders
+
+swimlanes_search_expand_off_tip = Showing only search results across the full width. Turn on to expand matched subfolders into columns.
+
+swimlanes_search_expand_on_tip = Subfolders are expanded as columns. Turn off to lay only search matches flat across the full width.
+
+# Recent folder is a sample from a parallel search, only its last component.
+swimlanes_search_folder = { $summary } · Recent folder: { $folder }
+
+# Live search. results includes the search state and hit count. checked counts candidate checks, elapsed is minutes and seconds.
+swimlanes_search_progress = { $results } · { $checked } checked · { $elapsed }
+
+swimlanes_style_compact = List
+
+swimlanes_style_compact_tip = Compact horizontal cards with thumbnail on the left
+
+swimlanes_style_gallery = Gallery
+
+swimlanes_style_gallery_tip = Large gallery cards with thumbnail on top
+
+swimlanes_zoom_in_tip = Larger cards (or Ctrl and the wheel)
+
+swimlanes_zoom_out_tip = Smaller cards (or Ctrl and the wheel)
 
 # What a screen reader calls a tab's close button.
 tabs_close = Close tab
@@ -9618,6 +9788,21 @@ views_group_unknown = Unknown
 
 # A view's name: the files of a folder in rows, one under the other.
 views_list = List
+
+# A view's name: search results laid flat or grouped into folder swimlanes side by side.
+views_swimlanes = Swimlanes
+
+# Tooltip on a merged folder swimlane header: folder path and number of original subfolders merged into it.
+views_swimlanes_folder_merged_tip = { $path } ({ $count } folders merged)
+
+# The title of the last swimlane, which holds the groups past those given a column each.
+views_swimlanes_more_groups = { $count ->
+        [one] { $count } more group
+       *[other] { $count } more groups
+    }
+
+# Swimlane title for items without a disk folder path.
+views_swimlanes_no_folder = No folder
 
 # A view's name: the list with folders opened in place below their rows.
 views_tree = Tree

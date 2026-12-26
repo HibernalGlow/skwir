@@ -173,6 +173,10 @@ pub fn prepare_embedded_app(app: &Arc<App>) {
     for spec in crate::views::specs() {
         app.registry.views.add("ui", spec);
     }
+    // Embedded windows skip finishing::prepare. Register the same preferences
+    // and state stores before the first shell reads or saves them.
+    crate::settings::declare(app);
+    crate::session::declare(app);
     crate::commands::declare_all(app);
     crate::suggestions::register(app);
     crate::settings_packs::register(app);
@@ -243,7 +247,14 @@ pub fn mount_embedded_shell(
     };
 
     let start = Start {
-        shape: None,
+        // Keep the host in charge of window placement and split layout.
+        shape: crate::session::restore(&app).map(|saved| crate::session::Session {
+            view: saved.view,
+            zoom: saved.zoom,
+            row_zoom: saved.row_zoom,
+            swimlanes_zoom: saved.swimlanes_zoom,
+            ..Default::default()
+        }),
         split: false,
         first_frame: FirstFrame {
             from: Instant::now(),
@@ -410,4 +421,25 @@ fn pump(app: &Arc<App>, cx: &mut gpui::App) -> bool {
         });
     }
     report.backlog
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn embedded_swimlanes_register_preferences_and_session_storage() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = skwir_core::App::new(skwir_core::app::AppConfig::ephemeral(tmp.path())).unwrap();
+        super::prepare_embedded_app(&app);
+        for key in [
+            crate::settings::SWIMLANES_SHOW_PATHS_KEY,
+            crate::settings::SWIMLANES_SCROLL_NAMES_KEY,
+            crate::settings::SWIMLANES_SEARCH_EXPAND_KEY,
+            crate::settings::SWIMLANES_GROUP_BY_FOLDER_KEY,
+            crate::settings::SWIMLANES_FOLDER_MERGE_LEVEL_KEY,
+            crate::settings::SWIMLANES_CARD_STYLE_KEY,
+            crate::session::SESSION_KEY,
+        ] {
+            assert!(app.settings.spec(key).is_some(), "missing {key}");
+        }
+    }
 }

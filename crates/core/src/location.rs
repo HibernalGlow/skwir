@@ -570,6 +570,14 @@ impl EventSink {
     }
 }
 
+/// A snapshot of work done in one search. Candidates may be checked more
+/// than once. The sampled folder is a leaf name, never a full path.
+pub struct SearchProgress {
+    pub checked: usize,
+    pub folder: Option<OsString>,
+    pub elapsed: std::time::Duration,
+}
+
 /// An opened location. Dropping it (or `close`) stops all work for it.
 ///
 /// The workspace asks `path_of`, `location_of`, `holds` and `close` while it holds
@@ -580,6 +588,11 @@ impl EventSink {
 /// work, are asked without it.
 pub trait OpenLocation: Send + Sync {
     fn location(&self) -> &Location;
+
+    /// Read only from memory, including while the workspace lock is held.
+    fn search_progress(&self) -> Option<SearchProgress> {
+        None
+    }
 
     /// The event stream. Never blocks the producer: the channel is unbounded.
     fn events(&self) -> &Receiver<ListingEvent>;

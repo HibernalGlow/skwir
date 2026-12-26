@@ -2052,6 +2052,14 @@ impl Shell {
             return;
         }
         if ev.button == MouseButton::Middle {
+            if self
+                .ui()
+                .views
+                .get(self.ui().view_id)
+                .is_some_and(|view| view.defer_middle(id, ev.position))
+            {
+                return;
+            }
             self.open_in_tab(id, window, cx);
             return;
         }
@@ -2109,7 +2117,7 @@ impl Shell {
 
     /// Open entry `id` of the pane in a tab behind the one shown, if it
     /// leads somewhere: a folder, a place, a trashed folder.
-    fn open_in_tab(&mut self, id: EntryId, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_in_tab(&mut self, id: EntryId, window: &mut Window, cx: &mut Context<Self>) {
         let leads = {
             let ws = self.app.workspace.read();
             ws.pane(self.pane).is_some_and(|p| p.leads_to(id).is_some())

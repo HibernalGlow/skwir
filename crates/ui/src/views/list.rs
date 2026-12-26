@@ -567,7 +567,7 @@ impl Shell {
         let view = self.ui().view_id;
         let shown = if view == crate::view::LIST || view == crate::view::TREE {
             self.shown_columns()
-        } else if view == crate::view::GRID {
+        } else if super::grid::uses_grid_tiles(view, self.prefs.swimlanes_card_style) {
             crate::views::grid::caption_columns(&self.grid_captions())
         } else {
             return Vec::new();

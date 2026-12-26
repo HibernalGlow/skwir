@@ -7,6 +7,7 @@ pub mod entry;
 pub mod grid;
 pub mod groups;
 pub mod list;
+pub mod swimlanes;
 
 use skwir_core::registry::ViewSpec;
 use skwir_core::words;
@@ -71,6 +72,15 @@ pub fn specs() -> Vec<ViewSpec> {
             || Box::new(board::BoardView::default()),
         )
         .alternate(),
+        spec(
+            view::SWIMLANES,
+            words!(
+                views_swimlanes = "Swimlanes",
+                note = "A view's name: search results laid flat or grouped into folder swimlanes side by side."
+            ),
+            5,
+            || Box::new(swimlanes::SwimlanesView::default()),
+        ),
     ]
 }
 

@@ -1063,8 +1063,10 @@ fn view_options(shell: &Shell) -> Vec<MenuPart> {
             ),
         ));
     }
-    // Only the grid draws thumbnails in a box.
-    if shell.ui().view_id == crate::view::GRID {
+    // Only the grid and Swimlanes gallery cards draw thumbnails in a box.
+    let grid_tiles =
+        crate::views::grid::uses_grid_tiles(shell.ui().view_id, shell.prefs.swimlanes_card_style);
+    if grid_tiles {
         drawn.push(menu_item(
             Button::new(
                 "menu-grid-fill",
@@ -1079,6 +1081,8 @@ fn view_options(shell: &Shell) -> Vec<MenuPart> {
                     "A switch of the View menu, in the grid: pictures cropped to fill their tiles."
             ),
         ));
+    }
+    if shell.ui().view_id == crate::view::GRID {
         drawn.push(menu_item(
             Button::new(
                 "menu-grid-pack-folders",
@@ -1092,6 +1096,71 @@ fn view_options(shell: &Shell) -> Vec<MenuPart> {
             .active(shell.prefs.grid_pack_folders),
             words!(address_grid_pack_folders = "Show small folder groups side by side"),
         ));
+    }
+    if shell.ui().view_id == crate::view::SWIMLANES {
+        let multi_folder = shell.column_applies(crate::views::list::Detail::Folder);
+        let is_search = crate::views::swimlanes::is_search_pane(shell);
+        let folder_grouped = crate::views::swimlanes::folder_grouped(shell);
+        if multi_folder {
+            drawn.push(menu_item(
+                Button::new(
+                    "menu-swimlanes-group-folder",
+                    "",
+                    words!(
+                        address_swimlanes_group_folder_tip =
+                            "Group entries into swimlanes by their smallest parent folder"
+                    ),
+                    "ui.swimlanes_group_by_folder",
+                )
+                .active(folder_grouped)
+                .keeps_open(),
+                words!(
+                    address_swimlanes_group_folder = "Group by smallest folder",
+                    note = "A switch of the View menu in Swimlanes: group entries into folder swimlanes."
+                ),
+            ));
+        }
+        drawn.push(menu_item(
+            Button::new(
+                "menu-swimlanes-show-paths",
+                "",
+                crate::settings::swimlanes_show_paths_description(),
+                "ui.swimlanes_show_paths",
+            )
+            .active(shell.prefs.swimlanes_show_paths)
+            .keeps_open(),
+            crate::settings::swimlanes_show_paths(),
+        ));
+        drawn.push(menu_item(
+            Button::new(
+                "menu-swimlanes-scroll-names",
+                "",
+                crate::settings::swimlanes_scroll_names_description(),
+                "ui.swimlanes_scroll_names",
+            )
+            .active(shell.prefs.swimlanes_scroll_names)
+            .keeps_open(),
+            crate::settings::swimlanes_scroll_names(),
+        ));
+        if is_search && !folder_grouped && !shell.ui().list.rows.grouped() {
+            drawn.push(menu_item(
+                Button::new(
+                    "menu-swimlanes-search-expand",
+                    "",
+                    words!(
+                        address_swimlanes_search_expand_tip =
+                            "In search results, expand matched subfolders as columns instead of laying matches flat"
+                    ),
+                    "ui.swimlanes_search_expand",
+                )
+                .active(shell.prefs.swimlanes_search_expand)
+                .keeps_open(),
+                words!(
+                    address_swimlanes_search_expand = "Expand subfolders in search results",
+                    note = "A switch of the View menu in Swimlanes: expand matched subfolders in search results."
+                ),
+            ));
+        }
     }
     if !shell.embedded {
         drawn.push(menu_item(
@@ -1165,7 +1234,7 @@ fn view_options(shell: &Shell) -> Vec<MenuPart> {
     }
     // What the tiles say under their names, one row saying which ("Size,
     // Modified"), opening them beside it to choose.
-    if shell.ui().view_id == crate::view::GRID {
+    if grid_tiles {
         let said: Vec<Words> = under_names(shell)
             .into_iter()
             .filter(|(_, spec, _)| shell.grid_captions().contains(&spec.caption))
@@ -1190,6 +1259,97 @@ fn view_options(shell: &Shell) -> Vec<MenuPart> {
             submenu_label(UNDER_NAMES),
             Some(value.into()),
         ));
+    }
+    if shell.ui().view_id == crate::view::SWIMLANES {
+        let style = shell.prefs.swimlanes_card_style;
+        let styles = vec![
+            Button::new(
+                "swimlanes-style-compact",
+                "list",
+                words!(
+                    address_swimlanes_style_compact_tip =
+                        "Compact horizontal cards with thumbnail on the left"
+                ),
+                "ui.swimlanes_card_style",
+            )
+            .args(serde_json::json!({ "style": "compact" }))
+            .label(words!(address_swimlanes_style_compact = "List"))
+            .active(style == crate::views::swimlanes::SwimlanesCardStyle::Compact)
+            .segment(),
+            Button::new(
+                "swimlanes-style-gallery",
+                "grid",
+                words!(
+                    address_swimlanes_style_gallery_tip =
+                        "Large gallery cards with thumbnail on top"
+                ),
+                "ui.swimlanes_card_style",
+            )
+            .args(serde_json::json!({ "style": "gallery" }))
+            .label(words!(address_swimlanes_style_gallery = "Gallery"))
+            .active(style == crate::views::swimlanes::SwimlanesCardStyle::Gallery)
+            .segment(),
+        ];
+        parts.push(MenuPart::Line);
+        parts.push(MenuPart::Choice(
+            words!(address_swimlanes_card_style = "Card layout")
+                .say()
+                .into(),
+            styles,
+        ));
+        let (level, limit) = crate::views::swimlanes::folder_merge_steps(shell);
+        if limit > 0 && crate::views::swimlanes::folder_grouped(shell) {
+            let merge_label = if level == 0 {
+                words!(address_swimlanes_merge_smallest = "Smallest")
+            } else {
+                words!(
+                    address_swimlanes_merge_n = "Merge { $level }",
+                    level = level
+                )
+            };
+            let merge_choices = vec![
+                Button::new(
+                    "swimlanes-merge-down",
+                    "minus",
+                    words!(
+                        address_swimlanes_merge_down_tip =
+                            "Split swimlanes into smaller subfolders"
+                    ),
+                    "ui.swimlanes_folder_merge",
+                )
+                .args(serde_json::json!({ "dir": "down" }))
+                .enabled(level > 0)
+                .segment(),
+                Button::new(
+                    "swimlanes-merge-reset",
+                    "",
+                    words!(address_swimlanes_merge_reset_tip = "Reset to smallest folder"),
+                    "ui.swimlanes_folder_merge",
+                )
+                .args(serde_json::json!({ "dir": "reset" }))
+                .label(merge_label)
+                .active(level == 0)
+                .segment(),
+                Button::new(
+                    "swimlanes-merge-up",
+                    "plus",
+                    words!(
+                        address_swimlanes_merge_up_tip =
+                            "Merge sibling subfolders into their parent swimlane"
+                    ),
+                    "ui.swimlanes_folder_merge",
+                )
+                .args(serde_json::json!({ "dir": "up" }))
+                .enabled(level < limit)
+                .segment(),
+            ];
+            parts.push(MenuPart::Choice(
+                words!(address_swimlanes_merge_level = "Merge level")
+                    .say()
+                    .into(),
+                merge_choices,
+            ));
+        }
     }
     // Only where the view sizes something (`PaneView::zooms`): smaller, as
     // it was, larger, the keys in the tooltips.

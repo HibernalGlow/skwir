@@ -152,6 +152,30 @@ mod args {
         mode: crate::usage::Mode,
     }
 
+    /// Card layout for the Swimlanes view (`compact` or `gallery`); toggles when absent.
+    #[derive(Deserialize, JsonSchema)]
+    pub(super) struct SwimlanesCardStyle {
+        #[serde(default)]
+        style: Option<crate::views::swimlanes::SwimlanesCardStyle>,
+    }
+
+    #[derive(Deserialize, JsonSchema)]
+    #[serde(rename_all = "lowercase")]
+    pub(super) enum SwimlanesMergeStep {
+        Up,
+        Down,
+        Reset,
+    }
+
+    /// Upward folder merge level for Swimlanes (`up`, `down`, `reset`, or explicit `level`).
+    #[derive(Deserialize, JsonSchema)]
+    pub(super) struct SwimlanesFolderMerge {
+        #[serde(default)]
+        dir: Option<SwimlanesMergeStep>,
+        #[serde(default)]
+        level: Option<u32>,
+    }
+
     /// A text to start from.
     #[derive(Deserialize, JsonSchema)]
     pub(super) struct Text {
@@ -896,6 +920,13 @@ const KEEPS: &[&str] = &[
     "ui.preview_header",
     "ui.peek_header",
     "ui.search_open_in_tab",
+    "ui.swimlanes_show_paths",
+    "ui.swimlanes_scroll_names",
+    "ui.swimlanes_search_expand",
+    "ui.swimlanes_jump",
+    "ui.swimlanes_group_by_folder",
+    "ui.swimlanes_folder_merge",
+    "ui.swimlanes_card_style",
 ];
 
 /// The window's commands an agent's call runs only once the user allows
@@ -2387,6 +2418,65 @@ pub fn declare_all(app: &App) {
             note = "A window command's title: thumbnails cropped to fill their box in the grid, or not."
         ),
         words!(commands_grid_fill_description = "Crop thumbnails in the grid to fill their box"),
+    );
+    declare::<On>(
+        app,
+        Topic::View,
+        "ui.swimlanes_show_paths",
+        crate::settings::swimlanes_show_paths(),
+        crate::settings::swimlanes_show_paths_description(),
+    );
+    declare::<On>(
+        app,
+        Topic::View,
+        "ui.swimlanes_scroll_names",
+        crate::settings::swimlanes_scroll_names(),
+        crate::settings::swimlanes_scroll_names_description(),
+    );
+    declare::<On>(
+        app,
+        Topic::View,
+        "ui.swimlanes_search_expand",
+        words!(commands_swimlanes_search_expand = "Expand subfolders in search results"),
+        words!(
+            commands_swimlanes_search_expand_description = "In Swimlanes, toggle expanding matched subfolders as columns instead of laying search results flat"
+        ),
+    );
+    declare::<Key>(
+        app,
+        Topic::View,
+        "ui.swimlanes_jump",
+        words!(commands_swimlanes_jump = "Go to a swimlane"),
+        words!(commands_swimlanes_jump_description = "Reveal a swimlane by its location without changing the selection"),
+    );
+    declare::<On>(
+        app,
+        Topic::View,
+        "ui.swimlanes_group_by_folder",
+        words!(commands_swimlanes_group_by_folder = "Group swimlanes by smallest folder"),
+        words!(
+            commands_swimlanes_group_by_folder_description =
+                "Toggle grouping entries into swimlanes by their immediate parent folder"
+        ),
+    );
+    declare::<args::SwimlanesFolderMerge>(
+        app,
+        Topic::View,
+        "ui.swimlanes_folder_merge",
+        words!(commands_swimlanes_folder_merge = "Swimlanes folder merge level"),
+        words!(
+            commands_swimlanes_folder_merge_description = "Adjust how many parent folder levels are merged in Swimlanes folder grouping (0 to 6)"
+        ),
+    );
+    declare::<args::SwimlanesCardStyle>(
+        app,
+        Topic::View,
+        "ui.swimlanes_card_style",
+        words!(commands_swimlanes_card_style = "Swimlanes card layout"),
+        words!(
+            commands_swimlanes_card_style_description =
+                "Switch Swimlanes cards between compact rows and large gallery cards"
+        ),
     );
     none(
         Topic::View,
@@ -4172,6 +4262,34 @@ pub fn declare_all(app: &App) {
 #[cfg(test)]
 mod tests {
     use skwir_core::command::{CommandError, Effect, Invocation};
+
+    #[test]
+    fn swimlane_commands_validate_the_controls_and_reject_unknown_choices() {
+        use serde_json::json;
+        let tmp = tempfile::tempdir().unwrap();
+        let app = skwir_core::App::new(skwir_core::app::AppConfig::ephemeral(tmp.path())).unwrap();
+        super::declare_all(&app);
+        let check = |name: &str, args| app.commands.check(&Invocation::with_args(name, &args));
+        for name in [
+            "ui.swimlanes_show_paths",
+            "ui.swimlanes_scroll_names",
+            "ui.swimlanes_search_expand",
+            "ui.swimlanes_group_by_folder",
+        ] {
+            assert!(check(name, json!({})).is_ok());
+            assert!(check(name, json!({"on": true})).is_ok());
+            assert!(check(name, json!({"on": "true"})).is_err());
+        }
+        for style in ["compact", "gallery"] {
+            assert!(check("ui.swimlanes_card_style", json!({"style": style})).is_ok());
+        }
+        assert!(check("ui.swimlanes_card_style", json!({"style": "unknown"})).is_err());
+        for dir in ["up", "down", "reset"] {
+            assert!(check("ui.swimlanes_folder_merge", json!({"dir": dir})).is_ok());
+        }
+        assert!(check("ui.swimlanes_folder_merge", json!({"level": 6})).is_ok());
+        assert!(check("ui.swimlanes_folder_merge", json!({"dir": "left"})).is_err());
+    }
 
     /// A text size goes in, out or back to 100 %: any other way is refused,
     /// the refusal naming the three, never taken for a reset.

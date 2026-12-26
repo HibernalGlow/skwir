@@ -132,6 +132,16 @@ pub const DATES_KEY: &str = "ui.date_format";
 pub const GRID_PACK_FOLDERS_KEY: &str = "ui.grid_pack_folders";
 /// Whether the grid crops thumbnails to fill their box.
 pub const GRID_FILL_KEY: &str = "ui.grid_fill";
+pub const SWIMLANES_SHOW_PATHS_KEY: &str = "ui.swimlanes_show_paths";
+pub const SWIMLANES_SCROLL_NAMES_KEY: &str = "ui.swimlanes_scroll_names";
+/// Whether the Swimlanes view expands subfolders in search results.
+pub const SWIMLANES_SEARCH_EXPAND_KEY: &str = "ui.swimlanes_search_expand";
+/// Whether the Swimlanes view groups entries by their smallest folder.
+pub const SWIMLANES_GROUP_BY_FOLDER_KEY: &str = "ui.swimlanes_group_by_folder";
+/// How many parent levels the Swimlanes view merges upward when grouping by folder.
+pub const SWIMLANES_FOLDER_MERGE_LEVEL_KEY: &str = "ui.swimlanes_folder_merge_level";
+/// Card layout style used by the Swimlanes view (`compact` or `gallery`).
+pub const SWIMLANES_CARD_STYLE_KEY: &str = "ui.swimlanes_card_style";
 /// How hidden files are drawn while shown (`views::entry::HiddenLook`,
 /// issue #46): dimmed by default.
 pub const HIDDEN_LOOK_KEY: &str = "ui.hidden_look";
@@ -512,12 +522,12 @@ pub fn text_size_spec(part: crate::sizes::Part) -> SettingSpec {
             (
                 match now {
                     Some(points) => words!(
-                        settings_files_text_size_now = "How large names and details are written in the list, the grid, the columns and the board; 100% is the interface's size, now { $points }\u{a0}pt.",
+                        settings_files_text_size_now = "How large names and details are written in the list, the grid, the columns, the board and Swimlanes; 100% is the interface's size, now { $points }\u{a0}pt.",
                         points = points,
                         note = "points: the size 100% comes to here, in points (10.5)."
                     ),
                     None => words!(
-                        settings_files_text_size_description = "How large names and details are written in the list, the grid, the columns and the board; 100% is the interface's size."
+                        settings_files_text_size_description = "How large names and details are written in the list, the grid, the columns, the board and Swimlanes; 100% is the interface's size."
                     ),
                 },
                 words!(
@@ -1829,6 +1839,28 @@ fn language_record(
     })
 }
 
+pub(crate) fn swimlanes_show_paths() -> Words {
+    words!(settings_swimlanes_show_paths = "Show folder paths")
+}
+
+pub(crate) fn swimlanes_show_paths_description() -> Words {
+    words!(
+        settings_swimlanes_show_paths_description =
+            "Show the parent path in smaller text below each folder name in Swimlanes."
+    )
+}
+
+pub(crate) fn swimlanes_scroll_names() -> Words {
+    words!(settings_swimlanes_scroll_names = "Scroll long folder names on hover")
+}
+
+pub(crate) fn swimlanes_scroll_names_description() -> Words {
+    words!(
+        settings_swimlanes_scroll_names_description =
+            "In Swimlanes, hover over a truncated folder name to scroll to its end."
+    )
+}
+
 /// The choice that colors nothing.
 fn plain_text() -> Words {
     words!(
@@ -2523,6 +2555,99 @@ pub fn declare(app: &App) {
             .section(section::GRID),
         );
     }
+    app.settings.declare(
+        SettingSpec::toggle(
+            SWIMLANES_SHOW_PATHS_KEY,
+            swimlanes_show_paths(),
+            (swimlanes_show_paths_description(), None),
+            true,
+        )
+        .page(page::VIEWS)
+        .section(section::SWIMLANES),
+    );
+    app.settings.declare(
+        SettingSpec::toggle(
+            SWIMLANES_SCROLL_NAMES_KEY,
+            swimlanes_scroll_names(),
+            (swimlanes_scroll_names_description(), None),
+            true,
+        )
+        .page(page::VIEWS)
+        .section(section::SWIMLANES),
+    );
+    app.settings.declare(
+        SettingSpec::toggle(
+            SWIMLANES_SEARCH_EXPAND_KEY,
+            words!(settings_swimlanes_search_expand = "Expand subfolders in search results"),
+            (
+                words!(
+                    settings_swimlanes_search_expand_description = "In the Swimlanes view, expand matched subfolders as columns instead of laying search results flat across the pane."
+                ),
+                None,
+            ),
+            false,
+        )
+        .page(page::VIEWS)
+        .section(section::SWIMLANES),
+    );
+    app.settings.declare(
+        SettingSpec::toggle(
+            SWIMLANES_GROUP_BY_FOLDER_KEY,
+            words!(settings_swimlanes_group_by_folder = "Group by smallest folder"),
+            (
+                words!(
+                    settings_swimlanes_group_by_folder_description = "In multi-folder listings and search results, place entries into swimlanes by their immediate parent folder."
+                ),
+                None,
+            ),
+            false,
+        )
+        .page(page::VIEWS)
+        .section(section::SWIMLANES),
+    );
+    app.settings.declare(
+        SettingSpec::choice_words(
+            SWIMLANES_FOLDER_MERGE_LEVEL_KEY,
+            words!(settings_swimlanes_folder_merge_level = "Folder merge level"),
+            (
+                words!(
+                    settings_swimlanes_folder_merge_level_description = "How many folder levels above the deepest matched directory to merge into their parent swimlane."
+                ),
+                None,
+            ),
+            "0",
+            vec![
+                ("0", words!(settings_swimlanes_merge_0 = "Smallest folder (0)")),
+                ("1", words!(settings_swimlanes_merge_1 = "Merge 1 level")),
+                ("2", words!(settings_swimlanes_merge_2 = "Merge 2 levels")),
+                ("3", words!(settings_swimlanes_merge_3 = "Merge 3 levels")),
+                ("4", words!(settings_swimlanes_merge_4 = "Merge 4 levels")),
+                ("5", words!(settings_swimlanes_merge_5 = "Merge 5 levels")),
+                ("6", words!(settings_swimlanes_merge_6 = "Merge 6 levels")),
+            ],
+        )
+        .page(page::VIEWS)
+        .section(section::SWIMLANES),
+    );
+    app.settings.declare(
+        SettingSpec::choice_words(
+            SWIMLANES_CARD_STYLE_KEY,
+            words!(settings_swimlanes_card_style = "Card layout"),
+            (
+                words!(
+                    settings_swimlanes_card_style_description = "How each item is arranged in the Swimlanes view: compact horizontal rows or large vertical cards."
+                ),
+                None,
+            ),
+            "compact",
+            vec![
+                ("compact", words!(settings_swimlanes_card_compact = "Compact (left thumbnail)")),
+                ("gallery", words!(settings_swimlanes_card_gallery = "Gallery (large top thumbnail)")),
+            ],
+        )
+        .page(page::VIEWS)
+        .section(section::SWIMLANES),
+    );
     app.settings.declare(
         SettingSpec::toggle(
             READER_CONTINUOUS_KEY,
@@ -3472,6 +3597,7 @@ static BUILTIN: [Builtin; 16] = [
             section::HIDDEN,
             section::SIZES,
             section::GRID,
+            section::SWIMLANES,
             section::LIST_COLUMNS,
             section::FOLDERS,
             section::THUMBNAILS,
@@ -5924,6 +6050,37 @@ mod tests {
     use skwir_core::words::Words;
     use skwir_platform::icons::Theme;
 
+    #[test]
+    fn swimlanes_defaults_keep_search_flat_and_cards_compact() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = App::new(skwir_core::app::AppConfig::ephemeral(tmp.path())).unwrap();
+        declare(&app);
+        for key in [
+            super::SWIMLANES_SHOW_PATHS_KEY,
+            super::SWIMLANES_SCROLL_NAMES_KEY,
+        ] {
+            assert_eq!(app.settings.get::<bool>(key), Some(true));
+        }
+        for key in [
+            super::SWIMLANES_SEARCH_EXPAND_KEY,
+            super::SWIMLANES_GROUP_BY_FOLDER_KEY,
+        ] {
+            assert_eq!(app.settings.get::<bool>(key), Some(false));
+        }
+        assert_eq!(
+            app.settings
+                .get::<String>(super::SWIMLANES_CARD_STYLE_KEY)
+                .as_deref(),
+            Some("compact")
+        );
+        assert_eq!(
+            app.settings
+                .get::<String>(super::SWIMLANES_FOLDER_MERGE_LEVEL_KEY)
+                .as_deref(),
+            Some("0")
+        );
+    }
+
     /// A grammar is named by its source; one combined from two by its
     /// queries' source first, its detail naming their repository.
     #[test]
@@ -6271,6 +6428,7 @@ mod tests {
                 "Hidden files",
                 "Sizes",
                 "Grid",
+                "Swimlanes",
                 "List columns",
                 "Folders",
                 "Previews"

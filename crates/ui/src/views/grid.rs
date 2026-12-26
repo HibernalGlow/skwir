@@ -26,7 +26,7 @@
 //! the same lines, said or blank, so its height is still its name's and
 //! the captions', never what its metadata holds.
 
-mod covers;
+pub(crate) mod covers;
 
 use crate::sides::Sides;
 use crate::sizes::TextSizes;
@@ -309,6 +309,14 @@ pub const CAPTIONS: [CaptionSpec; 1 + crate::views::list::DETAILS] = [
     },
 ];
 
+/// The menu and the on-demand field reader must agree on which views
+/// draw grid captions. Otherwise e.g. Dimensions stays empty in a search.
+pub(crate) fn uses_grid_tiles(view: &str, style: super::swimlanes::SwimlanesCardStyle) -> bool {
+    view == crate::view::GRID
+        || (view == crate::view::SWIMLANES
+            && style == super::swimlanes::SwimlanesCardStyle::Gallery)
+}
+
 impl Shell {
     /// Whether `caption` can be said here: the tags while a store keeps
     /// them, a detail where its column can be shown
@@ -443,11 +451,28 @@ impl GridView {
         (zoom as f32 + 2.).max(scale.f(MIN_LABEL))
     }
 
-    fn tile_width(zoom: u32, scale: Scale) -> f32 {
+    /// Fixed-height lists reserve a maximum number of lines, but only
+    /// break a visible name across as many as it actually needs.
+    pub(super) fn name_lines(
+        name: &crate::views::entry::DrawnName,
+        zoom: u32,
+        limit: u8,
+        cx: &gpui::App,
+    ) -> u8 {
+        let scale = files_scale(cx.global::<Theme>());
+        crate::name_lines::count(
+            &name.shared(),
+            px(Self::label_width(zoom, scale)),
+            usize::from(limit),
+            &mut names_wrapper(cx),
+        ) as u8
+    }
+
+    pub(super) fn tile_width(zoom: u32, scale: Scale) -> f32 {
         Self::label_width(zoom, scale) + 2. * FRAME
     }
 
-    fn tile_height(zoom: u32, lines: u8, captions: usize, scale: Scale) -> f32 {
+    pub(super) fn tile_height(zoom: u32, lines: u8, captions: usize, scale: Scale) -> f32 {
         let captions = if captions == 0 {
             0.
         } else {
@@ -692,7 +717,7 @@ impl GridView {
     /// than the box floats above its name with a blank on top. The theme
     /// size asked for is never smaller than the box, so a raster theme is
     /// scaled down, not up.
-    fn icon(zoom: u32) -> (f32, u16) {
+    pub(super) fn icon(zoom: u32) -> (f32, u16) {
         let theme = match zoom {
             0..=64 => 64,
             65..=96 => 96,
@@ -742,7 +767,27 @@ fn cell(
     group: Option<String>,
     cx: &mut Context<Shell>,
 ) -> AnyElement {
-    let zoom = shell.zoom;
+    let el = tile(shell, covers, theme, row, shell.zoom, lines, captions, cx);
+    let seat = crate::views::entry::Seat {
+        index: row.ix,
+        tree: None,
+        group,
+    };
+    crate::views::entry::behave(el, &row.look, seat, shell, cx).into_any_element()
+}
+
+/// Shared tile contents. Swimlanes supply their own zoom and selection seat.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn tile(
+    shell: &mut Shell,
+    covers: &covers::VisibleCovers,
+    theme: &Theme,
+    row: &RowData,
+    zoom: u32,
+    lines: u8,
+    captions: &[Caption],
+    cx: &mut Context<Shell>,
+) -> gpui::Stateful<gpui::Div> {
     let scale = files_scale(theme);
     let (ix, look, id) = (row.ix, &row.look, row.look.id);
     let act = Shell::tag_act(shell.pane, Some(id), false, cx);
@@ -825,13 +870,18 @@ fn cell(
         None if look.is_dir && !pictures.is_empty() => {
             folder_cover(shell, pictures, zoom as f32, size, theme, picture)
         }
-        None if !look.is_dir && matched_cover.is_some() => {
-            archive_match_cover(shell, matched_cover.unwrap(), zoom as f32, size, theme, picture)
-        }
+        None if !look.is_dir && matched_cover.is_some() => archive_match_cover(
+            shell,
+            matched_cover.unwrap(),
+            zoom as f32,
+            size,
+            theme,
+            picture,
+        ),
         _ => picture,
     };
     // Known by its entry: what is inside it, by its place in it.
-    let el = crate::views::entry::highlight(
+    crate::views::entry::highlight(
         div()
             .id(crate::elements::known_by("tile", look.id))
             .relative()
@@ -948,30 +998,24 @@ fn cell(
                     .inset_end(px(FRAME))
                     .child(pill)
             }),
-    );
-    let seat = crate::views::entry::Seat {
-        index: ix,
-        tree: None,
-        group,
-    };
-    crate::views::entry::behave(el, look, seat, shell, cx).into_any_element()
+    )
 }
 
 /// What arrives's tile (ADR-135): its picture (its icon: nothing is there
 /// yet to make a thumbnail of), its name and its captions, dimmed, a tint
 /// behind it from its left, its pill at its top right.
 #[allow(clippy::too_many_arguments)]
-fn arriving_cell(
+pub(super) fn arriving_cell(
     shell: &mut Shell,
     theme: &Theme,
     row: &RowData,
     arriving: &skwir_core::op::arriving::Arriving,
     i: usize,
+    zoom: u32,
     lines: u8,
     captions: &[Caption],
     cx: &mut Context<Shell>,
 ) -> AnyElement {
-    let zoom = shell.zoom;
     let scale = files_scale(theme);
     let look = &row.look;
     let icon_px = GridView::icon(zoom).0;
@@ -1110,14 +1154,14 @@ pub(crate) fn caption_columns(captions: &[Caption]) -> PerColumn<bool> {
 /// `max_w` and `max_h`: an image keeps its own aspect ratio over its
 /// `max_h`, so a portrait taller than its box was clamped in width only
 /// and stood over the name above it, out of its own highlight.
-fn fitted((width, height): (f32, f32), side: f32) -> (f32, f32) {
+pub(crate) fn fitted((width, height): (f32, f32), side: f32) -> (f32, f32) {
     let scale = (side / width).min(side / height).min(1.);
     (width * scale, height * scale)
 }
 
 /// The pictures a place's tile shows (`keys::PLACE_PICTURES`): each one's
 /// identity and path, and when it was modified.
-fn mosaic_of(
+pub(crate) fn mosaic_of(
     e: &skwir_core::Entry,
 ) -> Vec<(skwir_core::op::EntryRef, Option<std::time::SystemTime>)> {
     use skwir_core::Value;
@@ -1147,7 +1191,7 @@ fn mosaic_of(
     clippy::too_many_arguments,
     reason = "what one tile draws, read once by its caller"
 )]
-fn mosaic(
+pub(crate) fn mosaic(
     shell: &mut Shell,
     pictures: Vec<(skwir_core::op::EntryRef, Option<std::time::SystemTime>)>,
     side: f32,
@@ -1215,7 +1259,7 @@ fn mosaic(
 /// through `Shell::thumb_of` at its natural aspect ratio inside a neutral
 /// border frame so a folder stays visually distinct from loose image files,
 /// falling back to its folder icon when no thumbnail is available.
-fn folder_cover(
+pub(crate) fn folder_cover(
     shell: &mut Shell,
     pictures: Vec<(skwir_core::op::EntryRef, Option<std::time::SystemTime>)>,
     side: f32,
@@ -1256,10 +1300,10 @@ fn folder_cover(
             .bg(theme.placeholder),
         ThumbView::Unavailable => return fallback,
     }
-        .into_any_element()
+    .into_any_element()
 }
 
-struct MatchedCover {
+pub(crate) struct MatchedCover {
     entry: skwir_core::op::EntryRef,
     mtime: Option<std::time::SystemTime>,
     page_num: u64,
@@ -1268,7 +1312,7 @@ struct MatchedCover {
 
 /// Ephemeral matched-page cover attached by `skwir-plugin-search-pool`
 /// (`search_pool.matched_cover`): `[Text(path), UInt(dev), UInt(ino), Time(mtime), UInt(page_num), UInt(hit_count)]`.
-fn matched_cover_of(e: &skwir_core::Entry) -> Option<MatchedCover> {
+pub(crate) fn matched_cover_of(e: &skwir_core::Entry) -> Option<MatchedCover> {
     use skwir_core::Value;
     let Value::List(parts) = e.metadata.value("search_pool.matched_cover")? else {
         return None;
@@ -1290,7 +1334,7 @@ fn matched_cover_of(e: &skwir_core::Entry) -> Option<MatchedCover> {
 /// archive's original cover stays stacked underneath (slightly offset and
 /// dimmed), while the first matched inner page sits on top with an accent
 /// frame and a compact page badge (`P.87` or `P.87 +2`).
-fn archive_match_cover(
+pub(crate) fn archive_match_cover(
     shell: &mut Shell,
     matched: MatchedCover,
     side: f32,
@@ -1369,13 +1413,7 @@ fn archive_match_cover(
                 .opacity(0.55)
                 .child(fallback),
         )
-        .child(
-            div()
-                .absolute()
-                .bottom(px(0.))
-                .right(px(0.))
-                .child(front),
-        )
+        .child(div().absolute().bottom(px(0.)).right(px(0.)).child(front))
         .into_any_element()
 }
 
@@ -1625,18 +1663,23 @@ impl PaneView for GridView {
                             let lines = lines.get(tile).copied().unwrap_or(1);
                             match drawn.at_tile(tile) {
                                 Some(Tile::Entry(ix)) => match rows.next_if(|row| row.ix == ix) {
-                                    Some(row) => {
-                                        cell(
-                                            this, &covers, &theme, row, lines, &said, first_of(ix), cx,
-                                        )
-                                    }
+                                    Some(row) => cell(
+                                        this,
+                                        &covers,
+                                        &theme,
+                                        row,
+                                        lines,
+                                        &said,
+                                        first_of(ix),
+                                        cx,
+                                    ),
                                     None => div().into_any_element(),
                                 },
                                 Some(Tile::Arriving(i)) => {
                                     let it = this.ui().list.arriving.get(i).cloned();
                                     match (arriving.next_if(|(n, _)| *n == i), it) {
                                         (Some((_, row)), Some(it)) => arriving_cell(
-                                            this, &theme, row, &it, i, lines, &said, cx,
+                                            this, &theme, row, &it, i, zoom, lines, &said, cx,
                                         ),
                                         _ => div().into_any_element(),
                                     }
@@ -1940,6 +1983,19 @@ mod tests {
     use skwir_core::{EntryId, FileId};
 
     use super::{CAPTIONS, COLUMNS, Caption, Detail, fitted, stale};
+
+    #[test]
+    fn gallery_and_grid_request_the_same_on_demand_captions() {
+        use crate::view::{BOARD, GRID, SWIMLANES};
+        use crate::views::swimlanes::SwimlanesCardStyle::{Compact, Gallery};
+        assert!(super::uses_grid_tiles(GRID, Compact));
+        assert!(super::uses_grid_tiles(SWIMLANES, Gallery));
+        assert!(!super::uses_grid_tiles(SWIMLANES, Compact));
+        assert!(!super::uses_grid_tiles(BOARD, Gallery));
+        let fields = super::caption_columns(&[Caption::Detail(Detail::Dimensions)]);
+        assert!(fields[Detail::Dimensions]);
+        assert!(!fields[Detail::Duration]);
+    }
 
     /// Names are counted again for another order or zoom, never for a
     /// frame that brought only arrivals not yet placed, or metadata.

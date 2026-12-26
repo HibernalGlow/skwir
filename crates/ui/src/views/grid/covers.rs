@@ -15,6 +15,7 @@ use skwir_core::scheduler::{Lane, Priority};
 use crate::shell::Shell;
 
 const COVERS: &str = "thumbnails.folder_covers";
+const CACHED_COVERS: usize = 256;
 // Keep local scans bounded without occupying workers waiting for a permit.
 // Remote reads always retain the scheduler's own lane for their mount.
 const LOCAL: Lane = Lane::keyed(u64::from_be_bytes(*b"dircover"));
@@ -26,6 +27,7 @@ struct Slot {
     modified: Option<SystemTime>,
     target: Option<LinkTarget>,
     shown: bool,
+    last_seen: u64,
 }
 
 impl Drop for Slot {
@@ -42,6 +44,7 @@ impl Slot {
             modified: modified(entry),
             target: entry.target.clone(),
             shown: true,
+            last_seen: 0,
         }
     }
 
@@ -68,14 +71,15 @@ fn modified(entry: &Entry) -> Option<SystemTime> {
 }
 
 #[derive(Default)]
-pub(super) struct VisibleCovers {
+pub(crate) struct VisibleCovers {
     listing: Option<u64>,
     provider: Option<Arc<dyn MetadataProvider>>,
     slots: Map<EntryId, Slot>,
+    clock: u64,
 }
 
 impl VisibleCovers {
-    pub(super) fn pictures(&self, id: EntryId) -> Pictures {
+    pub(crate) fn pictures(&self, id: EntryId) -> Pictures {
         self.slots
             .get(&id)
             .and_then(|slot| slot.answer.get())
@@ -83,7 +87,7 @@ impl VisibleCovers {
             .unwrap_or_default()
     }
 
-    pub(super) fn sync(&mut self, shell: &Shell, ids: &[EntryId]) {
+    pub(crate) fn sync(&mut self, shell: &Shell, ids: &[EntryId]) {
         let app = &shell.app;
         let Some(provider) = app
             .metadata
@@ -115,6 +119,8 @@ impl VisibleCovers {
         }
         let mut jobs = Vec::new();
         let mut lifetime = None;
+        self.clock = self.clock.wrapping_add(1);
+        let seen = self.clock;
         for slot in self.slots.values_mut() {
             slot.shown = false;
         }
@@ -124,9 +130,14 @@ impl VisibleCovers {
                 || e.is_place()
                 || e.metadata.value(keys::PLACE_PICTURES).is_some()
                 || e.is_link() && e.target.as_ref().and_then(|t| t.path.as_ref()).is_none()
-                || self.slots.get_mut(&id).is_some_and(|slot| slot.keep(e))
             {
                 continue;
+            }
+            if let Some(slot) = self.slots.get_mut(&id) {
+                if slot.keep(e) {
+                    slot.last_seen = seen;
+                    continue;
+                }
             }
             let Some(path) = pane.path_of(id) else {
                 continue;
@@ -134,17 +145,38 @@ impl VisibleCovers {
             let Some(opens) = e.content(&path) else {
                 continue;
             };
-            let slot = Slot::new(
+            let mut slot = Slot::new(
                 lifetime.get_or_insert_with(|| pane.folder_read_lifetime()),
                 e,
             );
+            slot.last_seen = seen;
             jobs.push((id, path, opens, e.clone()));
             self.slots.insert(id, slot);
         }
-        self.slots.retain(|_, slot| slot.shown);
+        // Keep completed results across ordinary scrolling. Pending work is
+        // still canceled as soon as its folder leaves the visible range.
+        self.prune();
         drop(ws);
         for (id, path, opens, entry) in jobs {
             self.request(shell, &self.slots[&id], path, opens, entry);
+        }
+    }
+
+    fn prune(&mut self) {
+        self.slots
+            .retain(|_, slot| slot.shown || slot.answer.get().is_some());
+        let mut cached: Vec<_> = self
+            .slots
+            .iter()
+            .filter(|(_, slot)| !slot.shown && slot.answer.get().is_some())
+            .map(|(id, slot)| (slot.last_seen, *id))
+            .collect();
+        if cached.len() > CACHED_COVERS {
+            cached.sort_unstable_by_key(|(last_seen, _)| *last_seen);
+            let evict = cached.len() - CACHED_COVERS;
+            for (_, id) in cached.into_iter().take(evict) {
+                self.slots.remove(&id);
+            }
         }
     }
 
@@ -185,24 +217,64 @@ mod tests {
     use skwir_core::entry::{EntryKind, FileId, Provenance};
 
     #[test]
-    fn leaving_the_grid_cancels_and_isolates_late_answers_even_for_the_same_id() {
+    fn scrolling_keeps_completed_answers_and_cancels_pending_work() {
         let life = CancelToken::new();
         let id = EntryId::at_path(FileId::new(1, 2), "/album".as_ref());
         let entry = Entry::new(id, "album", EntryKind::Directory);
         let mut covers = VisibleCovers::default();
-        let old = Slot::new(&life, &entry);
-        let token = old.cancel.clone();
-        let answer = old.answer.clone();
-        covers.slots.insert(id, old);
-        covers.slots.clear();
-        assert!(token.is_cancelled());
-        covers.slots.insert(id, Slot::new(&life, &entry));
-        answer
-            .set(vec![(EntryRef::new(id.file, "/old.jpg"), None)])
+        let mut completed = Slot::new(&life, &entry);
+        completed
+            .answer
+            .set(vec![(EntryRef::new(id.file, "/cover.jpg"), None)])
             .unwrap();
-        assert!(covers.pictures(id).is_empty());
+        completed.shown = false;
+        covers.slots.insert(id, completed);
+        let pending_id = EntryId::at_path(FileId::new(1, 3), "/pending".as_ref());
+        let pending = Slot::new(
+            &life,
+            &Entry::new(pending_id, "pending", EntryKind::Directory),
+        );
+        let pending_token = pending.cancel.clone();
+        covers.slots.insert(pending_id, pending);
+        covers.prune();
+        assert!(!pending_token.is_cancelled());
+        // The next visible range no longer includes the pending folder.
+        covers.slots.get_mut(&pending_id).unwrap().shown = false;
+        covers.prune();
+        assert_eq!(covers.pictures(id).len(), 1);
+        assert!(!covers.slots.contains_key(&pending_id));
+        assert!(pending_token.is_cancelled());
+        let cached = covers.slots.get_mut(&id).unwrap();
+        assert!(cached.keep(&entry));
+        assert_eq!(cached.answer.get().unwrap().len(), 1);
         life.cancel();
         assert!(!covers.slots.get_mut(&id).unwrap().keep(&entry));
+    }
+
+    #[test]
+    fn completed_answers_are_evicted_by_oldest_visibility() {
+        let life = CancelToken::new();
+        let mut covers = VisibleCovers::default();
+        let mut ids = Vec::new();
+        for index in 0..=CACHED_COVERS {
+            let id = EntryId::at_path(
+                FileId::new(4, index as u64 + 1),
+                format!("/folder-{index}").as_ref(),
+            );
+            let mut slot = Slot::new(
+                &life,
+                &Entry::new(id, format!("folder-{index}"), EntryKind::Directory),
+            );
+            slot.answer.set(Vec::new()).unwrap();
+            slot.shown = false;
+            slot.last_seen = index as u64;
+            covers.slots.insert(id, slot);
+            ids.push(id);
+        }
+        covers.prune();
+        assert_eq!(covers.slots.len(), CACHED_COVERS);
+        assert!(!covers.slots.contains_key(&ids[0]));
+        assert!(covers.slots.contains_key(ids.last().unwrap()));
     }
 
     #[test]

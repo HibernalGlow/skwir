@@ -390,6 +390,16 @@ pub struct Preferences {
     pub grid_pack_folders: bool,
     /// `ui.grid_fill`: thumbnails cropped to their box.
     pub grid_fill: bool,
+    pub swimlanes_show_paths: bool,
+    pub swimlanes_scroll_names: bool,
+    /// `ui.swimlanes_search_expand`: expand subfolders in Swimlanes search results.
+    pub swimlanes_search_expand: bool,
+    /// `ui.swimlanes_group_by_folder`: group multi-folder entries by smallest folder in Swimlanes.
+    pub swimlanes_group_by_folder: bool,
+    /// `ui.swimlanes_folder_merge_level`: upward folder merge depth (0..=6) in Swimlanes.
+    pub swimlanes_folder_merge_level: u32,
+    /// `ui.swimlanes_card_style`: card layout style (`compact` or `gallery`) in Swimlanes.
+    pub swimlanes_card_style: crate::views::swimlanes::SwimlanesCardStyle,
     /// `ui.hidden_look`: how hidden files are drawn while shown (issue
     /// #46).
     pub hidden_look: crate::views::entry::HiddenLook,
@@ -457,6 +467,12 @@ impl Default for Preferences {
             friendly_dates: true,
             grid_pack_folders: false,
             grid_fill: false,
+            swimlanes_show_paths: true,
+            swimlanes_scroll_names: true,
+            swimlanes_search_expand: false,
+            swimlanes_group_by_folder: false,
+            swimlanes_folder_merge_level: 0,
+            swimlanes_card_style: crate::views::swimlanes::SwimlanesCardStyle::default(),
             hidden_look: crate::views::entry::HiddenLook::default(),
             single_tab: false,
             single_click: false,
@@ -583,6 +599,8 @@ pub struct Shell {
     pub zoom: u32,
     /// Icon size of the list's and the columns' rows; their height follows.
     pub row_zoom: u32,
+    /// Card zoom step of the Swimlanes view.
+    pub swimlanes_zoom: u32,
     /// Levels of folders the Usage map draws inside each other.
     pub levels: u32,
     /// What the Usage map's blocks say: the room, the files, their age
@@ -1114,6 +1132,7 @@ impl Shell {
             },
             zoom: DEFAULT_ZOOM,
             row_zoom: crate::views::list::DEFAULT_ROW_ZOOM,
+            swimlanes_zoom: crate::views::swimlanes::DEFAULT_SWIMLANES_ZOOM,
             levels: crate::usage::DEFAULT_LEVELS,
             usage_mode: crate::usage::Mode::default(),
             sidebar_hidden: false,
@@ -1344,6 +1363,9 @@ impl Shell {
         }
         if session.row_zoom > 0 {
             self.row_zoom = session.row_zoom;
+        }
+        if crate::views::swimlanes::SWIMLANES_ZOOMS.contains(&session.swimlanes_zoom) {
+            self.swimlanes_zoom = session.swimlanes_zoom;
         }
         if session.levels > 0 {
             self.levels = session.levels.min(crate::usage::MAX_LEVELS);
@@ -3508,6 +3530,14 @@ impl Shell {
         use crate::views::list::{DEFAULT_ROW_ZOOM, ROW_ZOOMS};
         match self.view_zooms() {
             view::Zooms::Tiles => self.zoom = step(&ZOOMS, self.zoom, DEFAULT_ZOOM, dir),
+            view::Zooms::Swimlanes => {
+                self.swimlanes_zoom = step(
+                    &crate::views::swimlanes::SWIMLANES_ZOOMS,
+                    self.swimlanes_zoom,
+                    crate::views::swimlanes::DEFAULT_SWIMLANES_ZOOM,
+                    dir,
+                );
+            }
             view::Zooms::Rows => {
                 self.row_zoom = step(&ROW_ZOOMS, self.row_zoom, DEFAULT_ROW_ZOOM, dir);
             }
@@ -5240,6 +5270,102 @@ impl Shell {
                 cx.notify();
             }
             "grid_fill" => self.toggle_grid_fill(cx),
+            "swimlanes_show_paths" | "swimlanes_scroll_names" | "swimlanes_search_expand" => {
+                let (value, key) = match name {
+                    "swimlanes_show_paths" => (
+                        &mut self.prefs.swimlanes_show_paths,
+                        crate::settings::SWIMLANES_SHOW_PATHS_KEY,
+                    ),
+                    "swimlanes_scroll_names" => (
+                        &mut self.prefs.swimlanes_scroll_names,
+                        crate::settings::SWIMLANES_SCROLL_NAMES_KEY,
+                    ),
+                    _ => (
+                        &mut self.prefs.swimlanes_search_expand,
+                        crate::settings::SWIMLANES_SEARCH_EXPAND_KEY,
+                    ),
+                };
+                let on = args
+                    .get("on")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(!*value);
+                *value = on;
+                cx.notify();
+                crate::settings::remember(self, key, on.to_string(), cx);
+            }
+            "swimlanes_jump" => {
+                if let Some(key) = args.get("key").and_then(serde_json::Value::as_str) {
+                    self.with_view(|view, _| view.jump_to_group(key));
+                    cx.notify();
+                }
+            }
+            "swimlanes_group_by_folder" => {
+                let key = self.sort_spec().group_key();
+                let (on, clear_group) = crate::views::swimlanes::folder_toggle(
+                    key,
+                    self.prefs.swimlanes_group_by_folder,
+                    args.get("on").and_then(serde_json::Value::as_bool),
+                );
+                self.prefs.swimlanes_group_by_folder = on;
+                if clear_group {
+                    let pane = self.pane;
+                    if let Err(error) =
+                        self.app
+                            .dispatch(&skwir_core::command::Invocation::with_args(
+                                "group",
+                                &serde_json::json!({ "by": "none", "pane": pane }),
+                            ))
+                    {
+                        tracing::debug!("swimlanes_group_by_folder clear group: {error:#}");
+                    }
+                }
+                cx.notify();
+                crate::settings::remember(
+                    self,
+                    crate::settings::SWIMLANES_GROUP_BY_FOLDER_KEY,
+                    on.to_string(),
+                    cx,
+                );
+            }
+            "swimlanes_folder_merge" => {
+                let (current, limit) = crate::views::swimlanes::folder_merge_steps(self);
+                let next =
+                    if let Some(level) = args.get("level").and_then(serde_json::Value::as_u64) {
+                        level.min(u64::from(crate::views::swimlanes::MAX_MERGE_LEVEL)) as u32
+                    } else {
+                        match args.get("dir").and_then(serde_json::Value::as_str) {
+                            Some("up") if current < limit => current + 1,
+                            Some("down") if current > 0 => current - 1,
+                            Some("reset") => 0,
+                            _ => return,
+                        }
+                    };
+                self.prefs.swimlanes_folder_merge_level = next;
+                cx.notify();
+                crate::settings::remember(
+                    self,
+                    crate::settings::SWIMLANES_FOLDER_MERGE_LEVEL_KEY,
+                    next.to_string(),
+                    cx,
+                );
+            }
+            "swimlanes_card_style" => {
+                let next = match args.get("style").and_then(serde_json::Value::as_str) {
+                    Some(raw) => match crate::views::swimlanes::SwimlanesCardStyle::parse(raw) {
+                        Some(style) => style,
+                        None => return,
+                    },
+                    None => self.prefs.swimlanes_card_style.toggle(),
+                };
+                self.prefs.swimlanes_card_style = next;
+                cx.notify();
+                crate::settings::remember(
+                    self,
+                    crate::settings::SWIMLANES_CARD_STYLE_KEY,
+                    next.as_str().to_owned(),
+                    cx,
+                );
+            }
             "single_click" => self.toggle_single_click(cx),
             "quick_filters" => self.toggle_quick_filters(cx),
             "stack_toggle" => self.toggle_filename_stack(cx),
@@ -5907,6 +6033,27 @@ impl Shell {
             self.prefs.grid_pack_folders =
                 self.switch(crate::settings::GRID_PACK_FOLDERS_KEY, false);
             self.prefs.grid_fill = self.switch(crate::settings::GRID_FILL_KEY, false);
+            self.prefs.swimlanes_show_paths =
+                self.switch(crate::settings::SWIMLANES_SHOW_PATHS_KEY, true);
+            self.prefs.swimlanes_scroll_names =
+                self.switch(crate::settings::SWIMLANES_SCROLL_NAMES_KEY, true);
+            self.prefs.swimlanes_search_expand =
+                self.switch(crate::settings::SWIMLANES_SEARCH_EXPAND_KEY, false);
+            self.prefs.swimlanes_group_by_folder =
+                self.switch(crate::settings::SWIMLANES_GROUP_BY_FOLDER_KEY, false);
+            self.prefs.swimlanes_folder_merge_level = crate::settings::preference(
+                self,
+                crate::settings::SWIMLANES_FOLDER_MERGE_LEVEL_KEY,
+            )
+            .and_then(|v| v.parse::<u32>().ok())
+            .unwrap_or(0)
+            .min(crate::views::swimlanes::MAX_MERGE_LEVEL);
+            self.prefs.swimlanes_card_style = crate::views::swimlanes::SwimlanesCardStyle::parse(
+                crate::settings::preference(self, crate::settings::SWIMLANES_CARD_STYLE_KEY)
+                    .as_deref()
+                    .unwrap_or("compact"),
+            )
+            .unwrap_or_default();
             self.prefs.hidden_look = crate::views::entry::HiddenLook::named(
                 self.app
                     .settings
@@ -6430,12 +6577,14 @@ impl Shell {
                 .say()
             }
         });
+        let mut inline_search = false;
         let body = if let Some(placeholder) = placeholder {
             let focus = self.ui().placeholder_focus.clone();
             crate::placeholder::render(placeholder, &focus, cx)
         } else {
             match self.take_view() {
                 Some(mut v) => {
+                    inline_search = self.ui().view_id == crate::view::SWIMLANES;
                     let el = v.render(self, window, cx);
                     self.put_view(v);
                     // The view's text at the files' size (ADR-117).
@@ -6456,7 +6605,7 @@ impl Shell {
             }
         };
         // Its buttons act on this pane: drawn while it is the one drawn.
-        let banner = crate::loading::message(self, id)
+        let banner = crate::loading::message(self, id, inline_search)
             .map(|banner| crate::loading::render(banner, self, cx));
         self.sync_selection_hydration();
         self.sync_lent_hydration();

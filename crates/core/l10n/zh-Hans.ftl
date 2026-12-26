@@ -2945,6 +2945,9 @@ settings_section_grammars = 语法
 settings_section_grid = 网格
 
 # draft
+settings_section_swimlanes = 泳道
+
+# draft
 settings_section_language = 语言
 
 # draft

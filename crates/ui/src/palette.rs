@@ -171,6 +171,45 @@ fn ui_command_table() -> Vec<(&'static str, &'static str, Words)> {
             words!(palette_grid_fill = "Toggle filled thumbnails"),
         ),
         (
+            "ui.swimlanes_card_style",
+            "{}",
+            words!(palette_swimlanes_card_style = "Toggle Swimlanes card layout"),
+        ),
+        (
+            "ui.swimlanes_group_by_folder",
+            "{}",
+            words!(palette_swimlanes_group_by_folder = "Toggle Swimlanes folder grouping"),
+        ),
+        (
+            "ui.swimlanes_folder_merge",
+            r#"{"dir":"up"}"#,
+            words!(palette_swimlanes_merge_up = "Merge swimlanes up one folder level"),
+        ),
+        (
+            "ui.swimlanes_folder_merge",
+            r#"{"dir":"down"}"#,
+            words!(palette_swimlanes_merge_down = "Split swimlanes by one folder level"),
+        ),
+        (
+            "ui.swimlanes_show_paths",
+            "{}",
+            words!(palette_swimlanes_show_paths = "Toggle folder paths in Swimlanes"),
+        ),
+        (
+            "ui.swimlanes_scroll_names",
+            "{}",
+            words!(
+                palette_swimlanes_scroll_names = "Toggle scrolling long folder names in Swimlanes"
+            ),
+        ),
+        (
+            "ui.swimlanes_search_expand",
+            "{}",
+            words!(
+                palette_swimlanes_search_expand = "Toggle expanding subfolders in Swimlanes search"
+            ),
+        ),
+        (
             "ui.view_buttons_shown",
             "{}",
             words!(palette_view_buttons_shown = "Toggle view buttons"),

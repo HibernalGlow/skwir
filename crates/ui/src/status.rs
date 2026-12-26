@@ -295,6 +295,18 @@ fn nearest_said(nearest: Nearest, index: &Words) -> (Words, Words) {
     )
 }
 
+/// Shared by the footer and the inline search indicator.
+pub(crate) fn searching(count: usize) -> Words {
+    words!(
+        status_searching = "Searching… { $count ->
+            [one] { $count } result
+           *[other] { $count } results
+        }",
+        count = count,
+        note = "A pane's footer while a search runs: how many it found so far."
+    )
+}
+
 /// The footer of the pane being rendered; `window` adds the window's own
 /// state at its end (the last pane's), with what runs as this frame reads
 /// it once (`Shell::under_way`).
@@ -373,14 +385,7 @@ pub(crate) fn render(
             ),
             Some(read) => loading_items(read),
         },
-        (true, false) => words!(
-            status_searching = "Searching… { $count ->
-                [one] { $count } result
-               *[other] { $count } results
-            }",
-            count = count,
-            note = "A pane's footer while a search runs: how many it found so far."
-        ),
+        (true, false) => searching(count),
         (true, true) => words!(
             status_results = "{ $count ->
                 [one] { $count } result

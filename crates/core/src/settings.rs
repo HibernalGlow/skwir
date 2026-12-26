@@ -199,6 +199,12 @@ pub mod section {
             note = "A heading of a section of the settings."
         )
     });
+    pub const SWIMLANES: Section = Section::new("swimlanes", || {
+        crate::words!(
+            settings_section_swimlanes = "Swimlanes",
+            note = "A heading of a section of the settings: the Swimlanes view."
+        )
+    });
     pub const LIST_COLUMNS: Section = Section::new("list_columns", || {
         crate::words!(
             settings_section_list_columns = "List columns",

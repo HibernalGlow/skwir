@@ -1,4 +1,4 @@
-//! Pane views: list, tree, grid, columns, board, and the plugins' (the
+//! Pane views: list, tree, grid, columns, board, swimlanes, and the plugins' (the
 //! map, Usage). One trait, registered as `ViewSpec`s.
 //!
 //! Rule: never derive layout from a measured size in `render`; size-dependent
@@ -55,6 +55,8 @@ impl Nav {
 pub enum Zooms {
     /// The grid's tiles.
     Tiles,
+    /// The swimlanes view's cards.
+    Swimlanes,
     /// The rows of the list, the tree and the columns: one size the three
     /// share (`Shell::row_zoom`), the window's as the tiles' size is.
     Rows,
@@ -263,6 +265,16 @@ pub trait PaneView {
     fn zooms(&self) -> Zooms {
         Zooms::Nothing
     }
+    /// A view that pans with the middle button defers opening until release.
+    fn defer_middle(&self, _id: skwir_core::EntryId, _from: gpui::Point<gpui::Pixels>) -> bool {
+        false
+    }
+    /// Reveal a named group without changing the selection.
+    fn jump_to_group(&self, _key: &str) {}
+    /// How many folder levels the current grouping can merge, if applicable.
+    fn folder_merge_depth(&self) -> Option<usize> {
+        None
+    }
     /// The zoom keys (`ui.zoom`, `in`, `out` or `reset`) for a view that
     /// zooms its own way (`Zooms::Own`: the map).
     fn zoom(&mut self, _dir: &str) {}
@@ -359,6 +371,7 @@ pub const FIRST: &str = GRID;
 pub const COLUMNS: &str = "columns";
 pub const TREE: &str = "tree";
 pub const BOARD: &str = "board";
+pub const SWIMLANES: &str = "swimlanes";
 pub const USAGE: &str = "usage";
 
 /// Reconcile by registration identity, including disable/re-enable between two frames.
@@ -407,6 +420,24 @@ mod tests {
         assert_eq!(Nav::Home.along_line(), Nav::Home);
         skwir_core::locale::set_chosen(None);
         assert_eq!(Nav::Right.along_line(), Nav::Right);
+    }
+
+    #[test]
+    fn board_and_swimlanes_have_distinct_renderers_and_controls() {
+        let specs = crate::views::specs();
+        let mut views = HashMap::new();
+        reconcile(&mut views, &mut HashMap::new(), &specs);
+        assert_eq!(views["board"].zooms(), Zooms::Nothing);
+        assert_eq!(views["swimlanes"].zooms(), Zooms::Swimlanes);
+        for id in [BOARD, SWIMLANES] {
+            let spec = specs.iter().find(|s| &*s.id == id).unwrap();
+            assert_eq!(
+                crate::address::ViewButtons::default().pinned(spec),
+                id == SWIMLANES
+            );
+            assert_eq!(&*spec.icon, id);
+            assert!(crate::toolbar::asset(&format!("toolbar/{id}.svg")).is_some());
+        }
     }
 
     #[test]

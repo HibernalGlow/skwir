@@ -2839,6 +2839,9 @@ settings_section_spreadsheets = Spreadsheets
 # A heading of a section of the settings.
 settings_section_startup = Startup
 
+# A heading of a section of the settings: the Swimlanes view.
+settings_section_swimlanes = Swimlanes
+
 # A heading of a section of the settings.
 settings_section_tabs = Tabs
 
