@@ -4,6 +4,8 @@
 //! (`reading.contents_pinned`), a column beside the content, which narrows
 //! to make room, open until closed. The part shown is highlighted either
 //! way, and kept in view as the reader moves.
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use crate::sides::Sides;
 use crate::sizes::TextSizes;
 use crate::sizes::sized;
@@ -11,10 +13,7 @@ use crate::theme::Chosen;
 use std::cell::Cell;
 use std::sync::Arc;
 
-use gpui::{
-    AnyElement, Context, ScrollStrategy, SharedString, UniformListScrollHandle, div, prelude::*,
-    px, relative,
-};
+use gpui::{AnyElement, Context, ScrollStrategy, SharedString, UniformListScrollHandle, div, prelude::*, px, relative};
 
 use crate::shell::Shell;
 use crate::theme::Theme;

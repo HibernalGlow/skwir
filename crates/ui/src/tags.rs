@@ -29,8 +29,7 @@ use gpui::{
 };
 use skwir_core::command::Outcome;
 use skwir_core::metadata::{
-    TAG_COLOR_SETTING, TAG_COLORS, TAG_PINNED_SETTING, same_tag, tag_color, tag_leaf, tag_lineage,
-    tag_parent,
+    TAG_COLOR_SETTING, TAG_COLORS, same_tag, tag_color, tag_leaf, tag_lineage, tag_parent,
 };
 use skwir_core::op::EntryRef;
 use skwir_core::tag_labels::{self, Drawn};
@@ -129,6 +128,20 @@ pub fn tags_of(e: &skwir_core::Entry) -> Vec<String> {
     }
 }
 
+/// Whether `e` has any tag to draw after leaving out `left_out`
+/// (`LocationProvider::tags_shown`), without allocating.
+pub fn has_entry_tags(e: &skwir_core::Entry, left_out: &[String]) -> bool {
+    let shown = |tag: &str| !left_out.iter().any(|out| same_tag(out, tag));
+    match e.metadata.value(skwir_core::entry::keys::TAGS) {
+        Some(skwir_core::Value::List(items)) => items
+            .iter()
+            .filter_map(skwir_core::Value::as_str)
+            .any(shown),
+        Some(skwir_core::Value::Text(tag)) => shown(tag),
+        _ => false,
+    }
+}
+
 /// Manual (non-AI) tags from `MANUAL_TAGS`, falling back to `tags_of(e)` when
 /// neither `MANUAL_TAGS` nor `AI_TAGS` provenance keys are populated.
 pub fn manual_tags_of(e: &skwir_core::Entry) -> Vec<String> {
@@ -179,21 +192,30 @@ pub fn ai_tag_scores_of(e: &skwir_core::Entry) -> Vec<(String, f64)> {
 /// The tags the user pinned to the sidebar (`metadata::TAG_PINNED_SETTING`,
 /// the tags plugin's), in its order, read when the settings change: they
 /// come first wherever an entry's tags are drawn.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TagPins(Vec<String>);
 
 impl TagPins {
     pub fn read(app: &skwir_core::App) -> Self {
-        TagPins(
-            app.settings
-                .get::<Vec<String>>(TAG_PINNED_SETTING)
-                .unwrap_or_default(),
-        )
+        TagPins(skwir_core::metadata::pinned_tags(&app.settings))
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
     }
 
     /// Where `tag` stands among the pins.
     pub(crate) fn rank(&self, tag: &str) -> Option<usize> {
         self.0.iter().position(|pin| same_tag(pin, tag))
+    }
+
+    /// How many unique pinned tags `e` carries (`keys::TAGS`).
+    pub(crate) fn hits(&self, e: &skwir_core::Entry) -> usize {
+        skwir_core::metadata::pinned_tag_hits(&e.metadata, &self.0)
+    }
+
+    pub(crate) fn as_slice(&self) -> &[String] {
+        &self.0
     }
 }
 
@@ -1904,9 +1926,9 @@ mod tests {
 
     #[test]
     fn manual_and_ai_tags_are_read_separately_with_fallback() {
-        use skwir_core::entry::{EntryId, EntryKind, keys};
         use skwir_core::Provenance;
         use skwir_core::Value;
+        use skwir_core::entry::{EntryId, EntryKind, keys};
 
         let mut legacy = skwir_core::Entry::new(EntryId::place(1), "a.avif", EntryKind::File);
         legacy.metadata.set(
@@ -1946,7 +1968,10 @@ mod tests {
         );
         assert_eq!(manual_tags_of(&layered), vec!["favorite"]);
         assert_eq!(ai_tags_of(&layered), vec!["blue_hair"]);
-        assert_eq!(ai_tag_scores_of(&layered), vec![("blue_hair".to_owned(), 0.92)]);
+        assert_eq!(
+            ai_tag_scores_of(&layered),
+            vec![("blue_hair".to_owned(), 0.92)]
+        );
 
         let mut ai_only = skwir_core::Entry::new(EntryId::place(3), "c.avif", EntryKind::File);
         ai_only.metadata.set(

@@ -4,6 +4,8 @@
 //! grammars and themes, ADR-060, or a tree-sitter grammar in those themes,
 //! ADR-110), in skwir's look or the one the Reading page keeps it in. Code in a look that is not skwir's is drawn with that
 //! look's tokens (`Theme::in_look`).
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use crate::{inspector_text::Selection, shell::Shell, theme::Theme};
 use gpui::{AnyElement, Hsla, WeakEntity, div, prelude::*, px};
 use skwir_core::{inspection::Block, workspace::PaneId};
@@ -66,7 +68,7 @@ pub fn is_code(tree_sitter: bool, language: Option<&str>) -> bool {
 /// right to left inside it. For code (`is_code`), a document's code block
 /// and bytes; never a plain text's lines, which each read in their own.
 pub fn reads_as_code<E: Styled>(element: E) -> E {
-    element.text_direction(gpui::TextDirection::LeftToRight)
+    element.text_direction(crate::gpui_compat::TextDirection::LeftToRight)
 }
 
 /// A row of the code view: a line of code, or a row of a text read where

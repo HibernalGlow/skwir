@@ -1,5 +1,7 @@
 //! A folder name stays still until pointed at. Its own clipped viewport
 //! keeps the count, disclosure button and parent path out of the motion.
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use gpui::{Animation, AnimationExt, App, ScrollHandle, SharedString, Window, div, prelude::*, px};
 use std::time::Duration;
 

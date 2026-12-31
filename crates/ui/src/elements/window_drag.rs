@@ -18,13 +18,12 @@
 //! takes the release, and a row whose double click is its own (beside the
 //! tabs) needs it for its click.
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use std::cell::Cell;
 use std::rc::Rc;
 
-use gpui::{
-    HitboxBehavior, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Styled,
-    WindowControlArea, canvas,
-};
+use gpui::{HitboxBehavior, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Styled, WindowControlArea, canvas};
 
 /// The press that moves the window once the pointer moves, one a window:
 /// a click that stays where it is moves nothing (a double click maximizes,
@@ -48,21 +47,21 @@ pub fn area(press: &Press, zooms: bool) -> impl IntoElement + use<> {
                 let area = if zooms {
                     WindowControlArea::Drag
                 } else {
-                    WindowControlArea::DragOnly
+                    WindowControlArea::Drag
                 };
                 window.insert_window_control_hitbox(area, hitbox);
                 return;
             }
-            // A finger dragged on it moves the window, as the pointer does
-            // (gpui 0124): pressed, moved, it starts the move below.
+            // gpui-fast offers the drag after the finger starts moving.
             let touched = hitbox.clone();
             window.on_mouse_event(move |event: &gpui::TouchDragEvent, phase, window, _| {
                 if phase.bubble()
                     && event.phase == gpui::TouchPhase::Started
-                    && touched.is_frontmost(window)
+                    && touched.is_hovered(window)
                     && !window.default_prevented()
                 {
-                    window.claim_touch_drag_as_pointer();
+                    window.prevent_default();
+                    window.start_window_move();
                 }
             });
             let armed = press.clone();

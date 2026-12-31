@@ -11,13 +11,12 @@
 //! folder it came from as it was, and paths from another application are
 //! copied.
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use gpui::{
-    Context, Div, ExternalPaths, Pixels, Point, PromiseKeeper, PromisedFiles, Render, RenderImage,
-    Stateful, Window, div, img, point, prelude::*, px,
-};
+use gpui::{Context, Div, ExternalPaths, Pixels, Point, Render, RenderImage, Stateful, Window, div, img, point, prelude::*, px};
 use skwir_core::EntryId;
 use skwir_core::command::Invocation;
 use skwir_core::fs;
@@ -210,7 +209,7 @@ pub struct DragPayload {
 /// (`DragPreview::let_go`), and each icon that replaced it lets go of the
 /// one before.
 pub struct FilesIcon {
-    icon: Arc<gpui::ExternalDragIcon>,
+    icon: Arc<crate::gpui_compat::ExternalDragIcon>,
     image: Arc<RenderImage>,
 }
 
@@ -418,7 +417,7 @@ impl Shell {
     /// The icon before it is drawn no more.
     fn show_files_icon(
         &mut self,
-        icon: gpui::ExternalDragIcon,
+        icon: crate::gpui_compat::ExternalDragIcon,
         name: &str,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -885,7 +884,7 @@ impl Shell {
                 );
             }
             PromiseKeeper::Platform(promise) => {
-                let name_for: gpui::NameFor =
+                let name_for: crate::gpui_compat::NameFor =
                     Arc::new(|folder: &Path, name: &std::ffi::OsStr| free_path(folder, name));
                 let written = promise.write_into(dest.clone(), name_for);
                 cx.spawn_in(window, async move |shell, cx| {

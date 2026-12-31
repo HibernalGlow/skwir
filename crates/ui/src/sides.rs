@@ -25,10 +25,9 @@
 //!   language (what a document lays out, media's controls and time, a
 //!   shortcut) says so on its root (`left_to_right`, `shortcut`).
 
-use gpui::{
-    AbsoluteLength, Bounds, DefiniteLength, Length, Pixels, Point, Styled, Svg, Transformation,
-    size, svg,
-};
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
+use gpui::{AbsoluteLength, Bounds, DefiniteLength, Length, Pixels, Point, Styled, Svg, Transformation, size, svg};
 
 /// A step of gpui's spacing scale, as its named sizes count them: what
 /// `pl_3` pads is `pad_start(step(3.))`, a quarter of the text's size.
@@ -179,33 +178,17 @@ pub trait Sides: Styled + Sized {
         }
     }
 
-    /// Text aligned at its start, where the reading begins, as the element
-    /// is laid out (gpui's `TextAlign::Start`, against the direction it
-    /// inherits): what the window's root says for every text in it
-    /// (`window_direction`).
+    /// gpui-fast has physical alignment, so resolve the reading edge here.
     fn text_start(self) -> Self {
-        self.text_align(gpui::TextAlign::Start)
+        if rtl() { self.text_right() } else { self.text_left() }
     }
 
-    /// Text aligned at its end (a number in a column, a size).
     fn text_end(self) -> Self {
-        self.text_align(gpui::TextAlign::End)
+        if rtl() { self.text_left() } else { self.text_right() }
     }
 
-    /// The window's root: laid out in the window's direction (gpui's
-    /// `LayoutDirection`, which every element inherits: a row's children
-    /// from its right, mirrored), its texts aligned at their start. Left to
-    /// right it says none: that is gpui's own where nothing says one, and
-    /// while nothing does, every element's `Window::layout_direction` is
-    /// answered without a walk of the text styles above it, which a
-    /// direction said at the root would make each one take.
     fn window_direction(self) -> Self {
-        let root = if rtl() {
-            self.layout_direction(gpui::LayoutDirection::RightToLeft)
-        } else {
-            self
-        };
-        root.text_start()
+        self.text_start()
     }
 
     /// The root of what is laid out left to right whatever the window's
@@ -214,7 +197,7 @@ pub trait Sides: Styled + Sized {
     /// media's controls and time, which run so in every language. Its text
     /// is aligned at the left.
     fn left_to_right(self) -> Self {
-        self.layout_direction(gpui::LayoutDirection::LeftToRight)
+        self.layout_direction(crate::gpui_compat::LayoutDirection::LeftToRight)
             .text_left()
     }
 }
@@ -386,20 +369,17 @@ mod tests {
         assert!(!super::rtl());
     }
 
-    /// The window's root says a direction only when mirrored: left to right
-    /// is gpui's own where nothing says one, so it says none there, and
-    /// gpui answers every element's direction without a walk.
     #[test]
-    fn the_root_says_a_direction_only_when_mirrored() {
+    fn the_root_aligns_text_to_the_reading_edge() {
         use super::Sides as _;
         let said = || {
             let mut root = gpui::div().window_direction();
-            gpui::Styled::style(&mut root).text.layout_direction
+            gpui::Styled::style(&mut root).text.text_align
         };
-        assert_eq!(said(), None);
+        assert_eq!(said(), Some(gpui::TextAlign::Left));
         skwir_core::locale::set_chosen(Some(skwir_core::direction::PSEUDO_RTL.into()));
-        assert_eq!(said(), Some(gpui::LayoutDirection::RightToLeft));
+        assert_eq!(said(), Some(gpui::TextAlign::Right));
         skwir_core::locale::set_chosen(None);
-        assert_eq!(said(), None);
+        assert_eq!(said(), Some(gpui::TextAlign::Left));
     }
 }

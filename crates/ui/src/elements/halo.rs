@@ -61,12 +61,6 @@ pub struct OnDisc {
     pub disc: Rc<Cell<Option<(gpui::Point<Pixels>, f32)>>>,
 }
 
-impl IntoElement for OnDisc {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 
 impl Element for OnDisc {
     type RequestLayoutState = ();
@@ -246,12 +240,6 @@ fn blend(from: Hsla, to: Hsla, along: f32) -> Hsla {
     }
 }
 
-impl IntoElement for Halo {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 
 impl Element for Halo {
     type RequestLayoutState = ();

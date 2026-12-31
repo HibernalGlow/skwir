@@ -17,17 +17,12 @@
 //! tag whole, Backspace and Delete take it whole, and the text keeps it as
 //! it is, copied or saved.
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use std::borrow::Cow;
 use std::ops::Range;
 
-use gpui::{
-    App, Bounds, ClipboardItem, Context, CursorStyle, Element, ElementId, ElementInputHandler,
-    Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable, GlobalElementId,
-    InspectorElementId, IntoElement, KeyBinding, LayoutId, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ShapedLine, SharedString, Style,
-    TextRun, UTF16Selection, UnderlineStyle, Window, actions, div, fill, point, prelude::*, px,
-    relative, size,
-};
+use gpui::{App, Bounds, ClipboardItem, Context, CursorStyle, Element, ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable, GlobalElementId, InspectorElementId, IntoElement, KeyBinding, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ShapedLine, SharedString, Style, TextRun, UTF16Selection, UnderlineStyle, Window, actions, div, fill, point, prelude::*, px, relative, size};
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::theme::Theme;
@@ -1775,13 +1770,6 @@ fn scrolled(
     scroll.clamp(px(0.), width + bar - field)
 }
 
-impl IntoElement for TextElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
 
 impl Element for TextElement {
     type RequestLayoutState = ();
@@ -1859,7 +1847,6 @@ impl Element for TextElement {
             background_color: None,
             underline: None,
             strikethrough: None,
-            position: gpui::RunPosition::Baseline,
         };
         let runs = if let Some(marked) = marked_range.as_ref() {
             vec![
@@ -2002,7 +1989,7 @@ impl Element for TextElement {
         let scroll_x = prepaint.scroll_x;
         // A line longer than the field is clipped to it, never drawn over
         // what sits beside the field.
-        window.with_content_mask(Some(gpui::ContentMask::new(bounds)), |window| {
+        window.with_content_mask(Some(gpui::ContentMask { bounds: bounds }), |window| {
             for selection in prepaint.selection.drain(..) {
                 window.paint_quad(selection);
             }
@@ -2317,6 +2304,7 @@ fn styled_runs(run: &TextRun, text: &str, styles: &[(Range<usize>, Paint)]) -> V
 
 #[cfg(test)]
 mod tests {
+    use crate::gpui_compat::KeyBindingCompatExt as _;
     use super::{
         Drawn, Edit, History, MOST_CHARS, Paint, Snapshot, Together, autoscroll_x, by_words,
         changes_nothing, fitted, held, offered, recolored, scrolled, selected_runs, snapped,
@@ -2519,7 +2507,6 @@ mod tests {
             background_color: Some(gpui::red()),
             underline: None,
             strikethrough: None,
-            position: gpui::RunPosition::Baseline,
         };
         let muted = gpui::white();
         let parts: Vec<_> = recolored(vec![run], &(2..5), muted, false)
@@ -2677,7 +2664,6 @@ mod tests {
             background_color: Some(gpui::red()),
             underline: None,
             strikethrough: None,
-            position: gpui::RunPosition::Baseline,
         };
         let (a, b, on) = (gpui::black(), gpui::blue(), gpui::white());
         let runs = selected_runs(vec![run(5, a), run(5, b)], &(3..7), on);
@@ -2702,7 +2688,6 @@ mod tests {
             background_color: None,
             underline: None,
             strikethrough: None,
-            position: gpui::RunPosition::Baseline,
         };
         let key = super::Paint {
             color: Some(gpui::red()),

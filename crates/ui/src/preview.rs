@@ -3,6 +3,8 @@
 //! directories, document pages and seekable video stills via preview plugins,
 //! and a generic card for everything else.
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use crate::sizes::TextSizes;
 use crate::sizes::sized;
 use std::path::{Path, PathBuf};
@@ -20,10 +22,7 @@ use skwir_core::workspace::PaneId;
 use skwir_platform::inspection::limits::Bounds;
 use std::sync::Arc;
 
-use gpui::{
-    AnyElement, Context, DragMoveEvent, FocusHandle, MouseButton, ObjectFit, RenderImage, Window,
-    div, img, prelude::*, px,
-};
+use gpui::{AnyElement, Context, DragMoveEvent, FocusHandle, MouseButton, ObjectFit, RenderImage, Window, div, img, prelude::*, px};
 use skwir_core::entry::keys;
 use skwir_core::scheduler::Priority;
 use skwir_core::{CancelToken, EntryId};
@@ -2086,9 +2085,6 @@ impl PreviewState {
     /// few chunks at a time.
     fn weight(&self) -> usize {
         fn pixels(image: &gpui::RenderImage) -> usize {
-            if let Some(planes) = image.planes() {
-                return planes.bytes.len();
-            }
             (0..image.frame_count())
                 .filter_map(|frame| image.as_bytes(frame))
                 .map(<[u8]>::len)
@@ -2129,9 +2125,12 @@ impl PreviewState {
                     .flatten()
                     .map(|picture| pixels(&picture.image))
                     .sum();
+                #[cfg(feature = "models-3d")]
                 let mesh = display.model.as_ref().map_or(0, |model| {
                     usize::try_from(model.mesh.size_in_bytes()).unwrap_or(usize::MAX)
                 });
+                #[cfg(not(feature = "models-3d"))]
+                let mesh = 0usize;
                 text + vectors + rows + picture + pictures + mesh
             }
             _ => 0,
@@ -8265,7 +8264,12 @@ impl Shell {
     /// size and lay it out again, while a chosen zoom or fit still zooms its
     /// pages.
     pub fn preview_zoom(&mut self, direction: &str, window: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(feature = "models-3d")]
         if self.map_zoom(direction, cx) || self.model_zoom(direction, cx) {
+            return;
+        }
+        #[cfg(not(feature = "models-3d"))]
+        if self.map_zoom(direction, cx) {
             return;
         }
         if matches!(direction, "in" | "out" | "reset") && self.reader_reflows() {
@@ -10753,7 +10757,7 @@ pub(crate) fn picture(
                     let picture = ObjectFit::Contain.get_bounds(bounds, size);
                     let hole = region_bounds(picture, region, (width, height));
                     for part in around(picture, hole) {
-                        window.with_content_mask(Some(gpui::ContentMask::new(part)), |window| {
+                        window.with_content_mask(Some(gpui::ContentMask { bounds: part }), |window| {
                             let _ = window.paint_image(
                                 picture,
                                 picture,

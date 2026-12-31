@@ -5006,9 +5006,6 @@ list_column_owner_description = Показывать владельца кажд
 list_column_rating_description = Показывать звёзды, поставленные каждому файлу, там, где хранятся его заметки.
 
 # draft
-list_column_rating_more = В узкой панели этот столбец уступает место первым.
-
-# draft
 list_column_size_description = Показывать размер файлов.
 
 # draft

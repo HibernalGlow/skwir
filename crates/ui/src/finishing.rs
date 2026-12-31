@@ -31,6 +31,8 @@
 //! that closed, nor with one that failed to open; a shell that has left
 //! takes nothing more (`Shell::leave`).
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -2759,7 +2761,7 @@ const VIEWER_TAG: &str = "viewer";
 /// or a screen reader read. Said once each time the languages move
 /// (`locale::revision`), as the window's language for assistive technology
 /// is (`a11y_language::of_window`): a frame asks it.
-fn window_tag(kind: WindowKind) -> gpui::WindowTag {
+fn window_tag(kind: WindowKind) -> crate::gpui_compat::WindowTag {
     thread_local! {
         static SAID: RefCell<Option<(u64, [gpui::SharedString; 3])>> = const { RefCell::new(None) };
     }
@@ -2799,7 +2801,7 @@ fn window_tag(kind: WindowKind) -> gpui::WindowTag {
         WindowKind::Chooser => (CHOOSER_TAG, dialog),
         WindowKind::Viewer => (VIEWER_TAG, viewer),
     };
-    gpui::WindowTag {
+    crate::gpui_compat::WindowTag {
         tag: tag.into(),
         description,
     }
@@ -2945,7 +2947,7 @@ fn open_window(
             .or(cfg!(target_os = "macos").then_some("top_row")),
     );
     let asks = title_bar.asks();
-    let opened = cx.open_window(
+    let open_task = cx.open_window(
         gpui::WindowOptions {
             window_bounds: Some(opening.bounds),
             display_id: opening.display,
@@ -2957,16 +2959,11 @@ fn open_window(
             app_id: Some(skwir_core::APP_ID.into()),
             window_decorations: Some(asks),
             app_owns_titlebar_drag: asks == gpui::WindowDecorations::Client,
-            // Over the program whose dialog it answers (ADR-141, 9).
-            foreign_parent: choosing
-                .as_ref()
-                .and_then(|c| crate::chooser::foreign_parent(&c.asked().parent_window)),
             // Whether or not it found a parent: where the compositor does
             // not keep a dialog over its asker, a rule naming the tag can.
-            tag: Some(window_tag(kind)),
             ..Default::default()
         },
-        |window, cx| {
+        move |window, cx| {
             cx.new(|cx| {
                 let mut shell = Shell::new(app, id, start, keymap, work, window, cx);
                 // What the window was made asking: not asked again at its
@@ -2985,104 +2982,86 @@ fn open_window(
             })
         },
     );
-    let window = match opened {
-        // The first window drew once Skwir started again in software: the
-        // cache remembers this machine, whose later starts draw in software
-        // at once (`rendering::remember`, a file written apart).
-        Ok(window)
-            if cx.global::<Finishing>().opened == Opened::Never
-                && skwir_platform::rendering::restarted() =>
-        {
-            let remembered = std::thread::Builder::new()
-                .name("skwir-software".into())
-                .spawn(|| {
-                    if let Err(error) = skwir_platform::rendering::remember() {
+    let choosing_some = choosing.is_some();
+    cx.spawn(async move |cx| {
+        let opened = open_task.await;
+        let _ = cx.update(|cx| {
+            let window = match opened {
+                Ok(window)
+                    if cx.global::<Finishing>().opened == Opened::Never
+                        && skwir_platform::rendering::restarted() =>
+                {
+                    let remembered = std::thread::Builder::new()
+                        .name("skwir-software".into())
+                        .spawn(|| {
+                            if let Err(error) = skwir_platform::rendering::remember() {
+                                tracing::warn!("drawing in software not remembered: {error}");
+                            }
+                        });
+                    if let Err(error) = remembered {
                         tracing::warn!("drawing in software not remembered: {error}");
                     }
-                });
-            if let Err(error) = remembered {
-                tracing::warn!("drawing in software not remembered: {error}");
+                    window
+                }
+                Ok(window) => window,
+                Err(error) if cx.global::<Finishing>().opened == Opened::Never => {
+                    #[cfg(target_os = "linux")]
+                    if std::env::var_os(skwir_platform::rendering::SOFTWARE).is_none() {
+                        tracing::warn!("the window could not open ({error:#}): starting again in software");
+                        let failed = skwir_platform::rendering::start_again_in_software();
+                        tracing::error!("could not start again in software: {failed}");
+                    }
+                    panic!("open window: {error:#}")
+                }
+                Err(error) => {
+                    tracing::error!("a window could not open: {error:#}");
+                    let app = Arc::clone(&cx.global::<Finishing>().app);
+                    if let Err(error) = app.close_window(id) {
+                        tracing::warn!("a window that did not open closes: {error:#}");
+                    }
+                    return;
+                }
+            };
+            tracing::debug!(
+                ms = first_frame.from.elapsed().as_millis() as u64,
+                after = first_frame.after,
+                "window opened"
+            );
+            let state = cx.global_mut::<Finishing>();
+            state.opened = state.opened.max(if choosing_some || kind != WindowKind::Own {
+                Opened::Apart
+            } else {
+                Opened::Own
+            });
+            ENDED_UNASKED.store(false, Ordering::Release);
+            if state.app.workspace.read().window(id).is_none() {
+                tracing::debug!("a window went as it was made");
+                let _ = window.update(cx, |_, window, _| window.remove_window());
+                return;
             }
-            window
-        }
-        Ok(window) => window,
-        // At start, nothing can go on without it.
-        Err(error) if cx.global::<Finishing>().opened == Opened::Never => {
-            // No GPU could draw it (one too old for what gpui asks, issue
-            // #34): once, Skwir starts again in place, drawing in software
-            // (`rendering`); where the cache remembers that, or the user
-            // asked, it already does. What failed then is said as before.
-            // Only where nothing asked otherwise: a user's own value (`0`
-            // included, which keeps software out) or Skwir's own (started
-            // again, or remembered) says what failed as before.
-            #[cfg(target_os = "linux")]
-            if std::env::var_os(skwir_platform::rendering::SOFTWARE).is_none() {
-                tracing::warn!("the window could not open ({error:#}): starting again in software");
-                let failed = skwir_platform::rendering::start_again_in_software();
-                tracing::error!("could not start again in software: {failed}");
+            state.windows.push((id, window));
+            if state.shown.take().is_some() {
+                state.work.borrow().present(None);
             }
-            panic!("open window: {error:#}")
-        }
-        Err(error) => {
-            tracing::error!("a window could not open: {error:#}");
-            // Out of the core: it would stay the active window, and be
-            // asked to open again at every wake (the last one stays).
-            let app = Arc::clone(&cx.global::<Finishing>().app);
-            if let Err(error) = app.close_window(id) {
-                tracing::warn!("a window that did not open closes: {error:#}");
-            }
-            return false;
-        }
-    };
-    tracing::debug!(
-        ms = first_frame.from.elapsed().as_millis() as u64,
-        after = first_frame.after,
-        "window opened"
-    );
-    let state = cx.global_mut::<Finishing>();
-    state.opened = state
-        .opened
-        .max(if choosing.is_some() || kind != WindowKind::Own {
-            Opened::Apart
-        } else {
-            Opened::Own
-        });
-    // A request that came as the program ended unasked opened this: it
-    // was asked after all.
-    ENDED_UNASKED.store(false, Ordering::Release);
-    // Gone as it was made: another program closed its dialog meanwhile,
-    // which the window answers as it is made (`Shell::answer_dialog`), its
-    // core window going with it. It left before it was up: never one of the
-    // windows up, and gpui lets go of it now.
-    if state.app.workspace.read().window(id).is_none() {
-        tracing::debug!("a window went as it was made");
-        let _ = window.update(cx, |_, window, _| window.remove_window());
-        return true;
-    }
-    state.windows.push((id, window));
-    if state.shown.take().is_some() {
-        state.work.borrow().present(None);
-    }
-    let _ = window.update(cx, |shell, window, cx| {
-        // Saving for another program, the name it is saved under takes the
-        // keyboard; else the files.
-        if !shell.chooser_focus(window, cx) && !shell.viewer_focus(window, cx) {
-            window.focus(&shell.ui().focus, cx);
-        }
-        cx.activate(true);
-        if token.is_some() {
-            window.activate_window_with_token(token.as_deref());
-        }
-        // Opened for what runs: Activity shows it, once the strip it opens
-        // above is laid out.
-        if activity {
-            cx.on_next_frame(window, |shell, window, cx| {
-                if !shell.activity_open() {
-                    shell.toggle_activity(&serde_json::json!({}), window, cx);
+            let _ = window.update(cx, |shell, window, cx| {
+                if !shell.chooser_focus(window, cx) && !shell.viewer_focus(window, cx) {
+                    window.focus(&shell.ui().focus, cx);
+                }
+                cx.activate(true);
+                if token.is_some() {
+                    window.activate_window_with_token(token.as_deref());
+                }
+                if activity {
+                    cx.on_next_frame(window, |shell, window, cx| {
+                        if !shell.activity_open() {
+                            shell.toggle_activity(&serde_json::json!({}), window, cx);
+                        }
+                    });
                 }
             });
-        }
-    });
+        });
+    })
+    .detach();
     true
 }
 

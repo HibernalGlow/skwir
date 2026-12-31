@@ -11,6 +11,8 @@
 //! the window's: what it is written in is not known (a file's name), or
 //! not yet said to the reader (a document's own `lang`).
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use std::cell::RefCell;
 
 use gpui::{SharedString, Window};
@@ -43,7 +45,7 @@ pub fn of_window() -> SharedString {
 /// tag shared rather than made (`of_window`); gpui puts it on the tree's
 /// root (patch 0073) only while a reader listens.
 pub fn apply(window: &mut Window) {
-    window.set_a11y_language(Some(of_window()));
+    window.set_a11y_language(Some(of_window().to_string()));
 }
 
 #[cfg(test)]

@@ -13,14 +13,12 @@
 //! would let a seam of what is behind through. The straight edges are a
 //! path on whole device pixels, where quads are drawn.
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use gpui::{
-    AnyElement, App, Bounds, ContentMask, Corners, Element, ElementId, FillOptions, FillRule,
-    GlobalElementId, Hsla, InspectorElementId, IntoElement, LayoutId, PathBuilder, PathStyle,
-    Pixels, Rems, Window, point, px, size,
-};
+use gpui::{AnyElement, App, Bounds, ContentMask, Corners, Element, ElementId, FillOptions, FillRule, GlobalElementId, Hsla, InspectorElementId, IntoElement, LayoutId, PathBuilder, PathStyle, Pixels, Rems, Window, point, px, size};
 
 /// Where the parts of an area are this frame: written as they are laid
 /// out, read as the area paints.
@@ -107,21 +105,7 @@ pub struct Hole {
     child: AnyElement,
 }
 
-impl IntoElement for Ground {
-    type Element = Self;
 
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
-impl IntoElement for Hole {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
 
 impl Element for Ground {
     type RequestLayoutState = ();
@@ -277,7 +261,7 @@ fn paint_around(
         Err(error) => tracing::warn!("cannot shape an area's ground: {error}"),
     }
     for (_, square) in squares {
-        window.with_content_mask(Some(ContentMask::new(square)), |window| {
+        window.with_content_mask(Some(ContentMask { bounds: square }), |window| {
             window.paint_quad(gpui::fill(bounds, color).corner_radii(corners));
         });
     }

@@ -14,6 +14,11 @@
     clippy::ignored_unit_patterns
 )]
 
+#[allow(dead_code)]
+pub(crate) mod gpui_compat;
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
+
 mod a11y_language;
 mod about;
 mod activity;
@@ -80,7 +85,24 @@ pub mod menu;
 #[cfg(any(target_os = "macos", test))]
 mod menu_bar;
 pub mod modal;
+#[cfg(feature = "models-3d")]
 mod model_preview;
+#[cfg(not(feature = "models-3d"))]
+mod model_preview {
+    use gpui::{AnyElement, IntoElement as _, div};
+
+    pub type ModelState = ();
+
+    pub(crate) fn tools(_bar: &mut crate::preview_bar::Bar, _shell: &crate::shell::Shell) {}
+
+    pub(crate) fn content(
+        _shell: &crate::shell::Shell,
+        _display: &crate::inspector::Display,
+        _theme: &crate::theme::Theme,
+    ) -> AnyElement {
+        div().into_any_element()
+    }
+}
 mod name_lines;
 mod nav_menu;
 mod note_popover;

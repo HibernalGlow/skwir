@@ -1,10 +1,10 @@
 //! Embedded playback controls. Only the session manager touches media I/O.
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use crate::sizes::TextSizes;
 use crate::sizes::sized;
 use crate::{preview::PreviewContent, shell::Shell, theme::Theme, toolbar::Button};
-use gpui::{
-    AnimationExt, AnyElement, Context, FocusHandle, RenderImage, Window, div, prelude::*, px,
-};
+use gpui::{AnimationExt, AnyElement, Context, FocusHandle, RenderImage, Window, div, prelude::*, px};
 use skwir_core::media::{Control, Frame, MediaSession, Playback};
 use skwir_core::words;
 use skwir_core::words::Words;
@@ -137,11 +137,6 @@ impl Recycled {
         let mut held = Vec::new();
         for frame in self.0.drain(..) {
             match Arc::try_unwrap(frame) {
-                Ok(image) if image.planes().is_some() => {
-                    if let Some(planes) = image.into_planes() {
-                        session.recycle(planes.bytes);
-                    }
-                }
                 Ok(image) => {
                     for frame in image.into_frames() {
                         session.recycle(frame.into_buffer().into_raw());
@@ -1015,46 +1010,20 @@ pub(crate) fn film_frame(
     }
 }
 
-/// A frame of a film as a picture for GPUI, its buffer moved in without a
-/// copy: BGRA, which GPUI draws as it is, or the decoder's planes, which
-/// the window converts as it draws them (ADR-180; the worker sends them
-/// only to a window that does, `media_accepts`).
+/// gpui-fast accepts packed BGRA frames. Ask the decoder for that layout
+/// and reject an unexpected planar frame instead of treating it as RGBA.
 pub(crate) fn frame_image(frame: Frame) -> Option<(Arc<RenderImage>, u32, u32)> {
-    use skwir_core::media::{Layout, Matrix};
+    if !matches!(frame.layout, skwir_core::media::Layout::Bgra) {
+        return None;
+    }
     let (width, height) = (frame.width, frame.height);
-    let image = match frame.layout {
-        Layout::Bgra => {
-            let buffer = image::RgbaImage::from_raw(width, height, frame.bytes)?;
-            RenderImage::new(smallvec::SmallVec::from_buf([image::Frame::new(buffer)]))
-        }
-        Layout::Nv12 { matrix, full_range } => {
-            let planes = gpui::PlanarImage {
-                width,
-                height,
-                bytes: frame.bytes,
-                matrix: match matrix {
-                    Matrix::Bt601 => gpui::YuvMatrix::Bt601,
-                    Matrix::Bt709 => gpui::YuvMatrix::Bt709,
-                    Matrix::Bt2020 => gpui::YuvMatrix::Bt2020,
-                },
-                full_range,
-            };
-            if !planes.is_whole() {
-                return None;
-            }
-            RenderImage::planar(planes)
-        }
-    };
+    let buffer = image::RgbaImage::from_raw(width, height, frame.bytes)?;
+    let image = RenderImage::new(smallvec::SmallVec::from_buf([image::Frame::new(buffer)]));
     Some((Arc::new(image), width, height))
 }
 
-/// What the window draws a film's frames from, asked of the player as it
-/// is opened (ADR-180): the decoder's planes where its renderer converts
-/// them, BGRA elsewhere.
-pub(crate) fn media_accepts(window: &gpui::Window) -> skwir_core::media::Accepts {
-    skwir_core::media::Accepts {
-        planar: window.draws_planar_images(),
-    }
+pub(crate) fn media_accepts(_window: &gpui::Window) -> skwir_core::media::Accepts {
+    skwir_core::media::Accepts { planar: false }
 }
 
 /// One phase of dragging a seek bar's knob, for the panel's player and the
@@ -1277,7 +1246,7 @@ pub(crate) fn volume_control(
     let wheel = cx.listener(move |this, event: &gpui::ScrollEvent, window, cx| {
         this.volume_wheel(of, event, window, cx);
     });
-    let figures = gpui::FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)]));
+    let figures = gpui::FontFeatures::new([(gpui::FontFeatureTag::expect_valid(*b"tnum"), 1)]);
     div()
         .flex()
         .flex_col()

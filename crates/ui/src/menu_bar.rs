@@ -27,6 +27,8 @@
 //! cannot act now is dimmed (`enabled`), by its keys' conditions on the
 //! active pane, as Skwir's own menus leave it out.
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use skwir_core::App;
 use skwir_core::command::Topic;
 use skwir_core::words;

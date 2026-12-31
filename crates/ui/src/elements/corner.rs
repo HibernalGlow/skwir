@@ -26,13 +26,6 @@ pub fn corner(child: impl IntoElement) -> Corner {
     }
 }
 
-impl IntoElement for Corner {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
 
 /// The room left between the label and the area's edges, in rems.
 const GAP: f32 = 0.25;

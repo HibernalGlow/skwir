@@ -1826,9 +1826,6 @@ list_column_matched_description = Numa pesquisa de palavras em ficheiros, mostra
 list_column_rating_description = Mostrar as estrelas dadas a cada ficheiro, onde as suas anotações são guardadas.
 
 # draft
-list_column_rating_more = É a primeira coluna a ceder num painel estreito.
-
-# draft
 list_column_size_description = Mostrar o tamanho dos ficheiros.
 
 # draft

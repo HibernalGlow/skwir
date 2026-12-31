@@ -5003,9 +5003,6 @@ list_column_owner_description = Mostrar quem é o dono de cada item.
 list_column_rating_description = Mostrar as estrelas dadas a cada arquivo, onde suas anotações são guardadas.
 
 # draft
-list_column_rating_more = É a primeira coluna a ceder em um painel estreito.
-
-# draft
 list_column_size_description = Mostrar o tamanho dos arquivos.
 
 # draft

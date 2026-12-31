@@ -10,6 +10,8 @@
 //! from agents asks first, in a modal of the dialog. Which folders are on
 //! this computer is looked up on a worker.
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use crate::sides::Sides;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -17,11 +19,7 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
-use gpui::{
-    AnyElement, App, ClickEvent, Context, Entity, FocusHandle, Focusable, KeyDownEvent,
-    MouseButton, MouseDownEvent, ScrollStrategy, SharedString, Subscription,
-    UniformListScrollHandle, Window, div, prelude::*, px,
-};
+use gpui::{AnyElement, App, ClickEvent, Context, Entity, FocusHandle, Focusable, KeyDownEvent, MouseButton, MouseDownEvent, ScrollStrategy, SharedString, Subscription, UniformListScrollHandle, Window, div, prelude::*, px};
 use skwir_core::command::Invocation;
 use skwir_core::exclusions::{
     CATEGORIES_KEY, Catalog, ENTRIES_KEY, LEGACY_FOLDERS_KEY, LEGACY_MARKER_KEY, Legacy, Names,
@@ -1068,7 +1066,7 @@ impl SettingsView {
             div()
                 .id("exclusions-said")
                 .role(gpui::Role::Status)
-                .aria_live(gpui::Live::Polite)
+                .aria_live(crate::gpui_compat::Live::Polite)
                 .when(self.a11y, |d| d.aria_label(said.clone()))
                 .flex_none()
                 .mx_6()

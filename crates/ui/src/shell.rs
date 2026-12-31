@@ -1,6 +1,8 @@
 //! The shell entity: owns the window's UI state (per pane and global),
 //! routes every command, and wakes only when the core signals new events.
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use crate::sizes::TextSizes;
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -9,10 +11,7 @@ mod planning;
 use std::sync::Arc;
 use std::time::Instant;
 
-use gpui::{
-    ClipboardItem, Context, Entity, FocusHandle, IntoElement, Subscription, Window, div,
-    prelude::*, px,
-};
+use gpui::{ClipboardItem, Context, Entity, FocusHandle, IntoElement, Subscription, Window, div, prelude::*, px};
 use skwir_core::app::NotifyLevel;
 use skwir_core::command::{InDialogs, Invocation, Outcome};
 use skwir_core::fs::reach::Reads;
@@ -393,6 +392,9 @@ pub struct Preferences {
     pub grid_pack_folders: bool,
     /// `ui.grid_fill`: thumbnails cropped to their box.
     pub grid_fill: bool,
+    /// `ui.grid_hide_empty_captions`: omit chosen grid caption lines that
+    /// have no value for an entry.
+    pub grid_hide_empty_captions: bool,
     pub swimlanes_show_paths: bool,
     pub swimlanes_scroll_names: bool,
     /// `ui.swimlanes_search_expand`: expand subfolders in Swimlanes search results.
@@ -470,6 +472,7 @@ impl Default for Preferences {
             friendly_dates: true,
             grid_pack_folders: false,
             grid_fill: false,
+            grid_hide_empty_captions: false,
             swimlanes_show_paths: true,
             swimlanes_scroll_names: true,
             swimlanes_search_expand: false,
@@ -946,6 +949,8 @@ pub struct Shell {
     pub(crate) viewer: Option<crate::viewer::Viewer>,
     /// Another application's cut this window pastes (ADR-062).
     pub(crate) pasting: crate::clipboard::Pasting,
+    #[cfg(feature = "desktop-host")]
+    pub(crate) idle_inhibit: std::cell::RefCell<skwir_platform::idle_inhibit::IdleInhibit>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -1277,6 +1282,8 @@ impl Shell {
             chooser: None,
             viewer: None,
             pasting: crate::clipboard::Pasting::default(),
+            #[cfg(feature = "desktop-host")]
+            idle_inhibit: std::cell::RefCell::new(skwir_platform::idle_inhibit::IdleInhibit::new()),
             _subscriptions: subs,
         };
         shell.sync_tabs(window, cx);
@@ -3376,6 +3383,15 @@ impl Shell {
         crate::settings::remember(self, crate::settings::GRID_FILL_KEY, on, cx);
     }
 
+    /// `ui.grid_hide_empty_captions`: hide empty caption lines under grid
+    /// names, saved as the dialog's switch is.
+    fn toggle_grid_hide_empty_captions(&mut self, cx: &mut Context<Self>) {
+        self.prefs.grid_hide_empty_captions = !self.prefs.grid_hide_empty_captions;
+        cx.notify();
+        let on = self.prefs.grid_hide_empty_captions.to_string();
+        crate::settings::remember(self, crate::settings::GRID_HIDE_EMPTY_CAPTIONS_KEY, on, cx);
+    }
+
     /// `ui.single_click`: toggle single-click open vs double-click open.
     fn toggle_single_click(&mut self, cx: &mut Context<Self>) {
         self.prefs.single_click = !self.prefs.single_click;
@@ -5307,6 +5323,7 @@ impl Shell {
                 cx.notify();
             }
             "grid_fill" => self.toggle_grid_fill(cx),
+            "grid_hide_empty_captions" => self.toggle_grid_hide_empty_captions(cx),
             "swimlanes_show_paths" | "swimlanes_scroll_names" | "swimlanes_search_expand" => {
                 let (value, key) = match name {
                     "swimlanes_show_paths" => (
@@ -5579,6 +5596,7 @@ impl Shell {
                 let delta = args.get("delta").and_then(serde_json::Value::as_i64);
                 self.map_point(delta.map_or(1, |d| d.clamp(-1, 1) as isize), cx);
             }
+            #[cfg(feature = "models-3d")]
             "model_turn" | "model_pan" => {
                 let step = |key| {
                     args.get(key)
@@ -5593,6 +5611,8 @@ impl Shell {
                     self.model_pan(dx, dy, cx);
                 }
             }
+            #[cfg(not(feature = "models-3d"))]
+            "model_turn" | "model_pan" => {}
             "map_open" => self.map_open_external(cx),
             "map_view_fit" => self.map_view_fit(cx),
             "map_view_spread" => self.map_view_spread(cx),
@@ -5739,12 +5759,25 @@ impl Shell {
         let directory = pane.location().and_then(Location::path);
         let show_hidden = pane.sort.show_hidden;
         let entries = match self.presented_ui(pane_id) {
-            Some(ui) => ui
-                .list
-                .sorted
-                .iter()
-                .filter_map(|id| pane.path_of(*id))
-                .collect(),
+            Some(ui) => {
+                let from_view = ui
+                    .views
+                    .get(ui.view_id)
+                    .and_then(|view| view.visual_order())
+                    .map(|ids| {
+                        ids.into_iter()
+                            .filter_map(|id| pane.path_of(id))
+                            .collect::<Vec<_>>()
+                    })
+                    .filter(|paths| !paths.is_empty());
+                from_view.unwrap_or_else(|| {
+                    ui.list
+                        .sorted
+                        .iter()
+                        .filter_map(|id| pane.path_of(*id))
+                        .collect()
+                })
+            }
             None => Vec::new(),
         };
         crate::embed::PaneListingContext {
@@ -5776,7 +5809,8 @@ impl Shell {
                 if it.next().is_some() {
                     return None;
                 }
-                p.location_of(id).or_else(|| p.path_of(id).map(Location::from_path))
+                p.location_of(id)
+                    .or_else(|| p.path_of(id).map(Location::from_path))
             })
         }
         .or_else(|| {
@@ -5864,7 +5898,9 @@ impl Shell {
         let prev = cx.global::<Theme>();
         let was_colors = (prev.is_dark, prev.bg, prev.surface, prev.accent);
         let was = (prev.families(), prev.sizes);
-        let theme = if self.embedded && let Some(host) = crate::desktop_style::host_palette() {
+        let theme = if self.embedded
+            && let Some(host) = crate::desktop_style::host_palette()
+        {
             Theme::resolve_with_host(&self.app, &host, cx.text_system())
         } else {
             let appearance = if self.embedded {
@@ -6070,6 +6106,8 @@ impl Shell {
             self.prefs.grid_pack_folders =
                 self.switch(crate::settings::GRID_PACK_FOLDERS_KEY, false);
             self.prefs.grid_fill = self.switch(crate::settings::GRID_FILL_KEY, false);
+            self.prefs.grid_hide_empty_captions =
+                self.switch(crate::settings::GRID_HIDE_EMPTY_CAPTIONS_KEY, false);
             self.prefs.swimlanes_show_paths =
                 self.switch(crate::settings::SWIMLANES_SHOW_PATHS_KEY, true);
             self.prefs.swimlanes_scroll_names =
@@ -6843,10 +6881,18 @@ pub(crate) struct FirstFrame {
 
 /// Whether `window` turns 3D models (`Shell::draws_meshes`).
 fn turns_models(window: &Window) -> bool {
-    window.draws_meshes()
-        && !window
-            .gpu_specs()
-            .is_some_and(|specs| specs.is_software_emulated)
+    #[cfg(feature = "models-3d")]
+    {
+        window.draws_meshes()
+            && !window
+                .gpu_specs()
+                .is_some_and(|specs| specs.is_software_emulated)
+    }
+    #[cfg(not(feature = "models-3d"))]
+    {
+        let _ = window;
+        false
+    }
 }
 
 /// The draggable edge a split's second pane has at its start: its left edge
@@ -6943,27 +6989,25 @@ impl Render for Shell {
         // Where the keyboard is, for what this frame draws of it.
         self.keys_found(window, cx);
         // What of the title bar skwir draws, read before anything is
-        // built: the rows that hold the window's tools hold its buttons
-        // (ADR-138).
-        // While the compositor has not answered what was asked, what depends
-        // on the decorations stays the last answer's: the setting it answered
-        // (`Window::decorations_pending`, `Frame::answered`); fullscreen,
-        // tiling and the buttons are read anew.
-        let pending = window.decorations_pending();
-        let asked = if pending {
-            self.title_bar.answered
-        } else {
-            self.prefs.title_bar
-        };
-        self.title_bar = crate::title_bar::Frame::of(asked, window, cx);
-        if !pending {
+        // built: isolated behind `desktop-host` and disabled in `embedded`
+        // mode (NSH-90).
+        #[cfg(feature = "desktop-host")]
+        if !self.embedded {
+            let asked = self.prefs.title_bar;
+            self.title_bar = crate::title_bar::Frame::of(asked, window, cx);
             let decorations = window.window_decorations();
             crate::settings::show_title_bar(
                 &self.app,
                 crate::title_bar::automatic_now(asked, decorations),
                 crate::title_bar::refused(asked, decorations, crate::title_bar::is_x11(cx)),
-                window.client_decorations_supported(),
+                true,
             );
+        } else {
+            self.title_bar = crate::title_bar::Frame::default();
+        }
+        #[cfg(not(feature = "desktop-host"))]
+        {
+            self.title_bar = crate::title_bar::Frame::default();
         }
         // One frame of map tiles per window frame, whatever maps it draws:
         // what the last frame's maps asked for is kept, the rest cancelled

@@ -181,10 +181,7 @@ fn load_categories(dict_dir: &Path, label_files: &[PathBuf]) -> Categories {
     for path in label_files {
         load_supplement_file(path, &mut map);
     }
-    Categories::new(
-        map.into_iter()
-            .map(|(tag, cat)| (tag, cat.to_owned())),
-    )
+    Categories::new(map.into_iter().map(|(tag, cat)| (tag, cat.to_owned())))
 }
 
 fn load_ptilo_dictionaries(dict_dir: &Path, map: &mut HashMap<String, &'static str>) {
@@ -321,15 +318,18 @@ fn load_supplement_json(text: &str, map: &mut HashMap<String, &'static str>) {
         else {
             continue;
         };
-        let cat = obj.get("category").or_else(|| obj.get("type")).and_then(|v| {
-            if let Some(s) = v.as_str() {
-                resolve_raw_category(s)
-            } else if let Some(n) = v.as_i64() {
-                danbooru_numeric_category(&n.to_string())
-            } else {
-                None
-            }
-        });
+        let cat = obj
+            .get("category")
+            .or_else(|| obj.get("type"))
+            .and_then(|v| {
+                if let Some(s) = v.as_str() {
+                    resolve_raw_category(s)
+                } else if let Some(n) = v.as_i64() {
+                    danbooru_numeric_category(&n.to_string())
+                } else {
+                    None
+                }
+            });
         if let Some(cat) = cat {
             merge_category(map, tag, cat);
         }
@@ -518,11 +518,26 @@ mod tests {
             "review:character-conflict",
         ];
 
-        assert_eq!(tag_categories::category("eh:artist:deadflow"), Some("artist"));
-        assert_eq!(tag_categories::category("copyright:vocaloid"), Some("copyright"));
-        assert_eq!(tag_categories::category("eh:parody:blue_archive"), Some("copyright"));
-        assert_eq!(tag_categories::category("character:hatsune_miku"), Some("character"));
-        assert_eq!(tag_categories::category("eh:character:星奈 (蔚蓝档案)"), Some("character"));
+        assert_eq!(
+            tag_categories::category("eh:artist:deadflow"),
+            Some("artist")
+        );
+        assert_eq!(
+            tag_categories::category("copyright:vocaloid"),
+            Some("copyright")
+        );
+        assert_eq!(
+            tag_categories::category("eh:parody:blue_archive"),
+            Some("copyright")
+        );
+        assert_eq!(
+            tag_categories::category("character:hatsune_miku"),
+            Some("character")
+        );
+        assert_eq!(
+            tag_categories::category("eh:character:星奈 (蔚蓝档案)"),
+            Some("character")
+        );
         assert_eq!(tag_categories::category("rating:explicit"), Some("meta"));
         assert_eq!(tag_categories::category("general:hetero"), Some("general"));
         assert_eq!(tag_categories::category("general:toes"), Some("general"));
@@ -537,7 +552,10 @@ mod tests {
         ];
         let hetero_color = colors.of_given("general:hetero", &given);
         let toes_color = colors.of_given("general:toes", &given);
-        assert_eq!(hetero_color, toes_color, "all general tags must share one category color");
+        assert_eq!(
+            hetero_color, toes_color,
+            "all general tags must share one category color"
+        );
         assert_eq!(
             hetero_color,
             tag_categories::category_color_index("general")
@@ -561,7 +579,10 @@ mod tests {
             };
             buckets.entry((rank, cat)).or_default().push(tag);
         }
-        assert!(buckets.len() >= 6, "expected multiple category buckets: {buckets:?}");
+        assert!(
+            buckets.len() >= 6,
+            "expected multiple category buckets: {buckets:?}"
+        );
         for ((_, cat), items) in &buckets {
             eprintln!("  [{cat}] ({}) -> {:?}", items.len(), items);
         }

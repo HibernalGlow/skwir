@@ -193,12 +193,6 @@ pub struct Prepainted {
     labels: Vec<(Bounds<Pixels>, ShapedLine)>,
 }
 
-impl IntoElement for TerminalGrid {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 
 fn style_font(font: &Font, attrs: Attrs) -> Font {
     let mut font = font.clone();
@@ -260,7 +254,6 @@ impl TerminalGrid {
                 thickness: px(1.),
                 color: Some(color),
             }),
-            position: gpui::RunPosition::default(),
         }
     }
 
@@ -565,7 +558,7 @@ impl Element for TerminalGrid {
             },
             cx,
         );
-        window.with_content_mask(Some(gpui::ContentMask::new(bounds)), |window| {
+        window.with_content_mask(Some(gpui::ContentMask { bounds: bounds }), |window| {
             for (bounds, color) in frame.backgrounds.drain(..) {
                 window.paint_quad(gpui::fill(bounds, color));
             }

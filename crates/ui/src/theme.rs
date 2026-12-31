@@ -145,6 +145,8 @@
 //! token is derived here, or kept (`Kept`) when no desktop's colors
 //! change what it means; never a literal beside the others.
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use gpui::{Global, Hsla, SharedString, WindowAppearance, rgb};
 use skwir_platform::mime::Kind;
 
@@ -1587,11 +1589,7 @@ impl Theme {
         Self::finish_resolve(app, theme, text)
     }
 
-    fn finish_resolve(
-        app: &skwir_core::App,
-        mut theme: Self,
-        text: &gpui::TextSystem,
-    ) -> Self {
+    fn finish_resolve(app: &skwir_core::App, mut theme: Self, text: &gpui::TextSystem) -> Self {
         theme.code = crate::code_preview::CodeTheme::chosen(app, theme.is_dark);
         // Default is the palette's own code theme, where it has one for
         // the look code is drawn in.

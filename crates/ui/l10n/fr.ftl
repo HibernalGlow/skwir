@@ -4986,9 +4986,6 @@ list_column_owner_description = Afficher le propriétaire de chaque élément.
 list_column_rating_description = Afficher les étoiles données à chaque fichier, là où ses annotations sont gardées.
 
 # draft
-list_column_rating_more = C’est la première colonne à céder la place dans un panneau étroit.
-
-# draft
 list_column_size_description = Afficher la taille des fichiers.
 
 # draft

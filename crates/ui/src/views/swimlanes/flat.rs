@@ -1,4 +1,6 @@
 //! The ungrouped search grid. Arrivals and selection stay in pane order.
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use super::*;
 use crate::elements::uniform_grid::{TileHeights, uniform_grid};
 use crate::views::groups::Tile;
@@ -148,7 +150,7 @@ impl SwimlanesView {
                 this.drop_external(paths.paths(), window, cx);
             }))
             .on_drop(
-                cx.listener(move |this, promised: &gpui::PromisedFiles, window, cx| {
+                cx.listener(move |this, promised: &crate::gpui_compat::PromisedFiles, window, cx| {
                     this.activate_pane(pane, cx);
                     this.drop_promised_external(promised, window, cx);
                 }),

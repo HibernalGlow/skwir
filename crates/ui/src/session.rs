@@ -12,6 +12,8 @@
 //! The shell keeps a copy and writes it only when it differs, so ordinary
 //! frames neither touch the settings lock nor bump its revision.
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use crate::shell::Shell;
 
 pub const SESSION_KEY: &str = "ui.session";

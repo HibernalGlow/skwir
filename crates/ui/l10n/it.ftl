@@ -4994,9 +4994,6 @@ list_column_owner_description = Mostra a chi appartiene ogni elemento.
 list_column_rating_description = Mostra le stelle assegnate a ogni file, dove sono conservate le sue annotazioni.
 
 # draft
-list_column_rating_more = È la prima colonna a cedere il posto in un riquadro stretto.
-
-# draft
 list_column_size_description = Mostra la dimensione dei file.
 
 # draft

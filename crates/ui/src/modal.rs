@@ -3,14 +3,13 @@
 //! its keys stay in it, the window of rows a long picker list shows, and
 //! the box of rows a dialog lists.
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use crate::sizes::TextSizes;
 use std::ops::Range;
 use std::rc::Rc;
 
-use gpui::{
-    AnyElement, App, Context, Div, FocusHandle, Focusable, KeyContext, MouseButton, ScrollHandle,
-    SharedString, Stateful, UniformListScrollHandle, Window, deferred, div, point,
-};
+use gpui::{AnyElement, App, Context, Div, FocusHandle, Focusable, KeyContext, MouseButton, ScrollHandle, SharedString, Stateful, UniformListScrollHandle, Window, deferred, div, point};
 use gpui::{prelude::*, px};
 
 use crate::elements::scrollbar::{self, Scrolls};
@@ -695,6 +694,7 @@ pub fn scrolled(
                     gpui::ScrollDelta::Pixels(_) => {
                         -f32::from(event.delta.pixel_delta(line).y) / f32::from(line)
                     }
+                    gpui::ScrollDelta::Pages(pages) => -pages.y * 3.0,
                 };
                 if let Some(picker) = find(shell) {
                     picker.wheel(turned, len, rows);

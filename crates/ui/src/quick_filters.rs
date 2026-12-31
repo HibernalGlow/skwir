@@ -1025,7 +1025,8 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
         row = row.child(label(
             words!(
                 quick_filters_category = "Category",
-                note = "A heading of the Quick filters bar, before the tag categories the files have."
+                note =
+                    "A heading of the Quick filters bar, before the tag categories the files have."
             )
             .say(),
         ));
@@ -1091,7 +1092,8 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
         row = row.child(label(
             words!(
                 quick_filters_aesthetic = "Aesthetic",
-                note = "A heading of the Quick filters bar, before aesthetic score threshold pills."
+                note =
+                    "A heading of the Quick filters bar, before aesthetic score threshold pills."
             )
             .say(),
         ));
@@ -1154,7 +1156,10 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
             );
         }
     }
-    if offer.is_empty() && active_color.is_none() && shell.ui().list.color_filter.counts().is_empty() {
+    if offer.is_empty()
+        && active_color.is_none()
+        && shell.ui().list.color_filter.counts().is_empty()
+    {
         row = row.child(said(why_empty(quick)));
     } else if quick.files.unknown > 0 {
         // What the details still read may offer more.
@@ -1414,8 +1419,14 @@ mod tests {
         assert_eq!(
             offered.aesthetic,
             vec![
-                Count { value: 80, files: 1 },
-                Count { value: 60, files: 2 },
+                Count {
+                    value: 80,
+                    files: 1
+                },
+                Count {
+                    value: 60,
+                    files: 2
+                },
             ]
         );
     }

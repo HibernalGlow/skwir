@@ -10,6 +10,8 @@
 //! - Cards support `Compact` (left thumbnail) and `Gallery` (top large thumbnail)
 //!   layouts across 5 zoom steps (`SWIMLANES_ZOOMS`), reusing `GridView` cover helpers.
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 mod bar;
 mod card;
 mod column;
@@ -25,10 +27,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::{
-    AnyElement, Context, ExternalPaths, ScrollHandle, ScrollStrategy, UniformListScrollHandle,
-    Window, div, prelude::*,
-};
+use gpui::{AnyElement, Context, ExternalPaths, ScrollHandle, ScrollStrategy, UniformListScrollHandle, Window, div, prelude::*};
 use skwir_core::command::Invocation;
 use skwir_core::{EntryId, Location, SortKey};
 
@@ -649,6 +648,22 @@ impl PaneView for SwimlanesView {
         Some(self.last_max_depth)
     }
 
+    fn visual_order(&self) -> Option<Vec<EntryId>> {
+        if self.mode != DrawnMode::Columns || self.drawn.is_empty() {
+            return None;
+        }
+        let mut seen = std::collections::HashSet::new();
+        let mut ordered = Vec::new();
+        for col in self.drawn.iter() {
+            for &id in col.ids.iter() {
+                if seen.insert(id) {
+                    ordered.push(id);
+                }
+            }
+        }
+        (!ordered.is_empty()).then_some(ordered)
+    }
+
     fn scroll_anchor(&self) -> Option<(usize, f32)> {
         if self.mode != DrawnMode::FlatGrid {
             return None;
@@ -971,7 +986,7 @@ impl PaneView for SwimlanesView {
                 this.drop_external(paths.paths(), window, cx);
             }))
             .on_drop(
-                cx.listener(move |this, promised: &gpui::PromisedFiles, window, cx| {
+                cx.listener(move |this, promised: &crate::gpui_compat::PromisedFiles, window, cx| {
                     this.activate_pane(pane, cx);
                     this.drop_promised_external(promised, window, cx);
                 }),

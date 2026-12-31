@@ -1,79 +1,62 @@
-//! Expanded Properties keeps pins in sidebar order, ahead of the remaining
-//! categories. A suggestion keeps its confidence and its own menu even
-//! when the same tag is pinned.
-use super::{Context, Shell, Theme, div, sized};
+//! Expanded Properties groups each tag row by category, including the
+//! dedicated Pinned Tags row. Input order is preserved inside each category.
+use super::{Context, Shell, TagKind, Theme, div, sized};
 use crate::sizes::TextSizes;
 use gpui::prelude::*;
 use skwir_core::tag_categories as categories;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Kind {
-    Manual,
-    Ai(Option<f64>),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
 struct Tag<'a> {
     name: &'a str,
-    kind: Kind,
+    kind: TagKind,
 }
 
 #[derive(Debug, PartialEq)]
 enum Group {
-    Pinned,
     Plain,
     Category(Option<&'static str>),
 }
 
-/// Bucket once, retaining file order within each category. No headings
-/// when the remaining tags have no categories.
+/// Bucket once, retaining input order within each category. No headings
+/// when the row has no categorized tags.
 fn groups<'a>(
-    tags: impl Iterator<Item = (&'a str, Kind)>,
-    rank: impl Fn(&str) -> Option<usize>,
+    tags: impl Iterator<Item = (&'a str, TagKind)>,
     category: impl Fn(&str) -> Option<&'static str>,
 ) -> Vec<(Group, Vec<Tag<'a>>)> {
-    let mut pins = Vec::new();
     let mut buckets = std::collections::BTreeMap::new();
     for (name, kind) in tags {
-        let tag = Tag { name, kind };
-        if let Some(at) = rank(name) {
-            pins.push((at, tag));
-        } else {
-            let cat = category(name);
-            let key = (cat.map_or(usize::MAX, categories::category_rank), cat);
-            buckets.entry(key).or_insert_with(Vec::new).push(tag);
-        }
-    }
-    let mut result = Vec::new();
-    if !pins.is_empty() {
-        pins.sort_by_key(|(at, _)| *at);
-        result.push((
-            Group::Pinned,
-            pins.into_iter().map(|(_, tag)| tag).collect(),
-        ));
+        let cat = category(name);
+        let key = (cat.map_or(usize::MAX, categories::category_rank), cat);
+        buckets
+            .entry(key)
+            .or_insert_with(Vec::new)
+            .push(Tag { name, kind });
     }
     let grouped = buckets.keys().any(|(_, cat)| cat.is_some());
-    for ((_, cat), tags) in buckets {
-        result.push((
-            if grouped {
-                Group::Category(cat)
-            } else {
-                Group::Plain
-            },
-            tags,
-        ));
-    }
-    result
+    buckets
+        .into_iter()
+        .map(|((_, cat), tags)| {
+            (
+                if grouped {
+                    Group::Category(cat)
+                } else {
+                    Group::Plain
+                },
+                tags,
+            )
+        })
+        .collect()
 }
 
 pub(super) fn render<'a>(
     shell: &Shell,
-    tags: impl Iterator<Item = (&'a str, Kind)>,
+    tags: impl Iterator<Item = (&'a str, TagKind)>,
     given: &[(String, usize)],
+    pinned: bool,
     theme: &Theme,
     cx: &mut Context<Shell>,
 ) -> gpui::Div {
-    let groups = groups(tags, |tag| shell.tag_pins.rank(tag), categories::category);
+    let groups = groups(tags, categories::category);
     div()
         .flex()
         .flex_col()
@@ -82,7 +65,6 @@ pub(super) fn render<'a>(
         .gap_2()
         .children(groups.into_iter().map(|(group, tags)| {
             let count = tags.len();
-            let pinned = group == Group::Pinned;
             let chips = div()
                 .flex()
                 .flex_wrap()
@@ -132,11 +114,18 @@ fn chip(
     theme: &Theme,
     cx: &mut Context<Shell>,
 ) -> gpui::Stateful<gpui::Div> {
-    let (id, facet, value, score) = match tag.kind {
-        Kind::Manual => ("detail-tag", "tag", tag.name.to_owned(), None),
-        Kind::Ai(score) => ("detail-ai-tag", "also", format!("ai:{}", tag.name), score),
+    let (id, facet, value, score) = match (pinned, tag.kind) {
+        (true, TagKind::Manual) => ("detail-pinned-tag", "tag", tag.name.to_owned(), None),
+        (true, TagKind::Ai(score)) => (
+            "detail-pinned-ai-tag",
+            "also",
+            format!("ai:{}", tag.name),
+            score,
+        ),
+        (false, TagKind::Manual) => ("detail-tag", "tag", tag.name.to_owned(), None),
+        (false, TagKind::Ai(score)) => ("detail-ai-tag", "also", format!("ai:{}", tag.name), score),
     };
-    let ai = matches!(tag.kind, Kind::Ai(_));
+    let ai = matches!(tag.kind, TagKind::Ai(_));
     let args = serde_json::json!({ "facet": facet, "value": value, "pane": shell.pane });
     let refines = shell.runs_here("query.refine", &args);
     let name = tag.name.to_owned();
@@ -172,90 +161,76 @@ mod tests {
     use super::*;
 
     #[test]
-    fn pins_precede_categories_once_and_unpin_restores_the_file_order() {
-        let items = [
-            "general:rain",
-            "artist:ink",
-            "general:sky",
-            "street",
-            "general:snow",
-        ];
+    fn categories_preserve_input_order_including_pinned_ai_scores() {
         let category = categories::Categories::default();
-        let tmp = tempfile::tempdir().unwrap();
-        let app = skwir_core::App::new(skwir_core::app::AppConfig::ephemeral(tmp.path())).unwrap();
-        let render = |pins: &[&str]| {
-            app.settings.set(
-                skwir_core::metadata::TAG_PINNED_SETTING,
-                toml::Value::try_from(pins).unwrap(),
-            );
-            let pins = crate::tags::TagPins::read(&app);
-            groups(
-                items.into_iter().map(|name| (name, Kind::Manual)),
-                |name| pins.rank(name),
-                |name| category.of(name),
-            )
-            .into_iter()
-            .map(|(group, tags)| {
-                (
-                    group,
-                    tags.into_iter().map(|tag| tag.name).collect::<Vec<_>>(),
-                )
-            })
-            .collect::<Vec<_>>()
-        };
+        let items = [
+            ("general:sky", TagKind::Ai(Some(0.95))),
+            ("artist:ink", TagKind::Manual),
+            ("general:rain", TagKind::Manual),
+            ("street", TagKind::Manual),
+            ("general:snow", TagKind::Ai(None)),
+        ];
+        let grouped = groups(items.into_iter(), |name| category.of(name));
         assert_eq!(
-            render(&["GENERAL:SKY", "artist:ink"]),
+            grouped,
             [
-                (Group::Pinned, vec!["general:sky", "artist:ink"]),
+                (
+                    Group::Category(Some("artist")),
+                    vec![Tag {
+                        name: "artist:ink",
+                        kind: TagKind::Manual,
+                    }],
+                ),
                 (
                     Group::Category(Some("general")),
-                    vec!["general:rain", "general:snow"]
+                    vec![
+                        Tag {
+                            name: "general:sky",
+                            kind: TagKind::Ai(Some(0.95)),
+                        },
+                        Tag {
+                            name: "general:rain",
+                            kind: TagKind::Manual,
+                        },
+                        Tag {
+                            name: "general:snow",
+                            kind: TagKind::Ai(None),
+                        },
+                    ],
                 ),
-                (Group::Category(None), vec!["street"]),
-            ]
-        );
-        assert_eq!(
-            render(&[]),
-            [
-                (Group::Category(Some("artist")), vec!["artist:ink"]),
                 (
-                    Group::Category(Some("general")),
-                    vec!["general:rain", "general:sky", "general:snow"]
+                    Group::Category(None),
+                    vec![Tag {
+                        name: "street",
+                        kind: TagKind::Manual,
+                    }],
                 ),
-                (Group::Category(None), vec!["street"]),
             ]
         );
     }
 
     #[test]
-    fn ungrouped_suggestions_keep_their_scores_and_need_no_empty_headings() {
-        let items = [("rain", Kind::Ai(None)), ("sky", Kind::Ai(Some(0.95)))];
-        let result = groups(
-            items.into_iter(),
-            |tag| (tag == "sky").then_some(0),
-            |_| None,
-        );
+    fn uncategorized_tags_stay_plain_with_scores_and_no_empty_headings() {
+        let items = [
+            ("sky", TagKind::Ai(Some(0.95))),
+            ("rain", TagKind::Ai(None)),
+        ];
+        let result = groups(items.into_iter(), |_| None);
         assert_eq!(
             result,
-            [
-                (
-                    Group::Pinned,
-                    vec![Tag {
+            [(
+                Group::Plain,
+                vec![
+                    Tag {
                         name: "sky",
-                        kind: Kind::Ai(Some(0.95))
-                    }]
-                ),
-                (
-                    Group::Plain,
-                    vec![Tag {
+                        kind: TagKind::Ai(Some(0.95)),
+                    },
+                    Tag {
                         name: "rain",
-                        kind: Kind::Ai(None)
-                    }]
-                ),
-            ]
+                        kind: TagKind::Ai(None),
+                    },
+                ],
+            )]
         );
-        let all = groups(items.into_iter(), |_| Some(0), |_| Some("general"));
-        assert_eq!(all.len(), 1);
-        assert_eq!(all[0].0, Group::Pinned);
     }
 }

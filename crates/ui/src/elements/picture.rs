@@ -16,12 +16,6 @@ pub struct OnPicture {
     pub fit: ObjectFit,
 }
 
-impl IntoElement for OnPicture {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 
 impl Element for OnPicture {
     type RequestLayoutState = ();

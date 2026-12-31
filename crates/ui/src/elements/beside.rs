@@ -64,13 +64,10 @@
 //! end centered in it as a plain row centers it. The texts are an ordinary
 //! child, as tall as they wrap.
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use crate::sides::Sides;
-use gpui::{
-    AlignItems, AlignSelf, AnyElement, App, AvailableSpace, Bounds, Display, Div, Element,
-    ElementId, FlexWrap, GlobalElementId, InspectorElementId, IntoElement, JustifyContent,
-    LayoutId, Length, ParentElement as _, Pixels, Style, Styled as _, Window, div, fit_content, px,
-    relative, size,
-};
+use gpui::{AlignItems, AlignSelf, AnyElement, App, AvailableSpace, Bounds, Display, Div, Element, ElementId, FlexWrap, GlobalElementId, InspectorElementId, IntoElement, JustifyContent, LayoutId, Length, ParentElement as _, Pixels, Style, Styled as _, Window, div, px, relative, size};
 
 /// The gap between the texts and the end, and between their lines, at
 /// 100 %: a card row's (`settings_view::card_row`, `gap_4`).
@@ -174,12 +171,6 @@ impl Beside {
     }
 }
 
-impl IntoElement for Beside {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 
 /// The place left in the line for the end, and the texts' own.
 pub struct Laid {
@@ -211,7 +202,7 @@ impl Element for Beside {
                     .layout_as_root(size(AvailableSpace::MinContent, tall), window, cx);
             let natural = self
                 .end
-                .layout_as_root(AvailableSpace::max_size(), window, cx);
+                .layout_as_root(gpui::size(gpui::AvailableSpace::MaxContent, gpui::AvailableSpace::MaxContent), window, cx);
             (narrowest, natural)
         });
         let widths = Widths::of(narrowest.width, natural.width, &laid_out);

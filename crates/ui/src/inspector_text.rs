@@ -1,10 +1,9 @@
 //! Native rich-text selection. Geometry is read only for pointer hit testing.
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use crate::elements::rows::{Seen, Spot};
 use crate::{markdown::MarkdownStyle, shell::Shell};
-use gpui::{
-    AnyElement, HighlightStyle, InlineBox, MouseButton, RunPosition, SharedString,
-    StrikethroughStyle, StyledText, UnderlineStyle, WeakEntity, div, prelude::*, px,
-};
+use gpui::{AnyElement, HighlightStyle, MouseButton, SharedString, StrikethroughStyle, StyledText, UnderlineStyle, WeakEntity, div, prelude::*, px};
 use skwir_core::{
     inspection::{Block, Drawing, Script},
     workspace::PaneId,
@@ -245,26 +244,9 @@ fn styled(
                         color: Some(style.text_muted),
                     });
                 }
-                highlight.position = match r.script {
-                    Script::Baseline => None,
-                    Script::Superscript => Some(RunPosition::Superscript),
-                    Script::Subscript => Some(RunPosition::Subscript),
-                };
-                if highlight.position.is_none() && reduced.iter().any(|r| r.contains(&start)) {
-                    highlight.position = Some(RunPosition::Reduced);
-                }
-                // A drawing is a box the line holds, drawn where the layout
-                // puts it (`drawn`).
-                if let Some(drawing) = &r.drawing {
-                    highlight.position = Some(RunPosition::Inline(InlineBox::new(
-                        drawing.width,
-                        drawing.ascent,
-                        drawing.descent,
-                    )));
-                    // Nothing is behind a formula but what is behind text.
-                    if !selection.contains(&start) {
-                        highlight.background_color = None;
-                    }
+                let _ = (&r.script, &reduced);
+                if r.drawing.is_some() && !selection.contains(&start) {
+                    highlight.background_color = None;
                 }
                 if link && (style.link_underline || r.found) {
                     highlight.underline = Some(UnderlineStyle {

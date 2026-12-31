@@ -399,12 +399,6 @@ impl Marquee {
     }
 }
 
-impl IntoElement for Marquee {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 
 impl Element for Marquee {
     type RequestLayoutState = ();

@@ -10,16 +10,13 @@
 //! turned (`on_pan`). What is chosen, the bar the keys are on and today's
 //! are the caller's, drawn here.
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use gpui::{
-    App, Bounds, ContentMask, CursorStyle, DispatchPhase, Element, ElementId, GlobalElementId,
-    Hitbox, HitboxBehavior, Hsla, InspectorElementId, IntoElement, LayoutId, MouseButton,
-    MouseDownEvent, MouseExitEvent, MouseMoveEvent, MouseUpEvent, Pixels, ScrollEvent, ShapedLine,
-    SharedString, Style, TextRun, Window, point, px, relative, size,
-};
+use gpui::{App, Bounds, ContentMask, CursorStyle, DispatchPhase, Element, ElementId, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, IntoElement, LayoutId, MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent, MouseUpEvent, Pixels, ScrollEvent, ShapedLine, SharedString, Style, TextRun, Window, point, px, relative, size};
 
 /// One bar.
 pub struct Bar {
@@ -139,12 +136,6 @@ impl BarChart {
     }
 }
 
-impl IntoElement for BarChart {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 
 /// Inside the element: a margin on each side, the labels' line at the
 /// bottom, the counts' above the bars when they are said.
@@ -285,7 +276,6 @@ fn shape(
                 background_color: None,
                 underline: None,
                 strikethrough: None,
-                position: gpui::RunPosition::Baseline,
             };
             window
                 .text_system()
@@ -496,7 +486,7 @@ impl Element for BarChart {
     ) {
         let colors = self.colors;
         let laid = Rc::clone(&prepaint.laid);
-        window.with_content_mask(Some(ContentMask::new(bounds)), |window| {
+        window.with_content_mask(Some(ContentMask { bounds: bounds }), |window| {
             let span = |(a, b): (usize, usize)| {
                 let (first, last) = (laid.slots.get(a)?, laid.slots.get(b)?);
                 Some(Bounds::new(

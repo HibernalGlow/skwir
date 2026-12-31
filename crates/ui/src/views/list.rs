@@ -170,10 +170,12 @@ pub enum Detail {
     /// What its repository says of it (ADR-134).
     Vcs,
     Rating,
+    Aesthetic,
+    PinnedTags,
 }
 
 /// How many detail columns there are.
-pub const DETAILS: usize = 15;
+pub const DETAILS: usize = 17;
 
 impl Detail {
     pub fn column(self) -> &'static Column {
@@ -325,6 +327,24 @@ pub const COLUMNS: [Column; DETAILS] = [
         width: 76.,
         right: false,
     },
+    Column {
+        detail: Detail::Aesthetic,
+        key: "aesthetic",
+        setting: "ui.column_aesthetic",
+        shown: false,
+        sort: SortKey::Aesthetic,
+        width: 72.,
+        right: true,
+    },
+    Column {
+        detail: Detail::PinnedTags,
+        key: "pinned_tags",
+        setting: "ui.column_pinned_tags",
+        shown: false,
+        sort: SortKey::PinnedTags,
+        width: 72.,
+        right: true,
+    },
 ];
 
 impl Column {
@@ -404,6 +424,16 @@ impl Column {
                     "Show the stars each file was given, where its notes are kept.",
                 note = "A setting's description: whether the list has the Rating column."
             ),
+            Detail::Aesthetic => words!(
+                list_column_aesthetic_description =
+                    "Show the AI aesthetic score of each file, where its notes hold one.",
+                note = "A setting's description: whether the list has the Aesthetic column."
+            ),
+            Detail::PinnedTags => words!(
+                list_column_pinned_tags_description =
+                    "Show how many of your pinned tags each file carries.",
+                note = "A setting's description: whether the list has the Pinned Tag Hits column."
+            ),
         }
     }
 
@@ -415,10 +445,10 @@ impl Column {
                 list_column_folder_more = "It is the last column to give way.",
                 note = "What the Folder column's setting says after its description, in its tooltip: in a narrow pane."
             )),
-            Detail::Rating => Some(words!(
-                list_column_rating_more = "It is the first column to give way in a narrow pane.",
-                note =
-                    "What the Rating column's setting says after its description, in its tooltip."
+            Detail::PinnedTags => Some(words!(
+                list_column_pinned_tags_more =
+                    "It is the first column to give way in a narrow pane.",
+                note = "What the Pinned Tag Hits column's setting says after its description, in its tooltip."
             )),
             _ => None,
         }
@@ -521,6 +551,8 @@ impl Shell {
             .chain([SortKey::Matched])
             .filter(|key| match key {
                 SortKey::Rating => self.column_applies(Detail::Rating),
+                SortKey::Aesthetic => self.column_applies(Detail::Aesthetic),
+                SortKey::PinnedTags => sorter && self.column_applies(Detail::PinnedTags),
                 SortKey::Vcs => self.column_applies(Detail::Vcs),
                 SortKey::Deleted => self.column_applies(Detail::Deleted),
                 SortKey::Folder => self.column_applies(Detail::Folder),
@@ -559,6 +591,8 @@ impl Shell {
         let one_folder = place.trail.as_ref().is_some_and(|trail| trail.one_folder);
         match detail {
             Detail::Rating => self.rated(),
+            Detail::Aesthetic => self.app.notes.held().tags || self.rated(),
+            Detail::PinnedTags => self.app.notes.held().tags,
             // Wherever a version control may say it: a folder's files (a
             // folder in no repository says nothing).
             Detail::Vcs => place.folder && !self.app.vcs.is_empty(),
@@ -844,6 +878,36 @@ impl PaneRows {
                 }
             }
             self.folds_at = folds;
+        }
+        // A live listing can lose or gain rows without changing location
+        // (for example, deleting a search result). Keep the same visible
+        // entry in place when its index moves, unless the user already
+        // asked this frame to scroll somewhere else.
+        let order = &shell.ui().list.sorted;
+        let order_changed = self.drawn_order.as_ref() != order.as_ref();
+        if order_changed && self.asked.is_none() && !self.at_very_top() {
+            let list = &shell.ui().list;
+            let offset = f32::from(self.scroll.0.borrow().base_handle.offset().y);
+            let (row, within) = row_anchor(offset, self.height);
+            let position = |id| list.index_of(id);
+            let kept = rows
+                .kept_row(&self.drawn, &self.drawn_order, row, position)
+                .map(|now| (now, within))
+                .or_else(|| {
+                    (row.saturating_add(1)..self.drawn.len()).find_map(|old| {
+                        rows.kept_row(&self.drawn, &self.drawn_order, old, position)
+                            .map(|now| (now, 0.))
+                    })
+                })
+                .or_else(|| {
+                    (0..row.min(self.drawn.len())).rev().find_map(|old| {
+                        rows.kept_row(&self.drawn, &self.drawn_order, old, position)
+                            .map(|now| (now, 0.))
+                    })
+                });
+            if let Some(anchor) = kept {
+                self.asked = Some(Asked::Anchor(anchor));
+            }
         }
         self.scroll_as_asked(rows);
         // Under the pinned heading a row is hidden.
@@ -1386,6 +1450,20 @@ impl Shell {
                     row.rating = value(keys::RATING).and_then(skwir_core::Value::as_u64);
                     continue;
                 }
+                Detail::Aesthetic => Said::text(
+                    value(keys::AESTHETIC)
+                        .and_then(skwir_core::Value::as_f64)
+                        .filter(|score| score.is_finite())
+                        .map_or_else(|| "—".to_owned(), |score| format!("{score:.1}%")),
+                ),
+                Detail::PinnedTags => Said::text({
+                    let hits = self.tag_pins.hits(e);
+                    if hits == 0 {
+                        "—".to_owned()
+                    } else {
+                        hits.to_string()
+                    }
+                }),
                 Detail::Folder if e.is_place() => continue,
                 Detail::Folder => {
                     // A file of the trash is from the folder it was put
@@ -1923,25 +2001,28 @@ fn detail(r: &RowData, detail: Detail, cell: Div, scale: Scale, theme: &Theme) -
     .into_any_element()
 }
 
+/// A picture's width and height from `keys::DIMENSIONS`, when both are
+/// known.
+pub(crate) fn dimensions_pair(value: Option<&skwir_core::Value>) -> Option<(u64, u64)> {
+    let skwir_core::Value::List(sides) = value? else {
+        return None;
+    };
+    Some((sides.first()?.as_u64()?, sides.get(1)?.as_u64()?))
+}
+
 /// A picture's size as a column says it: `4032 × 3024`, a dash while
 /// unknown or where it has none.
 fn dimensions(value: Option<&skwir_core::Value>) -> String {
-    let Some(skwir_core::Value::List(sides)) = value else {
-        return "—".to_owned();
-    };
-    match (
-        sides.first().and_then(skwir_core::Value::as_u64),
-        sides.get(1).and_then(skwir_core::Value::as_u64),
-    ) {
-        (Some(width), Some(height)) => format::dimensions(width, height),
-        _ => "—".to_owned(),
-    }
+    dimensions_pair(value).map_or_else(
+        || "—".to_owned(),
+        |(width, height)| format::dimensions(width, height),
+    )
 }
 
 /// When a camera's clock (`keys::TAKEN`: `20260701083000`, in no zone)
 /// says a picture was taken, as the time it is here at that hour: said as
 /// every date is, it reads as the clock read.
-fn on_the_clock(clock: u64) -> Option<std::time::SystemTime> {
+pub(crate) fn on_the_clock(clock: u64) -> Option<std::time::SystemTime> {
     let part = |by: u64| i8::try_from(clock / by % 100).ok();
     let civil = jiff::civil::DateTime::new(
         i16::try_from(clock / 10_000_000_000).ok()?,

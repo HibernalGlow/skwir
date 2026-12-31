@@ -113,13 +113,6 @@ fn shown(count: usize, height: f32, top: f32, (view_top, view_bottom): (f32, f32
     first..last.max(first)
 }
 
-impl IntoElement for Stretch {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
 
 impl Element for Stretch {
     type RequestLayoutState = ();

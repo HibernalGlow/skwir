@@ -11,11 +11,10 @@
 //! border and the list indent whatever the block holds, and only its middle
 //! differs between text, a picture, a code box and a table row. Nothing may
 //! return early and skip the frame, or code inside a quote loses its border.
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use crate::{inspector_text, theme::Theme};
-use gpui::{
-    AnyElement, DefiniteLength, FontWeight, Hsla, Pixels, RenderImage, SharedString, WeakEntity,
-    div, prelude::*, px,
-};
+use gpui::{AnyElement, DefiniteLength, FontWeight, Hsla, Pixels, RenderImage, SharedString, WeakEntity, div, prelude::*, px};
 use skwir_core::{
     inspection::{Align, Block, BlockKind, Flow},
     workspace::PaneId,
@@ -340,7 +339,7 @@ impl Edges {
 
 /// The direction a block reads in, which lays it out, as a page marking each
 /// paragraph `dir="auto"` does (GitHub's Markdown): its text's first strong
-/// letter's (`gpui::LayoutDirection::of_text`, UAX #9's P2 and P3). A
+/// letter's (`skwir_core::direction::of_text`, UAX #9's P2 and P3). A
 /// paragraph, a heading or a list item in Hebrew or Arabic starts at its
 /// right in any window, English included: its lines aligned there, its
 /// marker, its quotation's bar and its indent on that side. Code reads left
@@ -364,40 +363,19 @@ impl Reads {
     }
 
     fn of_text(text: &str) -> Self {
-        match gpui::LayoutDirection::of_text(text) {
-            Some(gpui::LayoutDirection::RightToLeft) => Self::RightToLeft,
+        match skwir_core::direction::of_text(text) {
+            Some(skwir_core::direction::Direction::RightToLeft) => Self::RightToLeft,
             _ => Self::LeftToRight,
         }
     }
 
-    /// `element` laid out in this direction: right to left, a row from its
-    /// right and its texts at their start there (gpui's `TextAlign::Start`),
-    /// as the document's root lays a block out left to right. Every line
-    /// of what it holds reads in it too (gpui's `TextDirection`, UAX #9's
-    /// HL1), as a page's `dir="auto"` gives each line of a paragraph the
-    /// paragraph's direction: a line after a hard break (`<br>`, a
-    /// Markdown one) that starts with a letter of the other way keeps the
-    /// block's order, never one of its own; the print helper's parley lays
-    /// a block out with one base direction alike. A list's marker so, as a
-    /// browser lays out a marker (`::marker`, the item's own direction):
-    /// "1." beside Hebrew is drawn with its full stop on the left, the
-    /// number read first from the right, where a marker read alone (digits
-    /// and a stop, no strong letter) would read left to right.
+    /// gpui-fast exposes physical alignment. Base it on the whole block,
+    /// including when the next line begins in another script.
     fn lay_out<E: Styled>(self, element: E) -> E {
-        let (layout, text) = match self {
-            Self::LeftToRight => (
-                gpui::LayoutDirection::LeftToRight,
-                gpui::TextDirection::LeftToRight,
-            ),
-            Self::RightToLeft => (
-                gpui::LayoutDirection::RightToLeft,
-                gpui::TextDirection::RightToLeft,
-            ),
-        };
-        element
-            .layout_direction(layout)
-            .text_direction(text)
-            .text_align(gpui::TextAlign::Start)
+        match self {
+            Self::LeftToRight => element.text_left(),
+            Self::RightToLeft => element.text_right(),
+        }
     }
 
     /// The padding on the block's start: the document's own margin, a
@@ -720,7 +698,7 @@ fn text_body(
     body = match block.align {
         Align::Start => body,
         Align::Center => body.text_center(),
-        Align::End => body.text_align(gpui::TextAlign::End),
+        Align::End => body.text_align(gpui::TextAlign::Right),
     };
     if block.quote {
         body = body.text_color(style.quote_text);
@@ -1080,22 +1058,9 @@ mod reads_tests {
         assert_eq!(Reads::of(&latin_then_hebrew), Reads::LeftToRight);
         let said = |reads: Reads| {
             let mut laid = reads.lay_out(div());
-            let style = laid.style();
-            (style.text.layout_direction, style.text.text_direction)
+            laid.style().text.text_align
         };
-        assert_eq!(
-            said(Reads::RightToLeft),
-            (
-                Some(gpui::LayoutDirection::RightToLeft),
-                Some(gpui::TextDirection::RightToLeft)
-            )
-        );
-        assert_eq!(
-            said(Reads::LeftToRight),
-            (
-                Some(gpui::LayoutDirection::LeftToRight),
-                Some(gpui::TextDirection::LeftToRight)
-            )
-        );
+        assert_eq!(said(Reads::RightToLeft), Some(gpui::TextAlign::Right));
+        assert_eq!(said(Reads::LeftToRight), Some(gpui::TextAlign::Left));
     }
 }

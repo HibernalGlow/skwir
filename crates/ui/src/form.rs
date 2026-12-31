@@ -21,6 +21,8 @@
 //! the form's width, else a dropdown (`elements::adaptive::Fit`), whose list
 //! folds once the row is drawn as segments again.
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 mod icons;
 mod save;
 
@@ -30,10 +32,7 @@ use crate::theme::Chosen;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use gpui::{
-    AnyElement, Context, Entity, EntityId, FocusHandle, SharedString, Subscription, Window, div,
-    prelude::*, px, relative,
-};
+use gpui::{AnyElement, Context, Entity, EntityId, FocusHandle, SharedString, Subscription, Window, div, prelude::*, px, relative};
 use skwir_core::form::{Answer, Asked, Choice, Field, Form, Kind, Mark, Picture, Values};
 use skwir_core::words;
 use skwir_core::words::Words;
@@ -2246,7 +2245,7 @@ fn field_row(
                 div()
                     .id(("form-said", at))
                     .role(gpui::Role::Status)
-                    .aria_live(gpui::Live::Polite)
+                    .aria_live(crate::gpui_compat::Live::Polite)
                     .when(heard, |d| d.aria_label(says.clone()))
                     .text_small()
                     .text_color(color)

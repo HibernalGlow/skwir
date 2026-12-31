@@ -13,9 +13,9 @@ use skwir_core::EntryId;
 /// Known trailing variant tokens that indicate an alternate render/version of
 /// the same base artwork when preceded by a separator (`_`, `-`, `.`, or space).
 const VARIANT_TOKENS: &[&str] = &[
-    "v", "ver", "version", "var", "diff", "alt", "copy", "edit", "edited", "final",
-    "hdr", "upscale", "upscaled", "4k", "2x", "clean", "textless", "sfw", "nsfw",
-    "crop", "cropped", "resized", "raw", "orig", "original", "no_text", "notext",
+    "v", "ver", "version", "var", "diff", "alt", "copy", "edit", "edited", "final", "hdr",
+    "upscale", "upscaled", "4k", "2x", "clean", "textless", "sfw", "nsfw", "crop", "cropped",
+    "resized", "raw", "orig", "original", "no_text", "notext",
 ];
 
 /// Minimum length of the remaining base stem after stripping a trailing variant
@@ -220,13 +220,34 @@ mod tests {
 
     #[test]
     fn stacks_same_stem_and_variant_suffixes() {
-        assert_eq!(stack_key("illust_12345.png").as_deref(), Some("illust_12345"));
-        assert_eq!(stack_key("illust_12345.avif").as_deref(), Some("illust_12345"));
-        assert_eq!(stack_key("illust_12345_p0.avif").as_deref(), Some("illust_12345"));
-        assert_eq!(stack_key("illust_12345_p1.avif").as_deref(), Some("illust_12345"));
-        assert_eq!(stack_key("illust_12345_v2.png").as_deref(), Some("illust_12345"));
-        assert_eq!(stack_key("illust_12345 (1).jpg").as_deref(), Some("illust_12345"));
-        assert_eq!(stack_key("illust_12345_clean.webp").as_deref(), Some("illust_12345"));
+        assert_eq!(
+            stack_key("illust_12345.png").as_deref(),
+            Some("illust_12345")
+        );
+        assert_eq!(
+            stack_key("illust_12345.avif").as_deref(),
+            Some("illust_12345")
+        );
+        assert_eq!(
+            stack_key("illust_12345_p0.avif").as_deref(),
+            Some("illust_12345")
+        );
+        assert_eq!(
+            stack_key("illust_12345_p1.avif").as_deref(),
+            Some("illust_12345")
+        );
+        assert_eq!(
+            stack_key("illust_12345_v2.png").as_deref(),
+            Some("illust_12345")
+        );
+        assert_eq!(
+            stack_key("illust_12345 (1).jpg").as_deref(),
+            Some("illust_12345")
+        );
+        assert_eq!(
+            stack_key("illust_12345_clean.webp").as_deref(),
+            Some("illust_12345")
+        );
     }
 
     #[test]
@@ -258,7 +279,12 @@ mod tests {
         let (shown, badges) = collapse_items(&items, &expanded);
         assert_eq!(
             shown,
-            vec![EntryId::place(1), EntryId::place(2), EntryId::place(3), EntryId::place(4)]
+            vec![
+                EntryId::place(1),
+                EntryId::place(2),
+                EntryId::place(3),
+                EntryId::place(4)
+            ]
         );
         assert_eq!(
             badges.get(&EntryId::place(1)),

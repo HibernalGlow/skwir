@@ -315,6 +315,12 @@ address_caption_name = 每个图块是否显示其名称
 address_caption_owner = 每个图块是否在名称下方显示其所有者
 
 # draft
+address_caption_aesthetic = 每个图块是否在名称下方显示其美学评分
+
+# draft
+address_caption_pinned_tags = 每个图块是否在名称下方显示其收藏标签命中数
+
+# draft
 address_caption_rating = 每个图块是否在名称下方显示其评分
 
 # draft
@@ -403,6 +409,10 @@ address_grid_fill = 填充缩略图
 
 # draft
 address_grid_fill_tip = 裁剪网格中的缩略图以填满其方框
+
+address_grid_hide_empty_captions = 隐藏空行
+
+address_grid_hide_empty_captions_tip = 隐藏项目没有值的已选说明行
 
 # draft
 address_grid_pack_folders = 小文件夹组并排
@@ -1408,6 +1418,10 @@ commands_grid_fill = 切换填充缩略图
 
 # draft
 commands_grid_fill_description = 裁剪网格中的缩略图以填满其方框
+
+commands_grid_hide_empty_captions = 切换隐藏空的网格说明行
+
+commands_grid_hide_empty_captions_description = 当项目没有值时，隐藏网格名称下方已选的空说明行
 
 # draft
 commands_grid_pack_folders = 切换小文件夹组并排
@@ -3886,6 +3900,18 @@ grid_caption_owner_description = 在网格中每个名称下方显示其所有�
 grid_caption_owner_title = 名称下方显示所有者
 
 # draft
+grid_caption_aesthetic_description = 在网格中每个名称下方显示其 AI 美学评分（如果其标注中包含该分数）。
+
+# draft
+grid_caption_aesthetic_title = 名称下方显示美学评分
+
+# draft
+grid_caption_pinned_tags_description = 在网格中每个名称下方显示其命中的收藏标签数量。
+
+# draft
+grid_caption_pinned_tags_title = 名称下方显示收藏标签命中数
+
+# draft
 grid_caption_rating_description = 在网格中每个名称下方显示其评分星级（如果保存了其标注）。
 
 # draft
@@ -4830,10 +4856,16 @@ list_column_modified_description = 显示每个项目上次更改的时间。
 list_column_owner_description = 显示每个项目的所有者。
 
 # draft
-list_column_rating_description = 显示每个文件的评分星级（如果保存了其标注）。
+list_column_aesthetic_description = 显示每个文件的 AI 美学评分（如果其标注中包含该分数）。
 
 # draft
-list_column_rating_more = 窗格变窄时，它是最先被隐藏的列。
+list_column_pinned_tags_description = 显示每个文件命中的收藏标签数量。
+
+# draft
+list_column_pinned_tags_more = 窗格变窄时，它是最先被隐藏的列。
+
+# draft
+list_column_rating_description = 显示每个文件的评分星级（如果保存了其标注）。
 
 # draft
 list_column_size_description = 显示文件的大小。
@@ -5497,6 +5529,8 @@ palette_full_width = 切换全宽阅读
 
 # draft
 palette_grid_fill = 切换填充缩略图
+
+palette_grid_hide_empty_captions = 切换隐藏空的网格说明行
 
 # draft
 palette_grid_pack_folders = 切换小文件夹组并排
@@ -6685,6 +6719,9 @@ properties_path = 路径
 
 # draft
 properties_path_not_text = 该路径不是剪贴板能容纳的文本
+
+# draft
+properties_pinned_tags = 收藏置顶
 
 # draft
 properties_rating = 评分
@@ -7955,6 +7992,12 @@ settings_grid_fill_description = 将网格中的每个缩略图裁剪为正方�
 
 # draft
 settings_grid_fill_description_more = 关闭后显示每张图片的全貌。
+
+settings_grid_hide_empty_captions = 隐藏空说明行
+
+settings_grid_hide_empty_captions_description = 在网格中省略项目没有值的已选说明行，让每行只占用所需空间。
+
+settings_grid_hide_empty_captions_description_more = 关闭后每个项目都会保留所有已选行，详情陆续加载时行高保持稳定。
 
 # draft
 settings_grid_pack_folders = 小文件夹组并排

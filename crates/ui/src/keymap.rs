@@ -1,6 +1,8 @@
 //! Translate the core keymap registry (plus UI defaults) into GPUI key bindings.
 //! Every binding runs one action, [`RunCommand`], which the shell routes.
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use std::collections::HashMap;
 
 use gpui::{Action, KeyBinding, Keystroke};

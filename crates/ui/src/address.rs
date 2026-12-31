@@ -1,6 +1,8 @@
 //! Each pane's row (navigation, the address, how the pane shows its
 //! folder), the sidebar's header, and where the window's own tools go
 //! among them (see `corner`).
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use crate::sides::Sides;
 use crate::sizes::sized;
 use crate::{
@@ -409,14 +411,14 @@ fn direction_said(key: skwir_core::SortKey, up: bool) -> (Words, Words) {
                 note = "A sort's direction after its criterion, in the View menu's row: Modified, newest."
             ),
         ),
-        (SortKey::Rating, true) => (
+        (SortKey::Rating | SortKey::Aesthetic | SortKey::PinnedTags, true) => (
             words!(address_lowest_first = "Lowest first"),
             words!(
                 address_lowest = "lowest",
                 note = "A sort's direction after its criterion, in the View menu's row: Rating, lowest."
             ),
         ),
-        (SortKey::Rating, false) => (
+        (SortKey::Rating | SortKey::Aesthetic | SortKey::PinnedTags, false) => (
             words!(address_highest_first = "Highest first"),
             words!(
                 address_highest = "highest",
@@ -579,8 +581,20 @@ fn caption_tip(key: skwir_core::SortKey) -> Words {
         SortKey::Rating => {
             words!(address_caption_rating = "Whether each tile says its rating under its name")
         }
+        SortKey::Aesthetic => {
+            words!(
+                address_caption_aesthetic =
+                    "Whether each tile says its aesthetic score under its name"
+            )
+        }
         SortKey::Tags => {
             words!(address_caption_tags = "Whether each tile says its tags under its name")
+        }
+        SortKey::PinnedTags => {
+            words!(
+                address_caption_pinned_tags =
+                    "Whether each tile says its pinned tag hits under its name"
+            )
         }
         SortKey::Owner => {
             words!(address_caption_owner = "Whether each tile says its owner under its name")
@@ -782,6 +796,27 @@ pub(crate) fn view_submenu(shell: &Shell, name: &str) -> Vec<toolbar::FlyRow> {
                     spec.label_words(),
                 )));
             }
+            if !rows.is_empty() {
+                rows.push(FlyRow::Line);
+            }
+            let hide_empty = shell.prefs.grid_hide_empty_captions;
+            rows.push(FlyRow::Row(menu_item(
+                Button::new(
+                    "menu-grid-hide-empty-captions",
+                    if hide_empty { "check" } else { "" },
+                    words!(
+                        address_grid_hide_empty_captions_tip =
+                            "Hide chosen caption lines that have no value for an item"
+                    ),
+                    "ui.grid_hide_empty_captions",
+                )
+                .active(hide_empty)
+                .keeps_open(),
+                words!(
+                    address_grid_hide_empty_captions = "Hide empty lines",
+                    note = "A switch in the View menu's Under names submenu: hide caption lines that have no value for an item."
+                ),
+            )));
         }
         _ => {}
     }
@@ -826,7 +861,11 @@ fn family(key: skwir_core::SortKey) -> u8 {
         | SortKey::Accessed
         | SortKey::Taken
         | SortKey::Deleted => 1,
-        SortKey::Rating | SortKey::Tags | SortKey::Owner => 2,
+        SortKey::Rating
+        | SortKey::Aesthetic
+        | SortKey::Tags
+        | SortKey::PinnedTags
+        | SortKey::Owner => 2,
         _ => 0,
     }
 }
@@ -1126,21 +1165,6 @@ fn view_options(shell: &Shell) -> Vec<MenuPart> {
                 address_grid_pack_folders = "Show small folder groups side by side",
                 note = "A switch of the View menu, in the grid grouped by folder: groups of a few files side by side on one row, each under its own heading."
             ),
-        ));
-    }
-    if shell.ui().view_id == crate::view::GRID {
-        drawn.push(menu_item(
-            Button::new(
-                "menu-grid-pack-folders",
-                "",
-                words!(
-                    address_grid_pack_folders_tip =
-                        "Let small groups share a row when grouping by folder"
-                ),
-                "ui.grid_pack_folders",
-            )
-            .active(shell.prefs.grid_pack_folders),
-            words!(address_grid_pack_folders = "Show small folder groups side by side"),
         ));
     }
     if shell.ui().view_id == crate::view::SWIMLANES {

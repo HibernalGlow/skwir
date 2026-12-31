@@ -25,12 +25,12 @@
 //! and wins: a key's, carried out in the list's own prepaint, and a place
 //! the view sets itself while it renders (`Memory::placed_by_view`).
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use std::cell::Cell;
 use std::rc::Rc;
 
-use gpui::{
-    AnyElement, App, IntoElement, ScrollHandle, Styled, UniformListScrollHandle, Window, point, px,
-};
+use gpui::{AnyElement, App, IntoElement, ScrollHandle, Styled, UniformListScrollHandle, Window, point, px};
 
 /// What the layout may round away between two frames of one size.
 const SAME: f32 = 0.5;

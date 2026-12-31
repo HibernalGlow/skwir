@@ -16,6 +16,8 @@
 //! Wider than the pane, the columns scroll sideways, as Finder's do, and
 //! follow their right end, where the folder shown is (`follow_end`).
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use crate::sides::Sides;
 use crate::theme::Chosen;
 use std::cell::{Cell, RefCell};
@@ -26,10 +28,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui::{
-    AnyElement, Context, MouseButton, ScrollHandle, ScrollStrategy, UniformListScrollHandle,
-    Window, div, point, prelude::*, px, uniform_list,
-};
+use gpui::{AnyElement, Context, MouseButton, ScrollHandle, ScrollStrategy, UniformListScrollHandle, Window, div, point, prelude::*, px, uniform_list};
 use skwir_core::grouping::Span;
 use skwir_core::location::Trail;
 use skwir_core::{EntryId, Location};

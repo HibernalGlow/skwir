@@ -30,16 +30,15 @@
 //! lately are kept (`OwnIcons`); the window gives back the others' when a
 //! frame begins (`let_go`).
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use crate::sides::Sides;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 
-use gpui::{
-    AnyElement, Asset, AssetSource, Hsla, ImageCacheError, ImageSource, RenderImage, SharedString,
-    Window, div, img, prelude::*, px, svg,
-};
+use gpui::{AnyElement, Asset, AssetSource, Hsla, ImageCacheError, ImageSource, RenderImage, SharedString, Window, div, img, prelude::*, px, svg};
 use skwir_core::registry::{self, Contributions};
 use skwir_core::thumbs::Image;
 use skwir_core::words::{Size, Words};

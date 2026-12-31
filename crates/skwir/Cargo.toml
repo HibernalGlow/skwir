@@ -16,7 +16,9 @@ name = "skwir"
 path = "src/main.rs"
 
 [features]
-default = ["mimalloc"]
+default = ["mimalloc", "desktop-host"]
+desktop-host = ["skwir-ui/desktop-host"]
+models-3d = ["dep:skwir-plugin-models", "skwir-ui/models-3d"]
 # The tuned mimalloc of ADR-011; build without it to profile with heaptrack.
 mimalloc = ["skwir-alloc/mimalloc"]
 # SQLite built in (ADR-022, 2026-11-03), for the builds that cannot count
@@ -51,6 +53,7 @@ skwir-plugin-name-tags.workspace = true
 skwir-plugin-jump.workspace = true
 skwir-plugin-edit-as-buffer.workspace = true
 skwir-plugin-rename-bulk.workspace = true
+skwir-plugin-favorites.workspace = true
 skwir-plugin-shelf.workspace = true
 skwir-plugin-trash.workspace = true
 skwir-plugin-query.workspace = true
@@ -82,7 +85,7 @@ skwir-plugin-control.workspace = true
 skwir-extend.workspace = true
 skwir-plugin-structured-data.workspace = true
 skwir-plugin-fonts.workspace = true
-skwir-plugin-models.workspace = true
+skwir-plugin-models = { workspace = true, optional = true }
 skwir-plugin-circuits.workspace = true
 skwir-plugin-email.workspace = true
 skwir-plugin-comics.workspace = true

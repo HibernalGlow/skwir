@@ -19,6 +19,8 @@
 //! see-through or not), keeps the pointer from what is past it, and takes
 //! the wheel before the list would scroll.
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -604,13 +606,6 @@ struct Cut {
     child: gpui::AnyElement,
 }
 
-impl IntoElement for Cut {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
 
 impl gpui::Element for Cut {
     type RequestLayoutState = ();
@@ -666,7 +661,7 @@ impl gpui::Element for Cut {
         let (top, bottom) = (f32::from(bounds.top()), f32::from(bounds.bottom()));
         let end = px(end.max(top).min(bottom));
         let shown = Bounds::from_corners(bounds.origin, point(bounds.right(), end));
-        window.with_content_mask(Some(gpui::ContentMask::new(shown)), |window| {
+        window.with_content_mask(Some(gpui::ContentMask { bounds: shown }), |window| {
             self.child.paint(window, cx);
         });
     }

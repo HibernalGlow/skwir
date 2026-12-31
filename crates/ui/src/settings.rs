@@ -132,6 +132,9 @@ pub const DATES_KEY: &str = "ui.date_format";
 pub const GRID_PACK_FOLDERS_KEY: &str = "ui.grid_pack_folders";
 /// Whether the grid crops thumbnails to fill their box.
 pub const GRID_FILL_KEY: &str = "ui.grid_fill";
+/// Whether the grid hides chosen caption lines that have no value for an
+/// entry, instead of reserving a blank line on every tile.
+pub const GRID_HIDE_EMPTY_CAPTIONS_KEY: &str = "ui.grid_hide_empty_captions";
 pub const SWIMLANES_SHOW_PATHS_KEY: &str = "ui.swimlanes_show_paths";
 pub const SWIMLANES_SCROLL_NAMES_KEY: &str = "ui.swimlanes_scroll_names";
 /// Whether the Swimlanes view expands subfolders in search results.
@@ -2510,6 +2513,24 @@ pub fn declare(app: &App) {
                 ),
                 words!(
                     settings_grid_fill_description_more = "Off shows every picture whole.",
+                    note = "What a setting's description says after its first sentence, in its tooltip."
+                ),
+            ),
+            false,
+        )
+        .page(page::VIEWS)
+        .section(section::GRID),
+    );
+    app.settings.declare(
+        SettingSpec::toggle(
+            GRID_HIDE_EMPTY_CAPTIONS_KEY,
+            words!(settings_grid_hide_empty_captions = "Hide empty captions"),
+            (
+                words!(
+                    settings_grid_hide_empty_captions_description = "In the grid, leave out any chosen caption line that has no value for an item, so rows take only the space they need."
+                ),
+                words!(
+                    settings_grid_hide_empty_captions_description_more = "Off keeps every chosen line on every tile, so rows stay the same height as details arrive.",
                     note = "What a setting's description says after its first sentence, in its tooltip."
                 ),
             ),

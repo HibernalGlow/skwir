@@ -902,6 +902,7 @@ const KEEPS: &[&str] = &[
     "ui.text_size",
     "ui.grid_pack_folders",
     "ui.grid_fill",
+    "ui.grid_hide_empty_captions",
     "ui.single_click",
     "ui.printed_pages",
     "ui.wrap_lines",
@@ -2426,6 +2427,17 @@ pub fn declare_all(app: &App) {
         ),
         words!(commands_grid_fill_description = "Crop thumbnails in the grid to fill their box"),
     );
+    none(
+        Topic::View,
+        "ui.grid_hide_empty_captions",
+        words!(
+            commands_grid_hide_empty_captions = "Toggle hiding empty grid captions",
+            note = "A window command's title: hide chosen caption lines under names in the grid when an item has no value for them, or keep them."
+        ),
+        words!(
+            commands_grid_hide_empty_captions_description = "Hide chosen caption lines under names in the grid when an item has no value for them"
+        ),
+    );
     declare::<On>(
         app,
         Topic::View,
@@ -2454,7 +2466,10 @@ pub fn declare_all(app: &App) {
         Topic::View,
         "ui.swimlanes_jump",
         words!(commands_swimlanes_jump = "Go to a swimlane"),
-        words!(commands_swimlanes_jump_description = "Reveal a swimlane by its location without changing the selection"),
+        words!(
+            commands_swimlanes_jump_description =
+                "Reveal a swimlane by its location without changing the selection"
+        ),
     );
     declare::<On>(
         app,
@@ -2492,7 +2507,9 @@ pub fn declare_all(app: &App) {
             commands_stack_toggle = "Toggle filename stacking",
             note = "A window command's title: ephemerally stack similar filenames in the current folder."
         ),
-        words!(commands_stack_toggle_description = "Stack similar filenames and image variants in the current folder (view-only, never writes sidecars)"),
+        words!(
+            commands_stack_toggle_description = "Stack similar filenames and image variants in the current folder (view-only, never writes sidecars)"
+        ),
     );
     none(
         Topic::View,
@@ -2501,7 +2518,10 @@ pub fn declare_all(app: &App) {
             commands_single_click = "Toggle single-click to open",
             note = "A window command's title: open files and folders with a single click or a double click."
         ),
-        words!(commands_single_click_description = "Toggle single-click or double-click to open files and folders"),
+        words!(
+            commands_single_click_description =
+                "Toggle single-click or double-click to open files and folders"
+        ),
     );
     none(
         Topic::Find,

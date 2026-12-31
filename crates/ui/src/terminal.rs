@@ -18,14 +18,13 @@
 //! labels them, and typing a label follows its link (in a tab of its own
 //! in capitals), as foot's and kitty's hints do.
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::{
-    AnyElement, ClipboardItem, Context, CursorStyle, DragMoveEvent, ExternalPaths, FocusHandle,
-    Hsla, KeyDownEvent, Window, div, prelude::*, px,
-};
+use gpui::{AnyElement, ClipboardItem, Context, CursorStyle, DragMoveEvent, ExternalPaths, FocusHandle, Hsla, KeyDownEvent, Window, div, prelude::*, px};
 use skwir_core::terminal::{
     Input, Key, KeyCode, Mods, Palette, Screen, Size, Spawn, TerminalSession,
 };
@@ -458,7 +457,9 @@ impl Shell {
             self.terminal_paste_text(primary(cx));
             return;
         }
-        let files = cx.read_files_from_clipboard();
+        let files = cx
+            .background_executor()
+            .spawn(async { skwir_platform::clipboard_files::read_files() });
         cx.spawn_in(window, async move |this, cx| {
             let files = files.await;
             this.update_in(cx, |shell, window, cx| match files {
@@ -782,7 +783,7 @@ impl Shell {
             let mut font = gpui::font(theme.code_font.clone());
             // Glyphs sit one per cell: a ligature would shift the rest.
             font.features =
-                gpui::FontFeatures(Arc::new(vec![("calt".into(), 0), ("liga".into(), 0)]));
+                gpui::FontFeatures::new([(gpui::FontFeatureTag::expect_valid(*b"calt"), 0), (gpui::FontFeatureTag::expect_valid(*b"liga"), 0)]);
             TerminalGrid {
                 session,
                 screen: Arc::clone(&self.terminal.screen),

@@ -21,6 +21,8 @@
 //! speaks: fixed for the run, as fonts are (a language chosen meanwhile
 //! shows at the next start, ADR-139, 6).
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -91,7 +93,7 @@ pub fn watch(app: &Arc<App>, cx: &mut gpui::App) {
 /// their own.
 fn han_forms(cx: &mut gpui::App, language: &str) {
     tracing::debug!(language, "Han characters drawn in this language's forms");
-    cx.text_system().set_language(language);
+    cx.text_system().set_language(Some(language));
 }
 
 /// What the toast says: the font to install, else the first letter none

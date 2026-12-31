@@ -35,10 +35,23 @@ use crate::preview::PreviewContent;
 use crate::shell::Shell;
 use crate::theme::Theme;
 
+/// Whether a tag chip in Properties came from manual notes or AI suggestions.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TagKind {
+    Manual,
+    Ai(Option<f64>),
+}
+
 /// How a row shows its value.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Show {
     Text,
+    /// Tags pinned by the user (`tags.pinned`) that are present on this entry,
+    /// gathered from both manual and AI tags and grouped by category.
+    PinnedTags {
+        tags: Vec<(String, TagKind)>,
+        given: Vec<(String, usize)>,
+    },
     /// Tags, as chips in their colors (`given`: those the file gives
     /// some, a Finder tag's); each searches for its tag.
     Tags {
@@ -279,7 +292,10 @@ impl Row {
 
     /// Tag rows put their title above the chips, outside the label column.
     fn stacked(&self) -> bool {
-        matches!(self.show, Show::Tags { .. } | Show::AiTags { .. })
+        matches!(
+            self.show,
+            Show::PinnedTags { .. } | Show::Tags { .. } | Show::AiTags { .. }
+        )
     }
 
     /// A link that changes who may use the file.
@@ -2552,6 +2568,117 @@ pub fn places(
 
 mod tag_chips;
 
+/// Move pinned tags present on the entry out of manual/AI tag rows into a
+/// dedicated `Show::PinnedTags` row while preserving pin order and `given` colors.
+fn split_pinned_tags(group: &mut Group, pins: &crate::tags::TagPins) {
+    if pins.is_empty() {
+        return;
+    }
+    let mut pinned: Vec<(usize, String, TagKind)> = Vec::new();
+    let mut given: Vec<(String, usize)> = Vec::new();
+    let mut insert_at: Option<usize> = None;
+
+    let merge_given = |target: &mut Vec<(String, usize)>, source: &[(String, usize)]| {
+        for pair in source {
+            if !target
+                .iter()
+                .any(|(existing, _)| skwir_core::metadata::same_tag(existing, &pair.0))
+            {
+                target.push(pair.clone());
+            }
+        }
+    };
+
+    for (idx, row) in group.rows.iter_mut().enumerate() {
+        let Show::Tags {
+            tags,
+            given: row_given,
+        } = &mut row.show
+        else {
+            continue;
+        };
+        insert_at.get_or_insert(idx);
+        let original_len = tags.len();
+        let mut remaining = Vec::with_capacity(original_len);
+        for tag in std::mem::take(tags) {
+            if let Some(rank) = pins.rank(&tag) {
+                if !pinned
+                    .iter()
+                    .any(|(_, existing, _)| skwir_core::metadata::same_tag(existing, &tag))
+                {
+                    pinned.push((rank, tag, TagKind::Manual));
+                }
+            } else {
+                remaining.push(tag);
+            }
+        }
+        merge_given(&mut given, row_given);
+        if remaining.len() != original_len {
+            row.value = listed(words::List::and(remaining.iter().map(String::as_str))).into();
+        }
+        *tags = remaining;
+    }
+
+    group.rows.retain_mut(|row| {
+        let Show::AiTags {
+            tags,
+            given: row_given,
+        } = &mut row.show
+        else {
+            return true;
+        };
+        let original_len = tags.len();
+        let mut remaining = Vec::with_capacity(original_len);
+        for (tag, score) in std::mem::take(tags) {
+            if let Some(rank) = pins.rank(&tag) {
+                if !pinned
+                    .iter()
+                    .any(|(_, existing, _)| skwir_core::metadata::same_tag(existing, &tag))
+                {
+                    pinned.push((rank, tag, TagKind::Ai(score)));
+                }
+            } else {
+                remaining.push((tag, score));
+            }
+        }
+        merge_given(&mut given, row_given);
+        if remaining.is_empty() {
+            return false;
+        }
+        if remaining.len() != original_len {
+            row.value = listed(words::List::and(remaining.iter().map(|(t, _)| t.as_str()))).into();
+        }
+        *tags = remaining;
+        true
+    });
+
+    if pinned.is_empty() {
+        return;
+    }
+    pinned.sort_by_key(|(rank, _, _)| *rank);
+    let pinned_items: Vec<(String, TagKind)> = pinned
+        .into_iter()
+        .map(|(_, name, kind)| (name, kind))
+        .collect();
+    let pinned_row = Row {
+        show: Show::PinnedTags {
+            tags: pinned_items.clone(),
+            given,
+        },
+        ..Row::new(
+            words!(
+                properties_pinned_tags = "Pinned Tags",
+                note = "A row's label in Properties: pinned tags present on this file."
+            )
+            .say(),
+            listed(words::List::and(
+                pinned_items.iter().map(|(name, _)| name.as_str()),
+            )),
+        )
+    };
+    group.rows.insert(insert_at.unwrap_or(0), pinned_row);
+}
+
 /// Five stars to click: the nth rates `target` n stars, and the one it has
 /// already takes its rating away. Where the window does not rate (a
 /// viewer's, ADR-151, 5: `Shell::runs_here`), the rating as it is, no
@@ -2935,6 +3062,10 @@ pub fn render(
         if folded {
             continue;
         }
+        let mut group = group;
+        if group.key.as_ref() == group_keys::NOTES {
+            split_pinned_tags(&mut group, &shell.tag_pins);
+        }
         for (r, mut row) in group.rows.into_iter().enumerate() {
             // Its links are what the window runs (ADR-144, 1): in a dialog's,
             // no Change… of who may use it nor of what opens it, and a row
@@ -3132,17 +3263,19 @@ fn row_element(
         Show::Text => {
             (!row.value.is_empty()).then(|| div().child(row.value.clone()).into_any_element())
         }
+        Show::PinnedTags { tags, given } => (!tags.is_empty()).then(|| {
+            let items = tags.iter().map(|(tag, kind)| (tag.as_str(), *kind));
+            tag_chips::render(shell, items, given, true, theme, cx).into_any_element()
+        }),
         Show::Tags { tags, given } => (!tags.is_empty()).then(|| {
-            let items = tags
-                .iter()
-                .map(|tag| (tag.as_str(), tag_chips::Kind::Manual));
-            tag_chips::render(shell, items, given, theme, cx).into_any_element()
+            let items = tags.iter().map(|tag| (tag.as_str(), TagKind::Manual));
+            tag_chips::render(shell, items, given, false, theme, cx).into_any_element()
         }),
         Show::AiTags { tags, given } => (!tags.is_empty()).then(|| {
             let items = tags
                 .iter()
-                .map(|(tag, score)| (tag.as_str(), tag_chips::Kind::Ai(*score)));
-            tag_chips::render(shell, items, given, theme, cx).into_any_element()
+                .map(|(tag, score)| (tag.as_str(), TagKind::Ai(*score)));
+            tag_chips::render(shell, items, given, false, theme, cx).into_any_element()
         }),
         Show::Rating { rating, target } => {
             Some(star_picker(shell, *rating, target, id, theme, cx).into_any_element())
@@ -3187,6 +3320,17 @@ fn row_element(
     // A tag row can span many lines. Keep Edit beside the title so it
     // never covers the last chip, and let the chips use the whole width.
     if stacked {
+        let heading = if matches!(row.show, Show::PinnedTags { .. }) {
+            div()
+                .flex()
+                .items_center()
+                .gap_1()
+                .child(crate::controls::glyph("pin", theme.text_muted, 11.))
+                .child(row.label)
+                .into_any_element()
+        } else {
+            row.label.into_any_element()
+        };
         return element
             .flex_col()
             .w_full()
@@ -3199,7 +3343,7 @@ fn row_element(
                     .items_center()
                     .gap_x_3()
                     .text_color(theme.text_muted)
-                    .child(row.label)
+                    .child(heading)
                     .children(links.map(crate::sides::Sides::margin_start_auto)),
             )
             .children(said)
@@ -3239,7 +3383,9 @@ fn row_element(
                             }),
                     )
                 })
-                .children(inline.map(|links| links.when(!bare, crate::sides::Sides::margin_start_auto))),
+                .children(
+                    inline.map(|links| links.when(!bare, crate::sides::Sides::margin_start_auto)),
+                ),
         )
         .children(over.map(|links| {
             links
@@ -3450,7 +3596,11 @@ mod tests {
             .iter()
             .find(|g| g.title == "Notes")
             .expect("Notes group");
-        let tags_row = notes.rows.iter().find(|r| r.label == "Tags").expect("Tags row");
+        let tags_row = notes
+            .rows
+            .iter()
+            .find(|r| r.label == "Tags")
+            .expect("Tags row");
         assert!(matches!(
             &tags_row.show,
             Show::Tags { tags, .. } if tags == &vec!["favorite".to_owned()]
@@ -3472,6 +3622,162 @@ mod tests {
         assert_eq!(aes_row.value, "87.5%");
         let more = groups.iter().find(|g| g.title == "More");
         assert!(more.is_none(), "provenance keys must stay out of More");
+    }
+
+    fn pins_for(tags: &[&str]) -> crate::tags::TagPins {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = skwir_core::App::new(skwir_core::app::AppConfig::ephemeral(tmp.path())).unwrap();
+        app.settings.set(
+            skwir_core::metadata::TAG_PINNED_SETTING,
+            toml::Value::try_from(tags).unwrap(),
+        );
+        crate::tags::TagPins::read(&app)
+    }
+
+    #[test]
+    fn pinned_tags_get_a_dedicated_row_across_manual_and_ai_tags() {
+        let mut group = Group::new(
+            group_keys::NOTES,
+            vec![
+                Row {
+                    show: Show::Tags {
+                        tags: vec!["general:rain".into(), "artist:ink".into()],
+                        given: vec![("artist:ink".into(), 2)],
+                    },
+                    ..Row::new("Tags", "general:rain and artist:ink")
+                },
+                Row {
+                    show: Show::AiTags {
+                        tags: vec![
+                            ("general:sky".into(), Some(0.95)),
+                            ("general:snow".into(), None),
+                        ],
+                        given: vec![("general:sky".into(), 5)],
+                    },
+                    ..Row::new("AI Tags", "general:sky and general:snow")
+                },
+            ],
+        );
+        split_pinned_tags(&mut group, &pins_for(&["GENERAL:SKY", "artist:ink"]));
+
+        assert_eq!(group.rows.len(), 3);
+        let pinned = &group.rows[0];
+        assert_eq!(pinned.label, "Pinned Tags");
+        assert_eq!(pinned.value, "general:sky and artist:ink");
+        assert_eq!(
+            pinned.show,
+            Show::PinnedTags {
+                tags: vec![
+                    ("general:sky".into(), TagKind::Ai(Some(0.95))),
+                    ("artist:ink".into(), TagKind::Manual),
+                ],
+                given: vec![("artist:ink".into(), 2), ("general:sky".into(), 5)],
+            }
+        );
+
+        let manual = &group.rows[1];
+        assert_eq!(manual.value, "general:rain");
+        assert_eq!(
+            manual.show,
+            Show::Tags {
+                tags: vec!["general:rain".into()],
+                given: vec![("artist:ink".into(), 2)],
+            }
+        );
+
+        let ai = &group.rows[2];
+        assert_eq!(ai.value, "general:snow");
+        assert_eq!(
+            ai.show,
+            Show::AiTags {
+                tags: vec![("general:snow".into(), None)],
+                given: vec![("general:sky".into(), 5)],
+            }
+        );
+    }
+
+    #[test]
+    fn pinning_all_tags_keeps_manual_row_and_hides_empty_ai_row() {
+        let base = || {
+            Group::new(
+                group_keys::NOTES,
+                vec![
+                    Row {
+                        show: Show::Tags {
+                            tags: vec!["artist:ink".into()],
+                            given: Vec::new(),
+                        },
+                        ..Row::new("Tags", "artist:ink")
+                    }
+                    .action(&label::edit(), Invocation::new("ui.tags_prompt")),
+                    Row {
+                        show: Show::AiTags {
+                            tags: vec![("general:sky".into(), Some(0.9))],
+                            given: Vec::new(),
+                        },
+                        ..Row::new("AI Tags", "general:sky")
+                    },
+                ],
+            )
+        };
+
+        let mut untouched = base();
+        split_pinned_tags(&mut untouched, &pins_for(&[]));
+        assert_eq!(untouched, base());
+
+        let mut all_pinned = base();
+        split_pinned_tags(&mut all_pinned, &pins_for(&["artist:ink", "general:sky"]));
+        assert_eq!(all_pinned.rows.len(), 2);
+        assert!(matches!(all_pinned.rows[0].show, Show::PinnedTags { .. }));
+        assert_eq!(all_pinned.rows[1].label, "Tags");
+        assert_eq!(all_pinned.rows[1].value, "");
+        assert_eq!(all_pinned.rows[1].actions.len(), 1);
+        assert_eq!(
+            all_pinned.rows[1].show,
+            Show::Tags {
+                tags: Vec::new(),
+                given: Vec::new(),
+            }
+        );
+    }
+
+    #[test]
+    fn duplicate_manual_and_ai_pinned_tag_prefers_manual_once() {
+        let mut group = Group::new(
+            group_keys::NOTES,
+            vec![
+                Row {
+                    show: Show::Tags {
+                        tags: vec!["character:rem".into()],
+                        given: Vec::new(),
+                    },
+                    ..Row::new("Tags", "character:rem")
+                },
+                Row {
+                    show: Show::AiTags {
+                        tags: vec![("CHARACTER:REM".into(), Some(0.88))],
+                        given: Vec::new(),
+                    },
+                    ..Row::new("AI Tags", "CHARACTER:REM")
+                },
+            ],
+        );
+        split_pinned_tags(&mut group, &pins_for(&["character:rem"]));
+        assert_eq!(group.rows.len(), 2);
+        assert_eq!(
+            group.rows[0].show,
+            Show::PinnedTags {
+                tags: vec![("character:rem".into(), TagKind::Manual)],
+                given: Vec::new(),
+            }
+        );
+        assert_eq!(
+            group.rows[1].show,
+            Show::Tags {
+                tags: Vec::new(),
+                given: Vec::new(),
+            }
+        );
     }
 
     #[cfg(unix)]

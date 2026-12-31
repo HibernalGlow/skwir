@@ -19,6 +19,8 @@
 //! where a place the user keeps is its owner's to arrange (`Role`). F6
 //! gives the sidebar the keyboard (`Keys`, `Shell::sidebar_key`).
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use crate::sides::Sides;
 use crate::sizes::TextSizes;
 use crate::sizes::sized;
@@ -2216,8 +2218,8 @@ fn wrap_pills(
     if pills.is_empty() {
         return column;
     }
-    let grouped = skwir_core::tag_categories::is_active()
-        && pills.iter().any(|(cat, _, _)| cat.is_some());
+    let grouped =
+        skwir_core::tag_categories::is_active() && pills.iter().any(|(cat, _, _)| cat.is_some());
     if !grouped {
         let mut els = Vec::with_capacity(pills.len());
         for (_, item, el) in pills.drain(..) {
@@ -2380,7 +2382,9 @@ fn pill(
             gpui::transparent_black()
         })
         .when(is_current, |d| d.bg(theme.tag_shown(color)))
-        .when(!place.suggested, |d| d.font_weight(gpui::FontWeight::MEDIUM))
+        .when(!place.suggested, |d| {
+            d.font_weight(gpui::FontWeight::MEDIUM)
+        })
         .text_color(if place.suggested && !is_current {
             theme.text_muted
         } else {

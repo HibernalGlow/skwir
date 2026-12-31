@@ -15,14 +15,13 @@
 //! opens when the answer arrives, if it is still wanted. The folders above
 //! one are known from its path alone.
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use crate::sides::Sides;
 use crate::sizes::sized;
 use std::path::{Path, PathBuf};
 
-use gpui::{
-    AnyElement, Context, FocusHandle, Pixels, ScrollStrategy, SharedString,
-    UniformListScrollHandle, Window, div, prelude::*, px,
-};
+use gpui::{AnyElement, Context, FocusHandle, Pixels, ScrollStrategy, SharedString, UniformListScrollHandle, Window, div, prelude::*, px};
 use skwir_core::os_path::PathArg;
 use skwir_core::words;
 use skwir_core::words::{Name, Words};
@@ -134,7 +133,6 @@ fn width_of(rows: &[NavRow], font: &SharedString, window: &mut Window) -> Pixels
                 background_color: None,
                 underline: None,
                 strikethrough: None,
-                position: gpui::RunPosition::Baseline,
             };
             let label = window
                 .text_system()

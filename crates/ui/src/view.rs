@@ -330,6 +330,12 @@ pub trait PaneView {
     fn draws_headings(&self) -> bool {
         false
     }
+    /// Visual order of entry IDs as currently drawn by the view, when it
+    /// differs from `ListState::sorted` (such as Swimlanes columns grouped by
+    /// folder). `None` means `ListState::sorted` is already the visual order.
+    fn visual_order(&self) -> Option<Vec<skwir_core::EntryId>> {
+        None
+    }
 }
 
 /// What a view's `ViewSpec::factory` holds: a constructor.

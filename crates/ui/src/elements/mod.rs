@@ -19,7 +19,28 @@ pub mod halo;
 pub mod kept;
 pub mod map;
 pub mod marquee;
+#[cfg(feature = "models-3d")]
 pub mod model;
+#[cfg(not(feature = "models-3d"))]
+pub mod model {
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub struct Look {
+        pub perspective: bool,
+        pub smooth: bool,
+    }
+
+    pub struct Model;
+
+    impl Model {
+        pub fn new(
+            _positions: Vec<[f32; 3]>,
+            _indices: Vec<u32>,
+            _colours: Option<Vec<[u8; 4]>>,
+        ) -> Result<Self, ()> {
+            Err(())
+        }
+    }
+}
 pub mod pan;
 pub mod picture;
 pub mod pill;

@@ -25,15 +25,12 @@
 //! `track_scroll` makes the handle's offset the strip's, and the wheel and
 //! the offset's clamping come with `overflow.x = Scroll`.
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use gpui::{
-    AnyElement, App, AvailableSpace, Bounds, ContentMask, Element, ElementId, GlobalElementId,
-    Hitbox, Hsla, InspectorElementId, InteractiveElement, Interactivity, IntoElement, LayoutId,
-    Overflow, Pixels, ScrollHandle, StatefulInteractiveElement, StyleRefinement, Styled, Window,
-    point, px, size,
-};
+use gpui::{AnyElement, App, AvailableSpace, Bounds, ContentMask, Element, ElementId, GlobalElementId, Hitbox, Hsla, InspectorElementId, InteractiveElement, Interactivity, IntoElement, LayoutId, Overflow, Pixels, ScrollHandle, StatefulInteractiveElement, StyleRefinement, Styled, Window, point, px, size};
 
 /// How far a divider reaches into the column before its line, beside its
 /// scroll bar (`scrollbar::Scrollbar::off_end`): with the line's own pixel
@@ -246,13 +243,6 @@ impl InteractiveElement for Strip {
 
 impl StatefulInteractiveElement for Strip {}
 
-impl IntoElement for Strip {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
 
 impl Element for Strip {
     /// Its columns, then the dividers placed, painted over them.
@@ -406,7 +396,7 @@ impl Element for Strip {
                     })
                     .collect();
                 let (drawn_columns, drawn_dividers) = drawn;
-                window.with_content_mask(Some(ContentMask::new(bounds)), |window| {
+                window.with_content_mask(Some(ContentMask { bounds: bounds }), |window| {
                     for ((mut column, start), width) in
                         columns.drain(..).zip(&starts).zip(&widths.0)
                     {
@@ -465,7 +455,7 @@ impl Element for Strip {
             window,
             cx,
             |_, window, cx| {
-                window.with_content_mask(Some(ContentMask::new(bounds)), |window| {
+                window.with_content_mask(Some(ContentMask { bounds: bounds }), |window| {
                     for column in columns.iter_mut() {
                         column.paint(window, cx);
                     }

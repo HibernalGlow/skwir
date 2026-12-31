@@ -27,11 +27,10 @@
 //! that meet no other window or the screen's (`Window::tiling`); nothing of
 //! it in fullscreen.
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use crate::sides::Sides;
-use gpui::{
-    AnyElement, App, Context, CursorStyle, Decorations, MouseButton, ResizeEdge, Tiling, Window,
-    WindowButton, WindowControlArea, WindowDecorations, div, prelude::*, px,
-};
+use gpui::{AnyElement, App, Context, CursorStyle, Decorations, MouseButton, ResizeEdge, Tiling, Window, WindowButton, WindowControlArea, WindowDecorations, div, prelude::*, px};
 
 use skwir_core::words;
 use skwir_core::words::Words;

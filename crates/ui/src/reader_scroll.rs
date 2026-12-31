@@ -803,6 +803,7 @@ impl Wheeled {
             gpui::ScrollDelta::Pixels(pixels) => {
                 Self::Pixels(axis(f32::from(pixels.x), f32::from(pixels.y)))
             }
+            gpui::ScrollDelta::Pages(pages) => Self::Lines(axis(pages.x * 3.0, pages.y * 3.0)),
         }
     }
 

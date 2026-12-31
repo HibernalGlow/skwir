@@ -2,16 +2,15 @@
 //! bookkeeping, selection and cursor interaction, type-ahead, and the pane
 //! container (focus, key context, external drops).
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use crate::sizes::sized;
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use gpui::{
-    AnyElement, Context, ExternalPaths, KeyContext, KeyDownEvent, MouseButton, MouseDownEvent,
-    Window, div, prelude::*, px,
-};
+use gpui::{AnyElement, Context, ExternalPaths, KeyContext, KeyDownEvent, MouseButton, MouseDownEvent, Window, div, prelude::*, px};
 use skwir_core::app::{HydrateArgs, SelectArgs, SelectMode};
 use skwir_core::words;
 use skwir_core::workspace::PaneId;
@@ -417,7 +416,14 @@ pub struct ListState {
     pub stack: crate::stack::StackState,
     /// Ephemeral current-folder dominant color filter reusing decoded thumbnails.
     pub color_filter: crate::color_filter::ColorFilterState,
-    sorted_at: Option<(u64, u64, SortSpec, (u64, u64), (bool, u64), (Option<crate::color_filter::ColorBucket>, u64))>,
+    sorted_at: Option<(
+        u64,
+        u64,
+        SortSpec,
+        (u64, u64),
+        (bool, u64),
+        (Option<crate::color_filter::ColorBucket>, u64),
+    )>,
     /// Where each of `sorted` is, made the first time it is asked for after
     /// the order changed (`index_of`): a card or a cursor found its place by
     /// walking the whole order.
@@ -2809,7 +2815,7 @@ impl Shell {
             // Entries are picked with Ctrl and Shift as with the pointer.
             .when(
                 matches!(role, gpui::Role::ListBox | gpui::Role::Tree),
-                StatefulInteractiveElement::aria_multiselectable,
+                crate::gpui_compat::StatefulCompatExt::aria_multiselectable,
             )
             .when(self.a11y, |d| d.aria_label(self.ui().place.title.say()))
             .when_some(count, StatefulInteractiveElement::aria_size_of_set)
@@ -2874,9 +2880,9 @@ impl Shell {
                 this.drop_external(paths.paths(), window, cx);
             }))
             // Files another program writes where they are dropped (#28).
-            .drag_over::<gpui::PromisedFiles>(move |s, _, _, _| s.bg(tint))
+            .drag_over::<crate::gpui_compat::PromisedFiles>(move |s, _, _, _| s.bg(tint))
             .on_drop(
-                cx.listener(move |this, promised: &gpui::PromisedFiles, window, cx| {
+                cx.listener(move |this, promised: &crate::gpui_compat::PromisedFiles, window, cx| {
                     this.activate_pane(pane, cx);
                     this.drop_promised_external(promised, window, cx);
                 }),

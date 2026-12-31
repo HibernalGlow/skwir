@@ -1,6 +1,8 @@
 //! Context menu from the registry's `context` menu contributions, filtered by
 //! `when` tokens evaluated against the selection.
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::sides::Sides;
@@ -8,10 +10,7 @@ use crate::sizes::TextSizes;
 use crate::sizes::sized;
 use crate::theme::Chosen;
 
-use gpui::{
-    AnyElement, Context, FocusHandle, MouseButton, Pixels, Point, ScrollHandle, Window, div,
-    prelude::*, px,
-};
+use gpui::{AnyElement, Context, FocusHandle, MouseButton, Pixels, Point, ScrollHandle, Window, div, prelude::*, px};
 use skwir_core::registry::{Check, ChoiceLook, MenuItem, MenuSource};
 use skwir_core::words;
 use skwir_core::words::Words;

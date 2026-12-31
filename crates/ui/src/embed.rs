@@ -65,8 +65,13 @@ pub enum OpenEntryOutcome {
 /// Host-supplied open-entry callback invoked when the user activates an entry
 /// (`open`, or a host-registered custom command) inside an embedded Skwir shell.
 pub type OpenEntryCallback = Rc<
-    dyn Fn(&Location, &OpenEntryKind, &PaneListingContext, &mut Window, &mut gpui::App)
-        -> OpenEntryOutcome,
+    dyn Fn(
+        &Location,
+        &OpenEntryKind,
+        &PaneListingContext,
+        &mut Window,
+        &mut gpui::App,
+    ) -> OpenEntryOutcome,
 >;
 
 /// Configuration for [`mount_embedded_shell`].

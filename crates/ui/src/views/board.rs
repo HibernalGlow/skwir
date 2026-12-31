@@ -15,6 +15,8 @@
 //! End) and across to the card at the same height (Left, Right), each a
 //! move in the pane's order, so Shift extends the selection as anywhere.
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use crate::sides::Sides;
 use crate::sizes::TextSizes;
 use std::collections::{HashMap, HashSet};
@@ -23,10 +25,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::{
-    AnyElement, Context, ExternalPaths, ScrollHandle, ScrollStrategy, UniformListScrollHandle,
-    Window, div, prelude::*, px, uniform_list,
-};
+use gpui::{AnyElement, Context, ExternalPaths, ScrollHandle, ScrollStrategy, UniformListScrollHandle, Window, div, prelude::*, px, uniform_list};
 use skwir_core::command::Invocation;
 use skwir_core::thumbs::ThumbSize;
 use skwir_core::{EntryId, Location};
@@ -1127,7 +1126,7 @@ impl PaneView for BoardView {
                 this.drop_external(paths.paths(), window, cx);
             }))
             .on_drop(
-                cx.listener(move |this, promised: &gpui::PromisedFiles, window, cx| {
+                cx.listener(move |this, promised: &crate::gpui_compat::PromisedFiles, window, cx| {
                     this.activate_pane(pane, cx);
                     this.drop_promised_external(promised, window, cx);
                 }),

@@ -4,6 +4,8 @@
 //! keyboard stop can be brought into view by its child index. Cards are drawn
 //! by giving the first and last row of a group their rounded corners.
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -11,10 +13,7 @@ use crate::sides::Sides;
 use crate::sizes::TextSizes;
 use crate::sizes::sized;
 use crate::theme::Chosen;
-use gpui::{
-    AnyElement, ClickEvent, Context, Entity, Focusable, MouseButton, SharedString, Window, div,
-    prelude::*, px, relative,
-};
+use gpui::{AnyElement, ClickEvent, Context, Entity, Focusable, MouseButton, SharedString, Window, div, prelude::*, px, relative};
 use skwir_core::collate;
 use skwir_core::plugin::{Group, Installer, Lack, PluginInfo};
 use skwir_core::settings::{SettingKind, SettingSpec};
@@ -1227,7 +1226,7 @@ impl SettingsView {
             .into_iter()
             .max_by_key(|text| text.chars().count())
             .unwrap_or_default();
-        let figures = gpui::FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)]));
+        let figures = gpui::FontFeatures::new([(gpui::FontFeatureTag::expect_valid(*b"tnum"), 1)]);
         let on_slide = {
             let (key, focus) = (key.clone(), focus.clone());
             cx.listener(move |this, slid: &controls::Slid, window, cx| {

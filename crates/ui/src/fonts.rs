@@ -21,6 +21,8 @@
 //! (`read_ahead`), and registered as the theme resolves (`carry`); a
 //! window in the desktop's fonts reads none.
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use std::collections::HashSet;
 use std::sync::Arc;
 

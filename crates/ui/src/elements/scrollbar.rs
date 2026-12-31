@@ -17,11 +17,9 @@
 //! while the other shows: the bar along the other edge drives the same
 //! handle, or the one named with `Scrollbar::across`.
 
-use gpui::{
-    Along, App, Axis, Bounds, Element, ElementId, GlobalElementId, Hitbox, HitboxBehavior,
-    InspectorElementId, IntoElement, LayoutId, ListState, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, ScrollHandle, Style, Window, px, relative,
-};
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
+use gpui::{Along, App, Axis, Bounds, Element, ElementId, GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId, IntoElement, LayoutId, ListState, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, ScrollHandle, Style, Window, px, relative};
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -229,12 +227,6 @@ impl Scrollbar {
     }
 }
 
-impl IntoElement for Scrollbar {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 
 /// The gutter along `axis`, less the corner a bar along the other edge
 /// takes while it shows: at the gutter's end, or at its start
@@ -305,7 +297,7 @@ impl Element for Scrollbar {
             // at its right), as a right-to-left desktop draws it.
             Axis::Vertical => {
                 style.inset.top = px(0.).into();
-                if window.layout_direction() == gpui::LayoutDirection::RightToLeft {
+                if window.layout_direction() == crate::gpui_compat::LayoutDirection::RightToLeft {
                     style.inset.left = px(self.off_end).into();
                 } else {
                     style.inset.right = px(self.off_end).into();
@@ -398,7 +390,7 @@ impl Element for Scrollbar {
         // left, mirrored).
         let across = axis.invert();
         let near = axis == Axis::Vertical
-            && window.layout_direction() == gpui::LayoutDirection::RightToLeft;
+            && window.layout_direction() == crate::gpui_compat::LayoutDirection::RightToLeft;
         let hug = move |area: Bounds<Pixels>, thickness: Pixels| {
             Bounds::new(
                 area.origin.apply_along(across, |start| {

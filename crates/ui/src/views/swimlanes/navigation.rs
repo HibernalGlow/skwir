@@ -1,10 +1,9 @@
 //! Move the viewport without moving the file cursor.
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use super::{Column, SwimlanesView, bar::icon_step_btn};
 use crate::{elements::pan, shell::Shell, sizes::TextSizes, theme::Theme};
-use gpui::{
-    AnyElement, Context, MouseButton, MouseDownEvent, MouseUpEvent, ScrollEvent, ScrollHandle, div,
-    point, prelude::*, px,
-};
+use gpui::{AnyElement, Context, MouseButton, MouseDownEvent, MouseUpEvent, ScrollEvent, ScrollHandle, div, point, prelude::*, px};
 use skwir_core::words;
 
 fn sideways(x: f32, y: f32, shift: bool, tall: bool, rtl: bool) -> Option<f32> {

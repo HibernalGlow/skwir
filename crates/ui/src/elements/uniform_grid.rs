@@ -1255,13 +1255,6 @@ impl UniformGrid {
     }
 }
 
-impl IntoElement for UniformGrid {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
 
 impl Element for UniformGrid {
     type RequestLayoutState = UniformGridFrameState;
@@ -1505,7 +1498,7 @@ impl Element for UniformGrid {
                     return hitbox;
                 }
                 let items = render_items(items_range.clone(), cols, window, cx);
-                let content_mask = ContentMask::new(bounds);
+                let content_mask = ContentMask { bounds: bounds };
                 window.with_content_mask(Some(content_mask), |window| {
                     for (mut item, ix) in items.into_iter().zip(items_range) {
                         let (x, y) = slots.origin(ix);

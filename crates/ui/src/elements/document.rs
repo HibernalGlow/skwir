@@ -78,12 +78,6 @@ pub struct DocumentElement {
     /// pages is a click.
     pub drags: bool,
 }
-impl IntoElement for DocumentElement {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 
 pub struct Prepaint {
     image: Bounds<Pixels>,
@@ -577,7 +571,7 @@ impl Element for DocumentElement {
                 crate::links::page_link_written(&self.page.links[index].destination),
             )));
         }
-        window.with_content_mask(Some(ContentMask::new(bounds)), |window| {
+        window.with_content_mask(Some(ContentMask { bounds: bounds }), |window| {
             let _ = window.paint_image(
                 image_bounds,
                 image_bounds,
@@ -688,12 +682,6 @@ impl Element for DocumentElement {
 pub struct DocumentViewport {
     pub build: Box<dyn FnOnce(gpui::Size<Pixels>, &mut Window, &mut App) -> gpui::AnyElement>,
     pub laid_out: Box<dyn FnOnce(&mut Window, &mut App)>,
-}
-impl IntoElement for DocumentViewport {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
 }
 impl Element for DocumentViewport {
     type RequestLayoutState = ();

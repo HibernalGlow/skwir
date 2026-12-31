@@ -14,6 +14,8 @@
 //! across ±180° (`Shapes::new`), so a track over the Bering Strait is
 //! drawn across it, not across the world.
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -635,7 +637,7 @@ impl Shapes {
                 )
                 .say(),
             );
-            said.set_live(gpui::Live::Polite);
+            said.set_live(gpui::accesskit::Live::Polite);
             builder.push_child(builder.synthetic_node_id("point"), said);
         }
     }
@@ -1247,12 +1249,6 @@ fn gather(
     Some(tiles)
 }
 
-impl IntoElement for Map {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 
 struct Label {
     origin: gpui::Point<Pixels>,
@@ -1338,7 +1334,6 @@ pub(crate) fn shape(text: SharedString, color: Hsla, window: &mut Window) -> Sha
         background_color: None,
         underline: None,
         strikethrough: None,
-        position: gpui::RunPosition::Baseline,
     };
     window.text_system().shape_line(
         text,
@@ -2020,10 +2015,10 @@ impl Element for Map {
     ) {
         let colors = self.colors;
         let line_h = label_line(window);
-        window.with_content_mask(Some(ContentMask::new(bounds)), |window| {
+        window.with_content_mask(Some(ContentMask { bounds: bounds }), |window| {
             window.paint_quad(gpui::fill(bounds, colors.paper));
             for tile in &prepaint.tiles {
-                window.with_content_mask(Some(ContentMask::new(tile.clip)), |window| {
+                window.with_content_mask(Some(ContentMask { bounds: tile.clip }), |window| {
                     if let Err(error) = window.paint_image(
                         tile.bounds,
                         tile.bounds,
@@ -2156,7 +2151,7 @@ impl Element for Map {
                         inner.origin - point(px((w - side) / 2.), px((h - side) / 2.)),
                         size(px(w), px(h)),
                     );
-                    window.with_content_mask(Some(ContentMask::new(inner)), |window| {
+                    window.with_content_mask(Some(ContentMask { bounds: inner }), |window| {
                         let _ = window.paint_image(
                             cover,
                             cover,
@@ -2508,6 +2503,7 @@ impl Element for Map {
             let levels = match event.delta {
                 ScrollDelta::Lines(lines) => f64::from(lines.y) / 6.,
                 ScrollDelta::Pixels(pixels) => f64::from(f32::from(pixels.y)) / 240.,
+                ScrollDelta::Pages(pages) => f64::from(pages.y) * 0.5,
             }
             .clamp(-2., 2.);
             if levels == 0. {

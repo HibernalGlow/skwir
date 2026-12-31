@@ -12,7 +12,9 @@
 //! the icon, for the compositor, is written by `dragname.rs` with the text
 //! system's glyphs (`Canvas::glyph`).
 
-use gpui::{ExternalDragIcon, Window};
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
+use gpui::{Window};
 use skwir_core::EntryId;
 use skwir_core::document::PixelOrder;
 use skwir_core::thumbs::{Image, ThumbSize};

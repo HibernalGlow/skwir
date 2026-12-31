@@ -4,6 +4,8 @@
 //! confirmation of what Undo cannot take back, or of quitting while a plan
 //! runs.
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -1075,7 +1077,7 @@ pub fn render_prompt(
             div()
                 .id("prompt-said")
                 .role(gpui::Role::Status)
-                .aria_live(gpui::Live::Polite)
+                .aria_live(crate::gpui_compat::Live::Polite)
                 .when(shell.a11y, |d| d.aria_label(said.clone()))
                 .text_body()
                 .text_color(theme.text_muted)
@@ -1095,7 +1097,7 @@ pub fn render_prompt(
                     div()
                         .id("prompt-said")
                         .role(gpui::Role::Status)
-                        .aria_live(gpui::Live::Polite)
+                        .aria_live(crate::gpui_compat::Live::Polite)
                         .when(heard, |d| d.aria_label(says.clone()))
                         .text_body()
                         .text_color(color)

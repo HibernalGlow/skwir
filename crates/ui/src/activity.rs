@@ -17,6 +17,8 @@
 //! An action an error stopped stays in the strip, in the error's colour,
 //! until it is retried, Activity is folded, or it is dismissed.
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use crate::sides::Sides;
 use crate::sizes::TextSizes;
 use crate::sizes::sized;
@@ -27,9 +29,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
-use gpui::{
-    AnyElement, Context, FocusHandle, ScrollHandle, SharedString, Window, div, prelude::*, px,
-};
+use gpui::{AnyElement, Context, FocusHandle, ScrollHandle, SharedString, Window, div, prelude::*, px};
 use skwir_core::op::{PlanId, Transfer};
 use skwir_core::words;
 use skwir_core::words::Words;
@@ -1792,7 +1792,7 @@ pub fn strip(
     let heard = announce.filter(|_| a11y).map(|Announced { heard, .. }| {
         div()
             .id("activity-joined")
-            .aria_live(gpui::Live::Polite)
+            .aria_live(crate::gpui_compat::Live::Polite)
             .aria_label(heard.say())
             .size_0()
             .into_any_element()

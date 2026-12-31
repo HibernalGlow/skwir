@@ -254,11 +254,11 @@ impl Shell {
                 cut,
             });
         }
-        cx.write_files_to_clipboard(
-            gpui::ClipboardFiles {
+        skwir_platform::clipboard_files::write_files(
+            skwir_platform::clipboard_files::ClipboardFiles {
                 paths,
                 cut,
-                ..gpui::ClipboardFiles::default()
+                ..skwir_platform::clipboard_files::ClipboardFiles::default()
             },
             text,
         );
@@ -292,7 +292,9 @@ impl Shell {
         invocation.args["pane"] = serde_json::json!(pane);
         let asked = self.pane_lifetime(pane);
         let moves = invocation.args.get("move") == Some(&serde_json::Value::Bool(true));
-        let read = cx.read_files_from_clipboard();
+        let read = cx
+            .background_executor()
+            .spawn(async { skwir_platform::clipboard_files::read_files() });
         cx.spawn_in(window, async move |this, cx| {
             let files = read.await;
             if files.is_none() && !moves {
@@ -327,7 +329,7 @@ impl Shell {
         invocation: Invocation,
         pane: PaneId,
         asked: (CancelToken, Option<Location>),
-        files: Option<gpui::ClipboardFiles>,
+        files: Option<skwir_platform::clipboard_files::ClipboardFiles>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -442,11 +444,13 @@ impl Shell {
             return;
         }
         if let Some(paths) = cx.global_mut::<PastedCuts>().ended(plan, done) {
-            cx.clipboard_files_moved(gpui::ClipboardFiles {
-                paths,
-                cut: true,
-                ..gpui::ClipboardFiles::default()
-            });
+            skwir_platform::clipboard_files::files_moved(
+                skwir_platform::clipboard_files::ClipboardFiles {
+                    paths,
+                    cut: true,
+                    ..skwir_platform::clipboard_files::ClipboardFiles::default()
+                },
+            );
         }
     }
 
@@ -475,10 +479,14 @@ impl Shell {
     /// the system's holds none of its files any more. Asked at each sync of
     /// every window: the one that copied or cut may be closed.
     pub(crate) fn sync_clipboard_files(&mut self, cx: &mut Context<Self>) {
+        if Held::now(cx) == Held::Files && skwir_platform::clipboard_files::take_gone() {
+            files_gone(&self.app, cx);
+            return;
+        }
         if Held::now(cx) == Held::Files && self.pending.is_empty() {
             cx.set_global(Held::Nothing);
             Written::forget(cx);
-            cx.clear_clipboard_files();
+            skwir_platform::clipboard_files::clear_own_files();
         }
     }
 }
@@ -487,14 +495,7 @@ impl Shell {
 /// hear, once, whether a window is up or not (ADR-115): Skwir's own
 /// clipboard, what waits for a paste and what runs are the program's, never
 /// a window's. Heard for the program's life.
-pub(crate) fn follow(cx: &mut gpui::App, app: &Arc<skwir_core::App>, work: &Rc<RefCell<Work>>) {
-    let forgets = Arc::clone(app);
-    cx.on_clipboard_files_gone(move |cx| files_gone(&forgets, cx))
-        .detach();
-    let (app, work) = (Arc::clone(app), Rc::clone(work));
-    cx.on_clipboard_files_to_remove(move |files, cx| files_to_remove(&app, &work, files, cx))
-        .detach();
-}
+pub(crate) fn follow(_cx: &mut gpui::App, _app: &Arc<skwir_core::App>, _work: &Rc<RefCell<Work>>) {}
 
 /// The files Skwir put on the system's clipboard are gone from it: Skwir's
 /// own forgets them, and every window draws again what it dimmed
@@ -523,7 +524,7 @@ fn files_gone(app: &skwir_core::App, cx: &mut gpui::App) {
 fn files_to_remove(
     app: &skwir_core::App,
     work: &RefCell<Work>,
-    files: &gpui::ClipboardFiles,
+    files: &skwir_platform::clipboard_files::ClipboardFiles,
     cx: &mut gpui::App,
 ) {
     if !files.cut || !cx.default_global::<Held>().gone() {
@@ -560,7 +561,7 @@ type Read = (Vec<skwir_core::op::EntryRef>, usize, Vec<PathBuf>);
 /// `file:///.file/id=…`), which following asks the volume, a network
 /// one's server, the lane of the volume the first names (a remote's by its
 /// device, else the shared one).
-pub(crate) fn reads_of(files: &gpui::ClipboardFiles) -> skwir_core::fs::reach::Reads {
+pub(crate) fn reads_of(files: &skwir_platform::clipboard_files::ClipboardFiles) -> skwir_core::fs::reach::Reads {
     use skwir_core::fs::reach::{self, Reads};
     match files
         .references
@@ -602,7 +603,7 @@ pub(crate) fn followed(
 /// paste: none of them is there any more, or what it names is on another
 /// protocol, which Skwir does not speak (ADR-021). `None` where it names
 /// a path or a reference to a file, read then.
-fn nothing_pasted(files: &gpui::ClipboardFiles) -> Option<Words> {
+fn nothing_pasted(files: &skwir_platform::clipboard_files::ClipboardFiles) -> Option<Words> {
     if !files.paths.is_empty() || !files.references.is_empty() {
         return None;
     }
@@ -756,26 +757,26 @@ mod tests {
     #[test]
     fn a_clipboard_naming_no_path_says_why_nothing_is_pasted() {
         assert_eq!(
-            nothing_pasted(&gpui::ClipboardFiles::default()).map(|said| said.english()),
+            nothing_pasted(&skwir_platform::clipboard_files::ClipboardFiles::default()).map(|said| said.english()),
             Some("The copied items no longer exist".into())
         );
-        let elsewhere = gpui::ClipboardFiles {
+        let elsewhere = skwir_platform::clipboard_files::ClipboardFiles {
             others: vec!["sftp://host/a".into()],
-            ..gpui::ClipboardFiles::default()
+            ..skwir_platform::clipboard_files::ClipboardFiles::default()
         };
         assert_eq!(
             nothing_pasted(&elsewhere).map(|said| said.english()),
             Some("The clipboard holds 1 sftp: item Skwir cannot reach".into())
         );
-        let named = gpui::ClipboardFiles {
+        let named = skwir_platform::clipboard_files::ClipboardFiles {
             paths: vec![PathBuf::from("/data/a")],
             others: vec!["sftp://host/a".into()],
-            ..gpui::ClipboardFiles::default()
+            ..skwir_platform::clipboard_files::ClipboardFiles::default()
         };
         assert!(nothing_pasted(&named).is_none());
-        let referenced = gpui::ClipboardFiles {
+        let referenced = skwir_platform::clipboard_files::ClipboardFiles {
             references: vec!["file:///.file/id=6571367.2773272".into()],
-            ..gpui::ClipboardFiles::default()
+            ..skwir_platform::clipboard_files::ClipboardFiles::default()
         };
         assert!(nothing_pasted(&referenced).is_none());
     }

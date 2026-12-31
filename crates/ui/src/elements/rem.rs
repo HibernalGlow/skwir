@@ -22,13 +22,6 @@ pub fn rem(rem: Pixels, child: impl IntoElement) -> Rem {
     }
 }
 
-impl IntoElement for Rem {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
 
 impl Element for Rem {
     type RequestLayoutState = ();

@@ -304,6 +304,8 @@ address_buttons_tip = Choose the buttons beside the address: which views have on
 # The tooltip of a row of the grid's Under names: whether tiles say when the file was last read.
 address_caption_accessed = Whether each tile says under its name when it was last read
 
+address_caption_aesthetic = Whether each tile says its aesthetic score under its name
+
 # The tooltip of a row of the grid's Under names: whether tiles say when the file was created.
 address_caption_created = Whether each tile says under its name when it was created
 
@@ -329,6 +331,8 @@ address_caption_modified = Whether each tile says under its name when it was mod
 address_caption_name = Whether each tile says its name
 
 address_caption_owner = Whether each tile says its owner under its name
+
+address_caption_pinned_tags = Whether each tile says its pinned tag hits under its name
 
 address_caption_rating = Whether each tile says its rating under its name
 
@@ -405,6 +409,11 @@ address_forward_tip = Forward · hold or right-click for the history
 address_grid_fill = Fill thumbnails
 
 address_grid_fill_tip = Crop thumbnails in the grid to fill their box
+
+# A switch in the View menu's Under names submenu: hide caption lines that have no value for an item.
+address_grid_hide_empty_captions = Hide empty lines
+
+address_grid_hide_empty_captions_tip = Hide chosen caption lines that have no value for an item
 
 # A switch of the View menu, in the grid grouped by folder: groups of a few files side by side on one row, each under its own heading.
 address_grid_pack_folders = Show small folder groups side by side
@@ -1353,6 +1362,11 @@ commands_grid_caption_description = Say one caption under every name in the grid
 commands_grid_fill = Toggle filled thumbnails
 
 commands_grid_fill_description = Crop thumbnails in the grid to fill their box
+
+# A window command's title: hide chosen caption lines under names in the grid when an item has no value for them, or keep them.
+commands_grid_hide_empty_captions = Toggle hiding empty grid captions
+
+commands_grid_hide_empty_captions_description = Hide chosen caption lines under names in the grid when an item has no value for them
 
 # A window command's title: turns on or off small folder groups side by side in the grid grouped by folder.
 commands_grid_pack_folders = Toggle side-by-side folder groups
@@ -3511,6 +3525,12 @@ grid_caption_accessed_description = Under each name in the grid, when it was las
 grid_caption_accessed_title = Last access under names
 
 # A setting's description: whether each tile of the grid says this under its name.
+grid_caption_aesthetic_description = Under each name in the grid, its AI aesthetic score, where its notes hold one.
+
+# A setting's name: whether each tile of the grid says this under its name.
+grid_caption_aesthetic_title = Aesthetic under names
+
+# A setting's description: whether each tile of the grid says this under its name.
 grid_caption_created_description = Under each name in the grid, when it was made, where the system keeps it.
 
 # A setting's name: whether each tile of the grid says this under its name.
@@ -3563,6 +3583,12 @@ grid_caption_owner_description = Under each name in the grid, who owns it.
 
 # A setting's name: whether each tile of the grid says this under its name.
 grid_caption_owner_title = Owner under names
+
+# A setting's description: whether each tile of the grid says this under its name.
+grid_caption_pinned_tags_description = Under each name in the grid, how many of your pinned tags it carries.
+
+# A setting's name: whether each tile of the grid says this under its name.
+grid_caption_pinned_tags_title = Pinned tag hits under names
 
 # A setting's description: whether each tile of the grid says this under its name.
 grid_caption_rating_description = Under each name in the grid, the stars it was given, where its notes are kept.
@@ -4473,6 +4499,9 @@ links_to_page = Page { $page }
 # A setting's description: whether the list has the Accessed column.
 list_column_accessed_description = Show when each item was last read, as the system keeps it.
 
+# A setting's description: whether the list has the Aesthetic column.
+list_column_aesthetic_description = Show the AI aesthetic score of each file, where its notes hold one.
+
 # A setting's description: whether the list has the Created column.
 list_column_created_description = Show when each item was made, where the system keeps it.
 
@@ -4503,11 +4532,14 @@ list_column_modified_description = Show when each item last changed.
 # A setting's description: whether the list has the Owner column.
 list_column_owner_description = Show who owns each item.
 
+# A setting's description: whether the list has the Pinned Tag Hits column.
+list_column_pinned_tags_description = Show how many of your pinned tags each file carries.
+
+# What the Pinned Tag Hits column's setting says after its description, in its tooltip.
+list_column_pinned_tags_more = It is the first column to give way in a narrow pane.
+
 # A setting's description: whether the list has the Rating column.
 list_column_rating_description = Show the stars each file was given, where its notes are kept.
-
-# What the Rating column's setting says after its description, in its tooltip.
-list_column_rating_more = It is the first column to give way in a narrow pane.
 
 # A setting's description: whether the list has the Size column.
 list_column_size_description = Show the size of files.
@@ -5178,6 +5210,8 @@ palette_focus_timeline = Focus timeline
 palette_full_width = Toggle full-width reading
 
 palette_grid_fill = Toggle filled thumbnails
+
+palette_grid_hide_empty_captions = Toggle hiding empty grid captions
 
 # A row of the command palette: turns on or off small folder groups side by side in the grid grouped by folder.
 palette_grid_pack_folders = Toggle side-by-side folder groups
@@ -6307,6 +6341,9 @@ properties_path = Path
 
 # Said where a path to copy is not text (a name in no encoding), which the clipboard cannot hold.
 properties_path_not_text = The path is not text the clipboard can hold
+
+# A row's label in Properties: pinned tags present on this file.
+properties_pinned_tags = Pinned Tags
 
 # A row's label in Properties: the stars the file was given.
 properties_rating = Rating
@@ -7649,6 +7686,13 @@ settings_grid_fill_description = Crop each thumbnail in the grid to a square, so
 
 # What a setting's description says after its first sentence, in its tooltip.
 settings_grid_fill_description_more = Off shows every picture whole.
+
+settings_grid_hide_empty_captions = Hide empty captions
+
+settings_grid_hide_empty_captions_description = In the grid, leave out any chosen caption line that has no value for an item, so rows take only the space they need.
+
+# What a setting's description says after its first sentence, in its tooltip.
+settings_grid_hide_empty_captions_description_more = Off keeps every chosen line on every tile, so rows stay the same height as details arrive.
 
 # A setting's title, in the grid's section: groups of a few files side by side on one row when grouped by folder.
 settings_grid_pack_folders = Show small folder groups side by side

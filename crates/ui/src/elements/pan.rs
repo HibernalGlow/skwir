@@ -15,6 +15,8 @@
 //! no further than they do. It never throws what it moves on after the
 //! pointer stops: that would draw a frame after frame (ADR-000).
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use gpui::{
     CursorStyle, HitboxBehavior, ListState, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, Pixels, Point, ScrollHandle, point, prelude::*, px,

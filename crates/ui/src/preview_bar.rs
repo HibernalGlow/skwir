@@ -28,6 +28,8 @@
 //! copy the path are the entry's: under a container's view they are in its
 //! More, not the member's (`Bar::always`). Another way of looking at the
 //! file (View as hex) is last, after them (`Bar::otherwise`).
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use crate::sides::Sides;
 use crate::sizes::TextSizes;
 use crate::sizes::sized;
@@ -1354,9 +1356,9 @@ pub fn find_popup(
                     gpui::Role::Status
                 })
                 .aria_live(if error {
-                    gpui::Live::Assertive
+                    crate::gpui_compat::Live::Assertive
                 } else {
-                    gpui::Live::Polite
+                    crate::gpui_compat::Live::Polite
                 })
                 .when(shell.a11y, |d| d.aria_label(said.clone()))
                 .text_color(if error { theme.error } else { theme.text })

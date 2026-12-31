@@ -7,6 +7,8 @@
 //! words of its name (a switch, a choice, a dropdown) is named by its caller
 //! (`aria_label`), from the label drawn beside it.
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use crate::sides::Sides;
 use crate::sizes::TextSizes;
 use crate::sizes::sized;
@@ -783,9 +785,7 @@ fn slider_on(
     div()
         .id(id.into())
         .role(gpui::Role::Slider)
-        // A finger dragged on it moves its knob, as the pointer does, in
-        // place of scrolling what holds it (gpui 0124).
-        .touch_drags()
+        .child(crate::elements::edge::touch_drag())
         .relative()
         .map(|d| match axis {
             Axis::Across | Axis::Time => d.h(sized(HEIGHT)).min_w(px(KNOB * 3.)),

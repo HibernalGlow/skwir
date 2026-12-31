@@ -31,14 +31,12 @@
 //! is not where the card meets the window's edge. It is made of quads, on
 //! whole device pixels: a window whole opens no path pass for its frame.
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use gpui::{
-    AnyElement, App, Bounds, ContentMask, Corners, Element, ElementId, FillOptions, FillRule,
-    GlobalElementId, Hsla, InspectorElementId, IntoElement, LayoutId, PathBuilder, PathStyle,
-    Pixels, Point, Window, point, px, size,
-};
+use gpui::{AnyElement, App, Bounds, ContentMask, Corners, Element, ElementId, FillOptions, FillRule, GlobalElementId, Hsla, InspectorElementId, IntoElement, LayoutId, PathBuilder, PathStyle, Pixels, Point, Window, point, px, size};
 
 /// How far a card's corners are rounded where it stands apart:
 /// `rounded_xl`, in the window's rem.
@@ -160,13 +158,6 @@ pub struct NotchOf {
     child: AnyElement,
 }
 
-impl IntoElement for NotchOf {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
 
 impl Element for NotchOf {
     type RequestLayoutState = ();
@@ -227,21 +218,7 @@ impl Element for NotchOf {
     }
 }
 
-impl IntoElement for Frame {
-    type Element = Self;
 
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
-impl IntoElement for Card {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
 
 impl Element for Frame {
     type RequestLayoutState = ();
@@ -429,7 +406,7 @@ fn square_outline(path: &mut PathBuilder, card: &Placed) {
 fn paint_outline(card: &Placed, edge: Hsla, bounds: Bounds<Pixels>, window: &mut Window) {
     let scale = window.scale_factor();
     let pixel = px(1. / scale);
-    window.with_content_mask(Some(ContentMask::new(bounds)), |window| {
+    window.with_content_mask(Some(ContentMask { bounds: bounds }), |window| {
         for stroke in strokes(&turns(card, scale)) {
             match stroke {
                 Stroke::Run(run) => window.paint_quad(gpui::fill(logical(run, scale), edge)),
@@ -601,10 +578,10 @@ fn logical(device: Bounds<i32>, scale: f32) -> Bounds<Pixels> {
 /// pixel inside is not.
 fn pixels_of(bounds: Bounds<Pixels>, scale: f32) -> ContentMask<Pixels> {
     let inside = px(0.25 / scale);
-    ContentMask::new(Bounds::from_corners(
+    ContentMask { bounds: Bounds::from_corners(
         point(bounds.left() + inside, bounds.top() + inside),
         point(bounds.right() - inside, bounds.bottom() - inside),
-    ))
+    ) }
 }
 
 /// The frame's curves beside a card's rounded corners: in the square of
@@ -827,12 +804,8 @@ impl Element for Card {
 }
 
 /// What a card holds is kept within it, its corners included.
-fn mask(bounds: Bounds<Pixels>, corners: Corners<Pixels>) -> ContentMask<Pixels> {
-    ContentMask {
-        bounds,
-        rounded_bounds: bounds,
-        corner_radii: corners,
-    }
+fn mask(bounds: Bounds<Pixels>, _corners: Corners<Pixels>) -> ContentMask<Pixels> {
+    ContentMask { bounds }
 }
 
 #[cfg(test)]

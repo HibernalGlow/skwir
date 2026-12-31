@@ -92,8 +92,7 @@ fn dragged<T: 'static>(
 ) -> Stateful<Div> {
     let hover = cx.global::<Theme>().handle;
     el.hover(move |style| style.bg(hover))
-        // A finger dragged on it moves it, as the pointer does (gpui 0124).
-        .touch_drags()
+        .child(touch_drag())
         // The press is the edge's: nothing under it starts a band or
         // selects. A drag starts clean, measured from where it was pressed
         // (`Shell::edge_pressed`): a release missed outside the window
@@ -114,6 +113,67 @@ fn dragged<T: 'static>(
             }
         }))
         .on_drag(drag, |_, _, _, cx| cx.new(|_| Nothing))
+}
+
+/// Route a gpui-fast drag on a slider or divider to its existing pointer
+/// handlers. Defer until the touch listeners have finished dispatching.
+pub(crate) fn touch_drag() -> impl IntoElement {
+    use gpui::{
+        MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, TouchPhase,
+    };
+    gpui::canvas(
+        |bounds, window, _| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
+        |_, hitbox, window, cx| {
+            let held = window.use_state(cx, |_, _| std::cell::Cell::new(false));
+            window.on_mouse_event(move |event: &gpui::TouchDragEvent, phase, window, cx| {
+                if !phase.bubble() {
+                    return;
+                }
+                let modifiers = window.modifiers();
+                let button = MouseButton::Left;
+                let position = event.position;
+                let input = match event.phase {
+                    TouchPhase::Started => {
+                        let claim = hitbox.is_hovered(window) && !window.default_prevented();
+                        held.read(cx).set(claim);
+                        if !claim {
+                            return;
+                        }
+                        window.prevent_default();
+                        PlatformInput::MouseDown(MouseDownEvent {
+                            button,
+                            position: event.start_position,
+                            modifiers,
+                            click_count: 1,
+                            first_mouse: false,
+                        })
+                    }
+                    _ if !held.read(cx).get() => return,
+                    TouchPhase::Moved => PlatformInput::MouseMove(MouseMoveEvent {
+                        position,
+                        pressed_button: Some(button),
+                        modifiers,
+                    }),
+                    TouchPhase::Ended | TouchPhase::Cancelled => {
+                        held.read(cx).set(false);
+                        PlatformInput::MouseUp(MouseUpEvent {
+                            button,
+                            position,
+                            modifiers,
+                            click_count: 1,
+                        })
+                    }
+                };
+                window.defer(cx, move |window, cx| {
+                    window.dispatch_event(input, cx);
+                });
+            });
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
 }
 
 /// An area's share of the room it splits with another, one for each way

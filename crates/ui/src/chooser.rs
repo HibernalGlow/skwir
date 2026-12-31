@@ -532,19 +532,26 @@ const HANDLE_MAX: usize = 256;
 /// `x11:` and its id in hexadecimal, `wayland:` and the handle it
 /// exported, printable ASCII of `HANDLE_MAX` bytes at most. Anything else
 /// names none: the window is one of its own.
-pub(crate) fn foreign_parent(window: &str) -> Option<gpui::ForeignParent> {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ForeignParent {
+    X11(u32),
+    Wayland(String),
+}
+
+#[allow(dead_code)]
+pub(crate) fn foreign_parent(window: &str) -> Option<ForeignParent> {
     if let Some(id) = window.strip_prefix("x11:") {
         let id = id.strip_prefix("0x").unwrap_or(id);
         return u32::from_str_radix(id, 16)
             .ok()
             .filter(|id| *id != 0)
-            .map(gpui::ForeignParent::X11);
+            .map(ForeignParent::X11);
     }
     let handle = window.strip_prefix("wayland:")?;
     (!handle.is_empty()
         && handle.len() <= HANDLE_MAX
         && handle.bytes().all(|byte| byte.is_ascii_graphic()))
-    .then(|| gpui::ForeignParent::Wayland(handle.to_owned()))
+    .then(|| ForeignParent::Wayland(handle.to_owned()))
 }
 
 /// A request being answered in this window.
@@ -2657,15 +2664,15 @@ mod tests {
     fn the_asking_window_is_read() {
         assert_eq!(
             foreign_parent("x11:3a0000d"),
-            Some(gpui::ForeignParent::X11(0x3a0_000d))
+            Some(ForeignParent::X11(0x3a0_000d))
         );
         assert_eq!(
             foreign_parent("x11:0x2c"),
-            Some(gpui::ForeignParent::X11(0x2c))
+            Some(ForeignParent::X11(0x2c))
         );
         assert_eq!(
             foreign_parent("wayland:6c1f5a2e-handle"),
-            Some(gpui::ForeignParent::Wayland("6c1f5a2e-handle".into()))
+            Some(ForeignParent::Wayland("6c1f5a2e-handle".into()))
         );
         for none in [
             "",
@@ -2684,7 +2691,7 @@ mod tests {
         let longest = "h".repeat(HANDLE_MAX);
         assert_eq!(
             foreign_parent(&format!("wayland:{longest}")),
-            Some(gpui::ForeignParent::Wayland(longest.clone()))
+            Some(ForeignParent::Wayland(longest.clone()))
         );
         for none in [
             format!("wayland:{longest}h"),

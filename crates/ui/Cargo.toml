@@ -48,6 +48,12 @@ signal-hook = "0.4"
 crossbeam-channel.workspace = true
 
 [features]
+default = ["desktop-host"]
+# Desktop shell host integrations (window chrome, idle inhibition, tray,
+# promised files, chooser parent handles). Disabled for embedded profiles.
+desktop-host = []
+# 3D mesh preview rendering (`Window::paint_mesh`). Disabled by default.
+models-3d = []
 # Dev-only PNG/JPEG decoder registered as a thumbnail provider, for testing
 # the views before the platform providers exist. Off by default.
 dev-thumbs = []

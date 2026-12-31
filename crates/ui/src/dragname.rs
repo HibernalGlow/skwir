@@ -19,7 +19,9 @@
 //! the window's does; at the window's scale, which the compositor shows at
 //! its logical size (patch 0049): its text as sharp as the window's.
 
-use gpui::{App, ExternalDragIcon, Pixels, SharedString, Window, div, point, prelude::*, px};
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
+use gpui::{App, Pixels, SharedString, Window, div, point, prelude::*, px};
 use smallvec::SmallVec;
 
 use crate::dragicon::Canvas;
@@ -55,7 +57,6 @@ fn run(text: &str, theme: &Theme) -> gpui::TextRun {
         background_color: None,
         underline: None,
         strikethrough: None,
-        position: gpui::RunPosition::Baseline,
     }
 }
 

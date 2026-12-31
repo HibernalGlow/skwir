@@ -13,6 +13,8 @@
 //! pane's pictures with the arrows (`picture_step`) and plays them as a
 //! slideshow (`ui.slideshow`); the next one is read ahead
 //! (`Shell::read_ahead`), so a step shows it at once.
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use std::time::Duration;
 
 use gpui::{AnyElement, Context, FocusHandle, Pixels, Point, Task, Window, div, prelude::*};
@@ -401,7 +403,11 @@ impl Shell {
             .as_ref()
             .is_some_and(|pinned| pinned.video && pinned.state.playing());
         let reason = (slideshow || film || pinned).then(kept_on_reason);
-        window.set_idle_inhibited(reason.as_deref());
+        #[cfg(feature = "desktop-host")]
+        if !self.embedded {
+            self.idle_inhibit.borrow_mut().set(reason.as_deref());
+        }
+        let _ = (window, reason);
     }
 
     /// `ui.fullscreen_step { delta }`: on the whole screen, the arrows go

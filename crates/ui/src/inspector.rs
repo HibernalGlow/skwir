@@ -1,4 +1,6 @@
 //! Shared native viewers for optional structured preview plugins.
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use crate::sides::Sides;
 use crate::sizes::TextSizes;
 use crate::{
@@ -4445,11 +4447,11 @@ pub fn content(
     let mono = theme.code_font.clone();
     let mut hex_font = gpui::font(mono.clone());
     // A byte viewer must preserve individual ASCII characters, even in coding fonts.
-    hex_font.features = gpui::FontFeatures(Arc::new(vec![
-        ("calt".into(), 0),
-        ("liga".into(), 0),
-        ("dlig".into(), 0),
-    ]));
+    hex_font.features = gpui::FontFeatures::new([
+        (gpui::FontFeatureTag::expect_valid(*b"calt"), 0),
+        (gpui::FontFeatureTag::expect_valid(*b"liga"), 0),
+        (gpui::FontFeatureTag::expect_valid(*b"dlig"), 0),
+    ]);
     let header_font = hex_font.clone();
     let pane = shell.pane;
     let list_style = crate::markdown::MarkdownStyle::new(

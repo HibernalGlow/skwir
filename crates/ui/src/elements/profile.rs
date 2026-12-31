@@ -207,12 +207,6 @@ pub fn chart(
     }
 }
 
-impl IntoElement for Chart {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 
 pub struct Prepaint {
     hitbox: Hitbox,

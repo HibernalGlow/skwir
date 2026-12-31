@@ -218,7 +218,6 @@ fn run(font: &Font, len: usize, color: Hsla) -> TextRun {
         background_color: None,
         underline: None,
         strikethrough: None,
-        position: gpui::RunPosition::Baseline,
     }
 }
 
@@ -396,13 +395,6 @@ fn hit(blocks: &[Block], p: Point<Pixels>) -> Option<usize> {
         .map(|b| b.key)
 }
 
-impl IntoElement for Treemap {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
 
 impl Element for Treemap {
     type RequestLayoutState = ();
@@ -532,7 +524,7 @@ impl Element for Treemap {
     ) {
         let style = self.style;
         let (_, s) = label_metrics(window);
-        window.with_content_mask(Some(ContentMask::new(bounds)), |window| {
+        window.with_content_mask(Some(ContentMask { bounds: bounds }), |window| {
             for b in prepaint.blocks.iter() {
                 let (tile, corners) = (b.tile, Corners::all(b.radius));
                 let none = Edges::default();
@@ -572,7 +564,7 @@ impl Element for Treemap {
                     ));
                 }
                 // Labels stay inside their tile.
-                let mask = ContentMask::new(inset(tile, px(2.)));
+                let mask = ContentMask { bounds: inset(tile, px(2.)) };
                 window.with_content_mask(Some(mask), |window| {
                     let line_height = px((LINE * s) as f32);
                     for (line, origin) in [&b.name, &b.detail].into_iter().flatten() {

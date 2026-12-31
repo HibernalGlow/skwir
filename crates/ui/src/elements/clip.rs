@@ -8,12 +8,11 @@
 //! (`optional_tooltip`, vendored patch 0011), and a tooltip of an element the
 //! text lies in shows as before. An element with a tooltip of its own passes
 //! it as `also`: the whole text comes first, then that, on its own line.
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use std::ops::Range;
 
-use gpui::{
-    AnyView, App, Div, HighlightStyle, SharedString, Stateful, StyledText, TextLayout, Window,
-    prelude::*,
-};
+use gpui::{AnyView, App, Div, HighlightStyle, SharedString, Stateful, StyledText, TextLayout, Window, prelude::*};
 
 /// What tells whether a text was cut, and what it said whole.
 #[derive(Clone)]

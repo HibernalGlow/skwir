@@ -10,6 +10,8 @@
 //! The only animation is a short entrance that ends by itself; nothing here
 //! keeps the UI awake.
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use crate::sides::Sides;
 use crate::sizes::TextSizes;
 use crate::sizes::sized;
@@ -1983,9 +1985,9 @@ pub fn render_answer(
             gpui::Role::Status
         })
         .aria_live(if error {
-            gpui::Live::Assertive
+            crate::gpui_compat::Live::Assertive
         } else {
-            gpui::Live::Polite
+            crate::gpui_compat::Live::Polite
         })
         .when(a11y, |d| d.aria_label(text.clone()))
         .child(glyph);
@@ -2013,7 +2015,7 @@ pub fn render_answer(
             let accent = theme.accent;
             actions = actions.child(
                 controls::inert_button(format!("toast-action-{n}"), label, &focus, &theme)
-                    .aria_live(gpui::Live::Off)
+                    .aria_live(crate::gpui_compat::Live::Off)
                     .when(a11y, |d| d.aria_description(why))
                     .border_color(gpui::transparent_black())
                     .focus(move |s| s.border_color(accent)),
@@ -2030,7 +2032,7 @@ pub fn render_answer(
                 &theme,
             )
             // Its buttons are not part of what is announced.
-            .aria_live(gpui::Live::Off)
+            .aria_live(crate::gpui_compat::Live::Off)
             .text_color(theme.accent_text)
             .on_click(cx.listener(move |this, _, window, cx| {
                 // A question its owner took back since (answered or made
@@ -2071,7 +2073,7 @@ pub fn render_answer(
                 &close,
                 &theme,
             )
-            .aria_live(gpui::Live::Off)
+            .aria_live(crate::gpui_compat::Live::Off)
             .on_click(cx.listener(move |this, _, _, cx| {
                 if this.toasts.close(drawn) {
                     cx.notify();

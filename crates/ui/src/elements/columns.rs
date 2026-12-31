@@ -63,12 +63,6 @@ pub struct Columns {
     pub heading: Heading,
 }
 
-impl IntoElement for Columns {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 
 /// A block's part in a column: which block, which of its rows, and
 /// whether it carries on from the column before.

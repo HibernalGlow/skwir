@@ -20,12 +20,6 @@ pub struct AdaptiveRow {
 
 /// The variant an [`AdaptiveRow`] chose this frame.
 pub type Chosen = std::rc::Rc<std::cell::Cell<Option<usize>>>;
-impl IntoElement for AdaptiveRow {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 
 /// The first of `count` variants whose natural width fits `available`, or the
 /// last one (the most compact) when none fits. `natural` measures one variant
@@ -167,12 +161,6 @@ pub struct Fit {
     pub start: bool,
 }
 
-impl IntoElement for Fit {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 
 /// The natural sizes of the versions, measured in `request_layout`.
 pub struct Measured(Vec<gpui::Size<Pixels>>);
@@ -198,7 +186,7 @@ impl Element for Fit {
         let sizes: Vec<gpui::Size<Pixels>> = self
             .variants
             .iter_mut()
-            .map(|variant| variant.layout_as_root(AvailableSpace::max_size(), window, cx))
+            .map(|variant| variant.layout_as_root(gpui::size(gpui::AvailableSpace::MaxContent, gpui::AvailableSpace::MaxContent), window, cx))
             .collect();
         LAID_OUT.with(|laid| {
             let mut laid = laid.borrow_mut();

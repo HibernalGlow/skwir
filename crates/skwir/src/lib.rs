@@ -114,6 +114,7 @@ fn built_in() -> Vec<Arc<dyn Plugin>> {
         // The index of what files' names mean, which answers `about:`
         // (ADR-094): off until the user turns it on.
         Arc::new(skwir_plugin_semantic::SemanticPlugin::default()),
+        Arc::new(skwir_plugin_favorites::FavoritesPlugin::default()),
         Arc::new(skwir_plugin_shelf::ShelfPlugin::default()),
         Arc::new(skwir_plugin_rename_bulk::RenameBulkPlugin),
         Arc::new(skwir_plugin_edit_as_buffer::EditAsBufferPlugin::default()),
@@ -143,6 +144,7 @@ fn built_in() -> Vec<Arc<dyn Plugin>> {
         Arc::new(skwir_plugin_control::Control::default()),
         Arc::new(skwir_plugin_structured_data::PreviewPlugin),
         Arc::new(skwir_plugin_fonts::PreviewPlugin),
+        #[cfg(feature = "models-3d")]
         Arc::new(skwir_plugin_models::PreviewPlugin),
         Arc::new(skwir_plugin_circuits::PreviewPlugin),
         Arc::new(skwir_plugin_email::PreviewPlugin),

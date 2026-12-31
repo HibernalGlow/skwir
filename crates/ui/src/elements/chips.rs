@@ -154,12 +154,6 @@ impl ChipStrip {
     }
 }
 
-impl IntoElement for ChipStrip {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 
 /// What a strip draws: its first `whole` items whole, the `dots` after
 /// them as dots, and the `more` after those counted in a "+N".

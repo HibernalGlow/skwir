@@ -11,15 +11,13 @@
 //! Rows that do not wrap are given how far they are scrolled sideways, to
 //! shift what scrolls and keep in place what does not (a gutter).
 
+#[allow(unused_imports)]
+use crate::gpui_compat::*;
 use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
 
-use gpui::{
-    AnyElement, App, AvailableSpace, Bounds, ContentMask, DispatchPhase, Element, ElementId,
-    GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId, IntoElement, LayoutId, Pixels,
-    ScrollEvent, Size, Style, Window, point, px, relative, size,
-};
+use gpui::{AnyElement, App, AvailableSpace, Bounds, ContentMask, DispatchPhase, Element, ElementId, GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId, IntoElement, LayoutId, Pixels, ScrollEvent, Size, Style, Window, point, px, relative, size};
 
 /// Where a view of rows is, shared by the element, the scrollbar and the
 /// view that moves it (a match found, a key).
@@ -312,12 +310,6 @@ impl Rows {
     }
 }
 
-impl IntoElement for Rows {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 
 pub struct Prepaint {
     rows: Vec<AnyElement>,
@@ -384,7 +376,6 @@ impl Element for Rows {
         // the mirrored window's start (`sides`).
         let document = gpui::TextStyleRefinement {
             text_align: Some(gpui::TextAlign::Left),
-            layout_direction: Some(gpui::LayoutDirection::LeftToRight),
             ..Default::default()
         };
         let measure = |i: u64, window: &mut Window, cx: &mut App| -> (AnyElement, Size<Pixels>) {
@@ -486,7 +477,7 @@ impl Element for Rows {
             seen.set(None);
         }
         let mut elements = Vec::with_capacity(laid.len());
-        window.with_content_mask(Some(ContentMask::new(bounds)), |window| {
+        window.with_content_mask(Some(ContentMask { bounds: bounds }), |window| {
             for (mut element, y, _) in laid {
                 element.prepaint_at(point(bounds.origin.x, bounds.origin.y + px(y)), window, cx);
                 elements.push(element);
@@ -526,7 +517,7 @@ impl Element for Rows {
         window: &mut Window,
         cx: &mut App,
     ) {
-        window.with_content_mask(Some(ContentMask::new(bounds)), |window| {
+        window.with_content_mask(Some(ContentMask { bounds: bounds }), |window| {
             for row in &mut prepaint.rows {
                 row.paint(window, cx);
             }
