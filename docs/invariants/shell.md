@@ -409,7 +409,7 @@ draws none, Compact; below).
   the margin skwir's frame leaves (`title_bar::body`), never
   `viewport_size`.
 
-- **Sidebar header** (`address::sidebar_header`): the sidebar toggle and
+- **Sidebar header** (`address::sidebar_header`): the sidebar toggle, pin and
   More (everything without a button). Without a sidebar they start the
   row its header would share: the tab strip while it shows, else the
   first pane's row. One rule decides (`Shell::corner_at`). More hangs
@@ -427,8 +427,8 @@ draws none, Compact; below).
   more, or one with `ui.single_tab`) and not by the sidebar drawn this
   frame (`Shell::strip_shown`). With `ui.tabs_at` = sidebar, the tabs
   are the sidebar's first group and the panes' rows are the window's
-  top; a sidebar put away or a window too narrow for it gives the strip
-  back, so the tabs are always in sight.
+  top. A closed sidebar gives the strip back, including in a narrow
+  window until the floating sidebar is requested.
 - **Pane row** (`render_address`): Back, Forward, and Up where the user
   asked for it; the address (trail or edited text), ending with Search,
   the keep-in-sidebar button and then one button per other way to see the
@@ -2863,8 +2863,20 @@ listing them on a worker (`choose.rs`; `option` adds a flag such as
   The same at the bottom (`preview::max_height`). The pinned player's dock
   is bounded by the panel (`Shell::dock_height_limit`); until the edge is
   dragged, the default height adds the dock's.
-- The sidebar's width is bounded likewise (`sidebar::max_width`), and the
-  sidebar hides below a window width computed in `Shell::render`.
+- `panel_layout::Panels` gives each edge its place before rendering. The
+  sidebar and shared inspector start unpinned. Either pin reserves space
+  while that panel is shown. Where even one small tile per pane and
+  the panel minima do not fit, overlay the inspector, then navigation,
+  leaving the pins and width preferences intact. Each panel has one
+  instance and keeps its resize handle. Choosing a place dismisses
+  transient navigation. Pressing the files dismisses a transient inspector.
+- `ui.layout` accepts `sidebar_pinned` and `preview_pinned` independently.
+  Pinning Automatic remembers the visible edge. The inspector's bar on
+  the side or its header at the bottom offers the other edge and the pin.
+  With no header at the bottom, the switches hold both actions. More still
+  offers Automatic. Neither moving nor pinning changes the two switches.
+  Only pinned panels reopen with the session. Embedded shells restore the
+  pins, position, sizes and view zooms without taking host window placement.
 - The split edge stores a share, not pixels (the panes' flex grow); the
   drag reads the container bounds from `DragMoveEvent`. Brought near the
   middle, the edge goes there (`edge::share`'s magnet), so the panes are

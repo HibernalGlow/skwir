@@ -680,13 +680,20 @@ around the views is in [shell.md](shell.md).
   length (it stops at a line too wide).
 - Ctrl+wheel, and a pinch by steps (`PinchTurn`), zoom through a
   capture-phase listener
-  (`elements::zoom_wheel`, `Zoomed::View`: grid, list, columns and Usage;
+  (`elements::zoom_wheel`, `Zoomed::View`: grid, list, columns, board, swimlanes and Usage;
   previews.md for the panel), keeping the first visible item in place;
   zoom keys keep the cursor in view (a scroll they ask survives the
   anchor). `Zoomed::View` names the pane it was drawn for: the wheel
   zooms the view under the pointer, active or not. The grid's tiles are
   one size, the rows of the list, the tree and the columns another they
-  share, Usage's levels a third. Keys come from `keymap::ZOOM_KEYS`.
+  share. Board columns and cards have their own zoom, as do Swimlanes.
+  Usage sizes levels and Map owns its scale. Keys come from `keymap::ZOOM_KEYS`.
+- The View menu offers the size directly below its views. The UI owner
+  contributes grid presets through `view_options:grid_sizes` (`view_sizes.rs`).
+  They send `ui.zoom` with a `size` from `grid::ZOOMS`. The other controls
+  use the usual `dir`. Labels at the small grid steps narrow with the
+  picture, keeping the Files text scale. Count, draw and hit testing share
+  one tile width and prepaint still decides how many columns fit.
 - A wheel listener asks `Hitbox::should_handle_scroll`, not `is_hovered`.
 - An absolute overlay states its `top` and `left`, or it is laid out after
   its siblings, below the area it should cover.
