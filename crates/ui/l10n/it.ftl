@@ -575,6 +575,24 @@ address_panes_auto = Automatico: uno sopra l’altro quando la finestra è più 
 address_path = Percorso
 
 # draft
+address_panel_move_bottom = Sposta il pannello in basso
+
+# draft
+address_panel_move_right = Sposta il pannello a destra
+
+# draft
+address_panel_pin = Fissa il pannello
+
+# draft
+address_panel_unpin = Mostra il pannello sopra i file
+
+# draft
+address_sidebar_pin = Fissa la barra laterale
+
+# draft
+address_sidebar_unpin = Mostra la barra laterale sopra i file
+
+# draft
 address_preview = Anteprima
 
 # draft
@@ -9108,9 +9126,6 @@ sidebar_space = { $free } liberi su { $total }
 sidebar_tag_tip = { $tag } · Maiusc+clic: solo ciò che ha anche questa · Alt+clic: in questa cartella
 
 # draft
-sidebar_too_narrow = La finestra è troppo stretta per la barra laterale
-
-# draft
 sidebar_unfold = Espandi
 
 # draft
@@ -10430,6 +10445,12 @@ views_arriving_tip_waits = attende il suo turno
 
 # draft
 views_arriving_waiting = in attesa
+
+# draft
+view_sizes_pixels = { $size } px
+
+# draft
+view_sizes_presets = Predefiniti
 
 # draft
 views_board = Bacheca

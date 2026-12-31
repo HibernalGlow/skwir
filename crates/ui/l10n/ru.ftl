@@ -561,6 +561,24 @@ address_panes_auto = Автоматически: одна над другой, �
 address_path = Путь
 
 # draft
+address_panel_move_bottom = Переместить панель вниз
+
+# draft
+address_panel_move_right = Переместить панель вправо
+
+# draft
+address_panel_pin = Закрепить панель
+
+# draft
+address_panel_unpin = Показывать панель поверх файлов
+
+# draft
+address_sidebar_pin = Закрепить боковую панель
+
+# draft
+address_sidebar_unpin = Показывать боковую панель поверх файлов
+
+# draft
 address_preview = Предпросмотр
 
 # draft
@@ -9197,9 +9215,6 @@ sidebar_space = Свободно { $free } из { $total }
 sidebar_tag_tip = { $tag } · Shift+щелчок: оставить только те, где есть и этот тег · Alt+щелчок: в этой папке
 
 # draft
-sidebar_too_narrow = Окно слишком узкое для боковой панели
-
-# draft
 sidebar_unfold = Развернуть
 
 # draft
@@ -10629,6 +10644,12 @@ views_arriving_tip_waits = ждёт своей очереди
 
 # draft
 views_arriving_waiting = в очереди
+
+# draft
+view_sizes_pixels = { $size } пикс.
+
+# draft
+view_sizes_presets = Наборы
 
 # draft
 views_board = Доска

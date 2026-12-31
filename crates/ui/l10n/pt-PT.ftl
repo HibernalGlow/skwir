@@ -184,6 +184,12 @@ address_member_auto = Automático: por baixo dos ficheiros do arquivo enquanto a
 address_new_tab = Novo separador
 
 # draft
+address_panel_unpin = Mostrar painel sobre os ficheiros
+
+# draft
+address_sidebar_unpin = Mostrar barra lateral sobre os ficheiros
+
+# draft
 address_preview_auto = Automático: em baixo quando a janela é mais alta do que larga, senão à direita
 
 # draft
@@ -3463,9 +3469,6 @@ sidebar_rename_title = Mudar o nome { GENDER($place) ->
 
 # draft
 sidebar_reset_sections = Restaurar secções
-
-# draft
-sidebar_too_narrow = A janela é demasiado estreita para a barra lateral
 
 # draft
 sizes_files = Texto dos ficheiros

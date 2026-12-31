@@ -584,6 +584,24 @@ address_panes_auto = Automático: um acima do outro quando a janela é mais alta
 address_path = Caminho
 
 # draft
+address_panel_move_bottom = Mover o painel para baixo
+
+# draft
+address_panel_move_right = Mover o painel para a direita
+
+# draft
+address_panel_pin = Fixar painel
+
+# draft
+address_panel_unpin = Exibir painel sobre os arquivos
+
+# draft
+address_sidebar_pin = Fixar barra lateral
+
+# draft
+address_sidebar_unpin = Exibir barra lateral sobre os arquivos
+
+# draft
 address_preview = Pré-visualização
 
 # draft
@@ -9109,9 +9127,6 @@ sidebar_space = { $free } livres de { $total }
 sidebar_tag_tip = { $tag } · Shift+clique: só o que também a tem · Alt+clique: nesta pasta
 
 # draft
-sidebar_too_narrow = A janela é estreita demais para a barra lateral
-
-# draft
 sidebar_unfold = Desdobrar
 
 # draft
@@ -10431,6 +10446,12 @@ views_arriving_tip_waits = espera sua vez
 
 # draft
 views_arriving_waiting = esperando
+
+# draft
+view_sizes_pixels = { $size } px
+
+# draft
+view_sizes_presets = Predefinições
 
 # draft
 views_board = Quadro

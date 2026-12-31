@@ -538,6 +538,16 @@ address_palette = Command palette…
 
 address_palette_tip = Command palette
 
+# Moves the shared Properties and Preview panel from the side.
+address_panel_move_bottom = Move panel to the bottom
+
+# Moves the shared Properties and Preview panel from the bottom.
+address_panel_move_right = Move panel to the right
+
+address_panel_pin = Keep the panel open
+
+address_panel_unpin = Float the panel over the files
+
 address_panes_auto = Automatic: one above the other while the window is taller than wide, else side by side
 
 # What a screen reader calls the address's trail of folders.
@@ -616,6 +626,10 @@ address_side_by_side = Side by side
 
 # The tooltip of the button that shows or hides the sidebar.
 address_sidebar = Sidebar
+
+address_sidebar_pin = Keep the sidebar open
+
+address_sidebar_unpin = Float the sidebar over the files
 
 # A switch of the View menu: open files and folders with a single click.
 address_single_click = Single-click to open
@@ -8549,9 +8563,6 @@ sidebar_space = { $free } free of { $total }
 # A tag's tooltip in the sidebar: its name, then what a click with Shift does (shows only what has this tag too) and with Alt (its files in the folder shown).
 sidebar_tag_tip = { $tag } · Shift+click: only what has it too · Alt+click: in this folder
 
-# Said when the sidebar is asked for (F9, F6) in a window too narrow to show it beside the files.
-sidebar_too_narrow = The window is too narrow for the sidebar
-
 # An item of a sidebar section's menu: show the places the folded section holds.
 sidebar_unfold = Unfold
 
@@ -9858,6 +9869,11 @@ usage_updating = updating…
 
 # Usage, pointing at a block of several entries inside a folder: what it holds (3 hidden items), then the folders it is in (Photos › 2024).
 usage_within = { $what } in { $trail }
+
+# Side length of the picture or icon in the current file view, in pixels.
+view_sizes_pixels = { $size } px
+
+view_sizes_presets = Presets
 
 # Said in a viewer's window when Show in Skwir could not start Skwir. error: why, as the system says it.
 viewer_reveal_failed = Skwir did not start: { $error }

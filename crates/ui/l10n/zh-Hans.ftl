@@ -556,6 +556,24 @@ address_panes_auto = 自动：窗口高度大于宽度时上下排列，否则�
 address_path = 路径
 
 # draft
+address_panel_move_bottom = 将面板移到底部
+
+# draft
+address_panel_move_right = 将面板移到右侧
+
+# draft
+address_panel_pin = 固定面板
+
+# draft
+address_panel_unpin = 取消固定，悬浮显示面板
+
+# draft
+address_sidebar_pin = 固定侧边栏
+
+# draft
+address_sidebar_unpin = 取消固定，悬浮显示侧边栏
+
+# draft
 address_preview = 预览
 
 # draft
@@ -8857,9 +8875,6 @@ sidebar_space = 可用 { $free }，共 { $total }
 sidebar_tag_tip = { $tag } · Shift+单击：仅显示同时带有此标签的项目 · Alt+单击：在此文件夹中
 
 # draft
-sidebar_too_narrow = 窗口太窄，无法显示侧边栏
-
-# draft
 sidebar_unfold = 展开
 
 # draft
@@ -10019,6 +10034,12 @@ views_arriving_tip_waits = 正在排队等待
 
 # draft
 views_arriving_waiting = 等待中
+
+# draft
+view_sizes_pixels = { $size } 像素
+
+# draft
+view_sizes_presets = 预设
 
 # draft
 views_board = 看板

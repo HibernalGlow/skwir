@@ -565,6 +565,24 @@ address_panes_auto = Automatique : l’un au-dessus de l’autre tant que la fe
 address_path = Chemin
 
 # draft
+address_panel_move_bottom = Déplacer le panneau en bas
+
+# draft
+address_panel_move_right = Déplacer le panneau à droite
+
+# draft
+address_panel_pin = Épingler le panneau
+
+# draft
+address_panel_unpin = Afficher le panneau en surimpression
+
+# draft
+address_sidebar_pin = Épingler la barre latérale
+
+# draft
+address_sidebar_unpin = Afficher la barre latérale en surimpression
+
+# draft
 address_preview = Aperçu
 
 # draft
@@ -9102,9 +9120,6 @@ sidebar_space = { $free } libres sur { $total }
 sidebar_tag_tip = { $tag } · Maj+clic : seulement ce qui l’a aussi · Alt+clic : dans ce dossier
 
 # draft
-sidebar_too_narrow = La fenêtre est trop étroite pour la barre latérale
-
-# draft
 sidebar_unfold = Déplier
 
 # draft
@@ -10416,6 +10431,12 @@ views_arriving_tip_waits = attend son tour
 
 # draft
 views_arriving_waiting = en attente
+
+# draft
+view_sizes_pixels = { $size } px
+
+# draft
+view_sizes_presets = Préréglages
 
 # draft
 views_board = Tableau
