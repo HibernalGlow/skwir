@@ -44,6 +44,7 @@ pub mod calendar;
 mod carried;
 pub mod channel;
 pub mod chooser;
+pub mod clipboard_files;
 pub mod desktop;
 #[cfg(target_os = "linux")]
 mod desktop_colors;
@@ -85,6 +86,7 @@ pub mod http;
 mod icon_theme;
 pub mod icons;
 pub mod idle;
+pub mod idle_inhibit;
 mod jxl;
 #[cfg(target_os = "linux")]
 mod kde_scheme;
