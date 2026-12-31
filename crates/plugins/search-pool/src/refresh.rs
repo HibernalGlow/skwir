@@ -434,7 +434,7 @@ mod tests {
         // Incremental single-path reconciliation adds a new matching file immediately.
         let d = sub.join("alpha_03.avif");
         std::fs::write(&d, b"d").unwrap();
-        let affected = reconcile_changes(&app, &store, &[d.clone()], &[]).unwrap();
+        let affected = reconcile_changes(&app, &store, std::slice::from_ref(&d), &[]).unwrap();
         assert_eq!(affected, ["alpha-images"]);
         assert_eq!(store.preset_paths("alpha-images").unwrap().len(), 3);
 
@@ -474,7 +474,7 @@ mod tests {
         .unwrap();
 
         let archive_path = root.join("vol01.tar");
-        let status = std::process::Command::new("tar")
+        let status = skwir_platform::process::command("tar")
             .arg("-cf")
             .arg(&archive_path)
             .arg("-C")
@@ -505,9 +505,14 @@ mod tests {
         let report = incremental_refresh_preset(&app, &store, &preset, false, &cancel).unwrap();
         assert_eq!(report.archives_scanned, 1);
         assert_eq!(report.added, 1);
-        assert_eq!(store.preset_paths("combo").unwrap(), vec![archive_path.clone()]);
+        assert_eq!(
+            store.preset_paths("combo").unwrap(),
+            vec![archive_path.clone()]
+        );
 
-        let hits = store.preset_archive_hits_for("combo", &archive_path).unwrap();
+        let hits = store
+            .preset_archive_hits_for("combo", &archive_path)
+            .unwrap();
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].page_num, 3);
         assert!(hits[0].member_path.ends_with("003.png"));

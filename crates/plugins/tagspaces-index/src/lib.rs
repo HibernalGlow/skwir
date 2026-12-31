@@ -15,8 +15,10 @@ use skwir_core::app::{App, NotifyLevel};
 use skwir_core::cancel::CancelToken;
 use skwir_core::command::{Outcome, Topic};
 use skwir_core::os_path::PathArg;
-use skwir_core::plugin::Plugin;
+use skwir_core::permissions::{Capabilities, Capability};
+use skwir_core::plugin::{Group, Plugin};
 use skwir_core::scheduler::Priority;
+use skwir_core::words;
 use skwir_core::words::Words;
 use skwir_core::workspace::PaneId;
 use tagspaces_indexer::{
@@ -27,6 +29,10 @@ use tagspaces_indexer::{
 pub const ID: &str = "tagspaces_index";
 
 #[derive(Debug, Default, serde::Deserialize, schemars::JsonSchema)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "command arguments mirror independent scan flags"
+)]
 struct ScanArgs {
     /// Root directory to index; defaults to the active pane folder or home directory.
     #[serde(default)]
@@ -40,7 +46,7 @@ struct ScanArgs {
     /// Extract full-text content when emitting TSI.
     #[serde(default)]
     fulltext: bool,
-    /// Emit standard TagSpaces `.ts/tsi.json` (physical entries only).
+    /// Emit standard `TagSpaces` `.ts/tsi.json` (physical entries only).
     #[serde(default)]
     emit_tsi: bool,
     /// Ignore watermarks and force a full rebuild.
@@ -114,8 +120,8 @@ struct Runtime {
 
 impl Runtime {
     fn schedule_scan(&self, app: &App, root: PathBuf, opts: ScanOptions, notify: bool) -> bool {
-        let key = canonical_root_string(&root)
-            .unwrap_or_else(|_| root.to_string_lossy().into_owned());
+        let key =
+            canonical_root_string(&root).unwrap_or_else(|_| root.to_string_lossy().into_owned());
         {
             let mut active = self.scanning.lock();
             if !active.insert(key.clone()) {
@@ -166,12 +172,13 @@ impl Runtime {
                         {
                             app.notify(
                                 NotifyLevel::Info,
-                                Words::as_written(format!(
-                                    "索引完成：更新 {} 项，跳过 {} 目录，压缩包成员 {} 项",
-                                    report.entries_upserted,
-                                    report.dirs_skipped,
-                                    report.members_indexed
-                                )),
+                                words!(
+                                    tsindex_scan_done = "Indexed { $upserted } items, skipped { $skipped } folders, { $members } archive members",
+                                    upserted = report.entries_upserted,
+                                    skipped = report.dirs_skipped,
+                                    members = report.members_indexed,
+                                    note = "Notification shown after an incremental TagSpaces index scan completes."
+                                ),
                             );
                         }
                     }
@@ -201,7 +208,7 @@ fn active_folder(app: &App, pane: Option<PaneId>) -> Option<PathBuf> {
     let ws = app.workspace.read();
     ws.pane(pane)
         .and_then(|p| p.location())
-        .and_then(|loc| loc.path())
+        .and_then(skwir_core::Location::path)
         .or_else(std::env::home_dir)
 }
 
@@ -234,17 +241,21 @@ impl Plugin for TagSpacesIndexPlugin {
     }
 
     fn title(&self) -> Words {
-        Words::as_written("TagSpaces 兼容索引器")
+        words!(tsindex_plugin_title = "TagSpaces Indexer")
     }
 
     fn description(&self) -> Words {
-        Words::as_written(
-            "以 .ts/ sidecar 为真相源的增量 SQLite 标签索引与只读压缩包成员检索插件",
+        words!(
+            tsindex_plugin_description = "Incremental SQLite tag index and read-only archive member search backed by .ts/ sidecars"
         )
     }
 
-    fn group(&self) -> Option<skwir_core::plugin::Group> {
-        Some(skwir_core::plugin::Group::Essentials)
+    fn group(&self) -> Option<Group> {
+        Some(Group::Finding)
+    }
+
+    fn capabilities(&self) -> Capabilities {
+        Capabilities::of(&[Capability::Read, Capability::Write])
     }
 
     fn on_disable(&self, _app: &App) {
@@ -345,14 +356,20 @@ impl Plugin for TagSpacesIndexPlugin {
                 ID,
                 Topic::Find,
                 "tsindex.scan",
-                Words::as_written("增量扫描 TagSpaces 索引根目录"),
-                Words::as_written("在后台按双水位线增量扫描指定目录（可选开启只读压缩包与标准 tsi.json 导出）"),
+                words!(tsindex_scan_title = "Scan TagSpaces index root"),
+                words!(
+                    tsindex_scan_description = "Incrementally scan a folder in the background with optional read-only archive indexing and tsi.json export"
+                ),
                 move |a, app| {
                     let root = a
                         .root
                         .map(PathArg::into_inner)
                         .or_else(|| active_folder(app, a.pane))
-                        .ok_or_else(|| anyhow::anyhow!("无法确定索引根目录"))?;
+                        .ok_or_else(|| {
+                            anyhow::anyhow!(words!(
+                                tsindex_no_root = "Could not determine index root folder"
+                            ))
+                        })?;
                     let opts = ScanOptions {
                         archives: a.archives,
                         archive_meta: a.archive_meta,
@@ -378,14 +395,20 @@ impl Plugin for TagSpacesIndexPlugin {
                     ID,
                     Topic::Find,
                     "tsindex.query",
-                    Words::as_written("查询 TagSpaces 索引库"),
-                    Words::as_written("按标签、评分、文件名与可选只读压缩包成员查询已索引根目录"),
+                    words!(tsindex_query_title = "Query TagSpaces index"),
+                    words!(
+                        tsindex_query_description = "Query an indexed root by tags, rating, filename, and optional read-only archive members"
+                    ),
                     move |a, app| {
                         let root = a
                             .root
                             .map(PathArg::into_inner)
                             .or_else(|| active_folder(app, a.pane))
-                            .ok_or_else(|| anyhow::anyhow!("无法确定查询根目录"))?;
+                            .ok_or_else(|| {
+                                anyhow::anyhow!(words!(
+                                    tsindex_no_root = "Could not determine index root folder"
+                                ))
+                            })?;
                         let root_key = canonical_root_string(&root)?;
                         let min_rating_half = a
                             .min_rating
@@ -396,7 +419,7 @@ impl Plugin for TagSpacesIndexPlugin {
                         let store = rt.store.lock();
                         let root_id = store
                             .get_root_id(&root_key)?
-                            .with_context(|| format!("根目录尚未建立索引: {root_key}"))?;
+                            .with_context(|| format!("Root is not indexed yet: {root_key}"))?;
                         let hits = store.query(
                             root_id,
                             &QueryOptions {
@@ -423,19 +446,25 @@ impl Plugin for TagSpacesIndexPlugin {
                     ID,
                     Topic::Find,
                     "tsindex.stats",
-                    Words::as_written("统计 TagSpaces 索引标签频次"),
-                    Words::as_written("按命名空间前缀统计已索引根目录的标签分布与条目总数"),
+                    words!(tsindex_stats_title = "TagSpaces index tag statistics"),
+                    words!(
+                        tsindex_stats_description = "Count tag frequencies by namespace prefix and total entries for an indexed root"
+                    ),
                     move |a, app| {
                         let root = a
                             .root
                             .map(PathArg::into_inner)
                             .or_else(|| active_folder(app, a.pane))
-                            .ok_or_else(|| anyhow::anyhow!("无法确定统计根目录"))?;
+                            .ok_or_else(|| {
+                                anyhow::anyhow!(words!(
+                                    tsindex_no_root = "Could not determine index root folder"
+                                ))
+                            })?;
                         let root_key = canonical_root_string(&root)?;
                         let store = rt.store.lock();
                         let root_id = store
                             .get_root_id(&root_key)?
-                            .with_context(|| format!("根目录尚未建立索引: {root_key}"))?;
+                            .with_context(|| format!("Root is not indexed yet: {root_key}"))?;
                         let stats = store.stats(
                             root_id,
                             &root_key,
@@ -456,8 +485,10 @@ impl Plugin for TagSpacesIndexPlugin {
                     ID,
                     Topic::Find,
                     "tsindex.status",
-                    Words::as_written("查看 TagSpaces 索引状态"),
-                    Words::as_written("返回已纳管根目录的上次扫描时间、条目数与压缩包索引开关状态"),
+                    words!(tsindex_status_title = "TagSpaces index status"),
+                    words!(
+                        tsindex_status_description = "Return last scan time, entry counts, and archive indexing status for managed roots"
+                    ),
                     move |a, _| {
                         let filter = a
                             .root
@@ -502,7 +533,8 @@ mod tests {
         {
             let f = fs::File::create(&cbz).unwrap();
             let mut zw = zip::ZipWriter::new(f);
-            zw.start_file("001.avif", SimpleFileOptions::default()).unwrap();
+            zw.start_file("001.avif", SimpleFileOptions::default())
+                .unwrap();
             zw.write_all(b"page1").unwrap();
             zw.finish().unwrap();
         }
@@ -565,7 +597,7 @@ mod tests {
         assert_eq!(stats["top_tags"][0]["count"], 2);
         assert_eq!(stats["total_archive_members"], 1);
 
-        let Outcome::Value(status) = app
+        let Outcome::Value(root_status) = app
             .dispatch(&Invocation::with_args(
                 "tsindex.status",
                 &serde_json::json!({ "root": PathArg::from(root.as_path()) }),
@@ -574,8 +606,8 @@ mod tests {
         else {
             panic!("expected Value from tsindex.status");
         };
-        assert_eq!(status.as_array().unwrap().len(), 1);
-        assert_eq!(status[0]["archives_enabled"], true);
-        assert_eq!(status[0]["total_entries"], 2);
+        assert_eq!(root_status.as_array().unwrap().len(), 1);
+        assert_eq!(root_status[0]["archives_enabled"], true);
+        assert_eq!(root_status[0]["total_entries"], 2);
     }
 }

@@ -84,7 +84,9 @@ fn keyer(
             (Arc::new(move |e: &Of<'_>| dates.of(e, &cal)), Some(next))
         }
         SortKey::Rating => (by_rating(), None),
+        SortKey::Aesthetic => (by_aesthetic(), None),
         SortKey::Tags => (by_tags(), None),
+        SortKey::PinnedTags => (by_pinned_tags(app), None),
         SortKey::Owner => (by_owner(app, keys), None),
         SortKey::Folder => (by_folder(), None),
         SortKey::Dimensions => (by_dimensions(), None),
@@ -785,6 +787,113 @@ fn by_rating() -> Keyer {
             .unwrap_or(0)
             .min(10);
         Arc::clone(&groups[usize::try_from(r).unwrap_or(0)])
+    })
+}
+
+/// By AI aesthetic percentile (`keys::AESTHETIC`), grouped into score bands;
+/// Unscored first going up.
+fn by_aesthetic() -> Keyer {
+    let unscored = Arc::new(Group::ranked(
+        0,
+        &words!(
+            query_group_unscored = "Unscored",
+            note = "A group's heading, grouped by aesthetic score: files with no score."
+        )
+        .say(),
+    ));
+    let under_60 = Arc::new(
+        Group::ranked(
+            1,
+            &words!(
+                query_group_aesthetic_under_60 = "Under 60%",
+                note = "A group's heading, grouped by aesthetic score."
+            )
+            .say(),
+        )
+        .with_term("aesthetic<60"),
+    );
+    let to_80 = Arc::new(
+        Group::ranked(
+            2,
+            &words!(
+                query_group_aesthetic_60_to_80 = "60% to 80%",
+                note = "A group's heading, grouped by aesthetic score."
+            )
+            .say(),
+        )
+        .with_term("aesthetic>=60 aesthetic<80"),
+    );
+    let to_90 = Arc::new(
+        Group::ranked(
+            3,
+            &words!(
+                query_group_aesthetic_80_to_90 = "80% to 90%",
+                note = "A group's heading, grouped by aesthetic score."
+            )
+            .say(),
+        )
+        .with_term("aesthetic>=80 aesthetic<90"),
+    );
+    let above_90 = Arc::new(
+        Group::ranked(
+            4,
+            &words!(
+                query_group_aesthetic_90_and_above = "90% and above",
+                note = "A group's heading, grouped by aesthetic score."
+            )
+            .say(),
+        )
+        .with_term("aesthetic>=90"),
+    );
+    Arc::new(move |e: &Of<'_>| {
+        let Some(&Value::Float(score)) = e.metadata.value(keys::AESTHETIC) else {
+            return Arc::clone(&unscored);
+        };
+        if !score.is_finite() {
+            return Arc::clone(&unscored);
+        }
+        if score < 60.0 {
+            Arc::clone(&under_60)
+        } else if score < 80.0 {
+            Arc::clone(&to_80)
+        } else if score < 90.0 {
+            Arc::clone(&to_90)
+        } else {
+            Arc::clone(&above_90)
+        }
+    })
+}
+
+/// By how many of the user's pinned tags (`tags.pinned`) the entry carries
+/// (`keys::TAGS`); files with none first going up.
+fn by_pinned_tags(app: &Weak<App>) -> Keyer {
+    let pins = app
+        .upgrade()
+        .map(|a| skwir_core::metadata::pinned_tags(&a.settings))
+        .unwrap_or_default();
+    let groups: Vec<Arc<Group>> = (0..=pins.len())
+        .map(|hits| {
+            let label = if hits == 0 {
+                words!(
+                    query_group_no_pinned_tags = "No pinned tags",
+                    note = "A group's heading, grouped by pinned tag hits: files with none of the user's pinned tags."
+                )
+                .say()
+            } else {
+                words!(
+                    query_group_pinned_tag_hits =
+                        "{ $count ->\n    [1] 1 pinned tag\n   *[other] { $count } pinned tags\n}",
+                    count = hits,
+                    note = "A group's heading, grouped by pinned tag hits."
+                )
+                .say()
+            };
+            Arc::new(Group::ranked(u64::try_from(hits).unwrap_or(u64::MAX), &label))
+        })
+        .collect();
+    Arc::new(move |e: &Of<'_>| {
+        let hits = skwir_core::metadata::pinned_tag_hits(&e.metadata, &pins).min(pins.len());
+        Arc::clone(&groups[hits])
     })
 }
 
@@ -1680,6 +1789,167 @@ mod tests {
         assert_eq!(of(None), ("Unrated".into(), Some("rating:0".into())));
         assert_eq!(of(Some(7)), ("★★★½".into(), Some("rating:3.5".into())));
         assert_eq!(of(Some(10)), ("★★★★★".into(), Some("rating:5".into())));
+    }
+
+    #[test]
+    fn aesthetic_groups_at_their_bounds() {
+        let keys = keys_at(
+            &Weak::new(),
+            SortKey::Name,
+            Some(SortKey::Aesthetic),
+            &Calendar::utc(),
+            SystemTime::now(),
+        )
+        .unwrap();
+        let group = keys.group.unwrap();
+        let of = |aesthetic: Option<f64>| {
+            let mut e = entry(1, "f", EntryKind::File);
+            if let Some(a) = aesthetic {
+                e.metadata
+                    .set(keys::AESTHETIC, Value::Float(a), Provenance::User);
+            }
+            let g = group(&Of::entry(&e));
+            (g.label.to_string(), g.term.as_deref().map(str::to_owned))
+        };
+        assert_eq!(of(None), ("Unscored".into(), None));
+        assert_eq!(of(Some(f64::NAN)), ("Unscored".into(), None));
+        assert_eq!(
+            of(Some(0.0)),
+            ("Under 60%".into(), Some("aesthetic<60".into()))
+        );
+        assert_eq!(
+            of(Some(59.9)),
+            ("Under 60%".into(), Some("aesthetic<60".into()))
+        );
+        assert_eq!(
+            of(Some(60.0)),
+            (
+                "60% to 80%".into(),
+                Some("aesthetic>=60 aesthetic<80".into())
+            )
+        );
+        assert_eq!(
+            of(Some(79.9)),
+            (
+                "60% to 80%".into(),
+                Some("aesthetic>=60 aesthetic<80".into())
+            )
+        );
+        assert_eq!(
+            of(Some(80.0)),
+            (
+                "80% to 90%".into(),
+                Some("aesthetic>=80 aesthetic<90".into())
+            )
+        );
+        assert_eq!(
+            of(Some(89.9)),
+            (
+                "80% to 90%".into(),
+                Some("aesthetic>=80 aesthetic<90".into())
+            )
+        );
+        assert_eq!(
+            of(Some(90.0)),
+            ("90% and above".into(), Some("aesthetic>=90".into()))
+        );
+        assert_eq!(
+            of(Some(100.0)),
+            ("90% and above".into(), Some("aesthetic>=90".into()))
+        );
+    }
+
+    #[test]
+    fn pinned_tag_hits_orders_ascending_and_descending_and_dedups_case() {
+        use skwir_core::location::{Listing, ListingEvent, SortSpec};
+        let app = App::new(skwir_core::app::AppConfig::default()).unwrap();
+        app.settings.set(
+            skwir_core::metadata::TAG_PINNED_SETTING,
+            vec!["favorite", "Artist:Ink", "FAVORITE", "  ", "print"].into(),
+        );
+        let sort_keys = keys_at(
+            &app.weak(),
+            SortKey::PinnedTags,
+            None,
+            &Calendar::utc(),
+            SystemTime::now(),
+        )
+        .unwrap();
+        let group_keys = keys_at(
+            &app.weak(),
+            SortKey::PinnedTags,
+            Some(SortKey::PinnedTags),
+            &Calendar::utc(),
+            SystemTime::now(),
+        )
+        .unwrap();
+        let tagged = |ino, name: &str, tags: &[&str]| {
+            let mut e = entry(ino, name, EntryKind::File);
+            if !tags.is_empty() {
+                e.metadata.set(
+                    keys::TAGS,
+                    Value::List(tags.iter().map(|t| Value::Text((*t).into())).collect()),
+                    Provenance::User,
+                );
+            }
+            e
+        };
+        let mut listing = Listing::default();
+        listing.apply(ListingEvent::Added(vec![
+            tagged(1, "a", &["favorite", "FAVORITE"]),
+            tagged(2, "b", &[]),
+            tagged(3, "c", &["favorite", "artist:ink", "print"]),
+            tagged(4, "d", &["artist:ink", "other"]),
+            tagged(5, "e", &["print", "favorite"]),
+        ]));
+        let most_first = SortSpec {
+            key: SortKey::PinnedTags,
+            ascending: false,
+            ..SortSpec::default()
+        };
+        let least_first = SortSpec {
+            key: SortKey::PinnedTags,
+            ascending: true,
+            ..SortSpec::default()
+        };
+        let order = |spec: SortSpec| {
+            listing
+                .sorted(skwir_core::grouping::Sort {
+                    spec,
+                    keys: Some(sort_keys.clone()),
+                    folders: None,
+                })
+                .iter()
+                .map(|id| id.file.ino)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            order(most_first),
+            [3, 5, 1, 4, 2],
+            "descending: 3 hits, 2 hits, 1 hit (a before d by name), 0 hits"
+        );
+        assert_eq!(
+            order(least_first),
+            [2, 1, 4, 5, 3],
+            "ascending: 0 hits, 1 hit (a before d by name), 2 hits, 3 hits"
+        );
+        let group = group_keys.group.as_ref().unwrap();
+        assert_eq!(
+            group(&Of::entry(&tagged(2, "b", &[]))).label.as_ref(),
+            "No pinned tags"
+        );
+        assert_eq!(
+            group(&Of::entry(&tagged(1, "a", &["favorite"])))
+                .label
+                .as_ref(),
+            "1 pinned tag"
+        );
+        assert_eq!(
+            group(&Of::entry(&tagged(5, "e", &["print", "favorite"])))
+                .label
+                .as_ref(),
+            "2 pinned tags"
+        );
     }
 
     #[test]

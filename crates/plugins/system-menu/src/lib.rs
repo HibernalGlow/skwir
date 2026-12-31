@@ -1,6 +1,6 @@
 //! Skwir downstream plugin: system file manager reveal/open & macOS extension
-//! menu integration (MenuMate, Quick Actions / Automator Workflows, Share /
-//! AirDrop).
+//! menu integration (`MenuMate`, Quick Actions / Automator Workflows, Share /
+//! `AirDrop`).
 //!
 //! Performance contract for context-menu opening:
 //! - Opening a right-click menu runs `system_menu.context_menu` on the UI
@@ -26,15 +26,15 @@ use skwir_core::app::{App, NotifyLevel};
 use skwir_core::command::{Invocation, Outcome, Topic};
 use skwir_core::location::Location;
 use skwir_core::os_path::PathArg;
-use skwir_core::plugin::Plugin;
+use skwir_core::permissions::{Capabilities, Capability};
+use skwir_core::plugin::{Group, Plugin};
 use skwir_core::registry::{MenuItem, MenuSource, Submenu};
 use skwir_core::scheduler::{Priority, on_window_thread};
+use skwir_core::words;
 use skwir_core::words::Words;
 use skwir_core::workspace::PaneId;
 
-pub use cache::{
-    SETTING_MACOS_EXTENSIONS, SETTING_MENUMATE, SETTING_QUICK_ACTIONS, SETTING_SHARE,
-};
+pub use cache::{SETTING_MACOS_EXTENSIONS, SETTING_MENUMATE, SETTING_QUICK_ACTIONS, SETTING_SHARE};
 
 use cache::{Cache, LOOKED_AT_SCAN_COOLDOWN_MS, RIGHT_CLICK_SCAN_COOLDOWN_MS};
 
@@ -88,10 +88,7 @@ fn selection_context_for_menu(
                     ctx.has_dir = true;
                 } else {
                     ctx.has_file = true;
-                    if let Some(ext) = Path::new(&entry.name)
-                        .extension()
-                        .and_then(|e| e.to_str())
-                    {
+                    if let Some(ext) = Path::new(&entry.name).extension().and_then(|e| e.to_str()) {
                         let low = ext.to_ascii_lowercase();
                         if !ctx.extensions.contains(&low) {
                             ctx.extensions.push(low);
@@ -113,7 +110,9 @@ fn selection_context_for_exec(
 ) -> menumate::SelectionContext {
     let pane = app.pane_or_active(pane);
     let mut ctx = menumate::SelectionContext::default();
-    if !background {
+    if background {
+        ctx.dir = app.works_in(pane).or_else(|_| app.work_dir(pane)).ok();
+    } else {
         let ws = app.workspace.read();
         if let Some(p) = ws.pane(pane) {
             for id in p.selection.iter() {
@@ -137,25 +136,19 @@ fn selection_context_for_exec(
             ctx.count = ctx.paths.len();
             ctx.dir = p.location().and_then(Location::path);
         }
-    } else {
-        ctx.dir = app.works_in(pane).or_else(|_| app.work_dir(pane)).ok();
     }
     ctx
 }
 
-fn build_dynamic_context_items(
-    args: &ContextMenuArgs,
-    cache: &Arc<Cache>,
-    app: &App,
-) -> anyhow::Result<Outcome> {
+fn build_dynamic_context_items(args: &ContextMenuArgs, cache: &Arc<Cache>, app: &App) -> Outcome {
     if !cfg!(target_os = "macos") {
-        return Ok(Outcome::Value(skwir_core::registry::menu_answer(&[])));
+        return Outcome::Value(skwir_core::registry::menu_answer(&[]));
     }
 
     // Lock-free atomic fast path: when disabled, zero locks and zero scans.
     let (master, want_mm, want_qa, want_share) = cache.flags.snapshot();
     if !master || (!want_mm && !want_qa && !want_share) {
-        return Ok(Outcome::Value(skwir_core::registry::menu_answer(&[])));
+        return Outcome::Value(skwir_core::registry::menu_answer(&[]));
     }
 
     // Trigger background refresh only when needed & cooldown elapsed (never waits).
@@ -174,9 +167,7 @@ fn build_dynamic_context_items(
     };
 
     // 1. MenuMate actions (top-level + pack submenus), orders 450..479.
-    if want_mm
-        && let Some(ctx) = ctx.as_ref()
-    {
+    if want_mm && let Some(ctx) = ctx.as_ref() {
         let catalog = Arc::clone(&*cache.menumate.read());
         let mut order: i32 = 450;
         for action in &catalog.actions {
@@ -213,7 +204,7 @@ fn build_dynamic_context_items(
         let qa = Arc::clone(&*cache.quick_actions.read());
         let submenu = Submenu::new(
             "system_menu.quick_actions",
-            Words::as_written("快速操作"),
+            words!(system_menu_quick_actions = "Quick Actions"),
         );
         for (idx, action) in qa.actions.iter().filter(|a| a.matches(ctx)).enumerate() {
             let invocation = Invocation::with_args(
@@ -241,21 +232,21 @@ fn build_dynamic_context_items(
     if want_share && !args.background {
         items.push(MenuItem::new(
             "context",
-            Words::as_written("共享…"),
+            words!(system_menu_share = "Share…"),
             "share",
             490,
             Invocation::with_args("system_menu.share", &serde_json::json!({ "pane": pane })),
         ));
         items.push(MenuItem::new(
             "context",
-            Words::as_written("隔空传送"),
+            words!(system_menu_airdrop = "AirDrop"),
             "share",
             491,
             Invocation::with_args("system_menu.airdrop", &serde_json::json!({ "pane": pane })),
         ));
     }
 
-    Ok(Outcome::Value(skwir_core::registry::menu_answer(&items)))
+    Outcome::Value(skwir_core::registry::menu_answer(&items))
 }
 
 fn run_menumate_action(
@@ -328,7 +319,10 @@ fn run_menumate_builtin(
             };
             if !text.is_empty() {
                 copy_text_to_clipboard(&text)?;
-                app.notify(NotifyLevel::Info, Words::as_written("已复制路径"));
+                app.notify(
+                    NotifyLevel::Info,
+                    words!(system_menu_copied_path = "Path copied"),
+                );
             }
             Ok(Outcome::Done)
         }
@@ -414,17 +408,21 @@ impl Plugin for SystemMenuPlugin {
     }
 
     fn title(&self) -> Words {
-        Words::as_written("系统文件管理器与拓展菜单")
+        words!(system_menu_plugin_title = "System File Manager & Extensions")
     }
 
     fn description(&self) -> Words {
-        Words::as_written(
-            "右键在 Finder / 系统文件管理器中显示或打开，并在 macOS 上异步接入可开关的 MenuMate、快速操作与系统共享/隔空传送菜单",
+        words!(
+            system_menu_plugin_description = "Reveal or open items in Finder / the system file manager, with optional asynchronous macOS MenuMate, Quick Actions, and Share / AirDrop context menus"
         )
     }
 
-    fn group(&self) -> Option<skwir_core::plugin::Group> {
-        Some(skwir_core::plugin::Group::Essentials)
+    fn group(&self) -> Option<Group> {
+        Some(Group::Essentials)
+    }
+
+    fn capabilities(&self) -> Capabilities {
+        Capabilities::of(&[Capability::Read, Capability::Programs])
     }
 
     fn register(&self, app: &App) {
@@ -437,8 +435,8 @@ impl Plugin for SystemMenuPlugin {
                 Topic::Files,
                 "system_menu.reveal",
                 reveal::reveal_label(),
-                Words::as_written(
-                    "在系统文件管理器（macOS Finder / Windows 资源管理器 / Linux 文件管理器）中定位并显示选中项",
+                words!(
+                    system_menu_reveal_description = "Reveal the selected items in the system file manager (Finder, File Explorer, or Linux file manager)"
                 ),
                 |a, app| reveal::run_reveal(&a, app),
             )
@@ -450,8 +448,8 @@ impl Plugin for SystemMenuPlugin {
                 Topic::Go,
                 "system_menu.open_here",
                 reveal::open_here_label(),
-                Words::as_written(
-                    "在系统文件管理器（macOS Finder / Windows 资源管理器 / Linux 文件管理器）中打开当前目录",
+                words!(
+                    system_menu_open_here_description = "Open the current folder in the system file manager (Finder, File Explorer, or Linux file manager)"
                 ),
                 |a, app| reveal::run_open_here(&a, app),
             )
@@ -469,11 +467,11 @@ impl Plugin for SystemMenuPlugin {
                     ID,
                     Topic::Files,
                     "system_menu.context_menu",
-                    Words::as_written("系统拓展右键菜单"),
-                    Words::as_written(
-                        "返回当前选中项或目录对应的 macOS MenuMate、快速操作与共享菜单项（异步缓存、零阻塞）",
+                    words!(system_menu_context_menu_title = "System extension context menu"),
+                    words!(
+                        system_menu_context_menu_description = "Return cached macOS MenuMate, Quick Actions, and Share menu items for the current selection or folder"
                     ),
-                    move |a, app| build_dynamic_context_items(&a, &cache, app),
+                    move |a, app| Ok(build_dynamic_context_items(&a, &cache, app)),
                 )
                 .data();
         }
@@ -484,8 +482,11 @@ impl Plugin for SystemMenuPlugin {
                 ID,
                 Topic::Files,
                 "system_menu.run_menumate",
-                Words::as_written("执行 MenuMate 动作"),
-                Words::as_written("对当前选中项或目录执行指定的 MenuMate 拓展动作"),
+                words!(system_menu_run_menumate_title = "Run MenuMate action"),
+                words!(
+                    system_menu_run_menumate_description =
+                        "Run a MenuMate extension action on the current selection or folder"
+                ),
                 move |a, app| run_menumate_action(&a, &cache, app),
             );
         }
@@ -494,8 +495,11 @@ impl Plugin for SystemMenuPlugin {
             ID,
             Topic::Files,
             "system_menu.run_workflow",
-            Words::as_written("执行 macOS 快速操作"),
-            Words::as_written("对当前选中项运行指定的 macOS Automator 快速操作 (.workflow)"),
+            words!(system_menu_run_workflow_title = "Run macOS Quick Action"),
+            words!(
+                system_menu_run_workflow_description =
+                    "Run a macOS Automator Quick Action (.workflow) on the selected items"
+            ),
             |a, app| {
                 let workflow = skwir_core::os_path::absolute(&a.workflow)?.to_path_buf();
                 let paths = reveal::resolve_selected_paths(
@@ -531,8 +535,10 @@ impl Plugin for SystemMenuPlugin {
                 ID,
                 Topic::Files,
                 "system_menu.share",
-                Words::as_written("共享…"),
-                Words::as_written("弹出 macOS 原生共享菜单（包含隔空传送、邮件、信息与第三方共享扩展）"),
+                words!(system_menu_share = "Share…"),
+                words!(
+                    system_menu_share_description = "Open the native macOS Share sheet (AirDrop, Mail, Messages, and sharing extensions)"
+                ),
                 |a, app| {
                     let paths = reveal::resolve_selected_paths(&a, app)?;
                     macos_services::show_share_picker(paths)?;
@@ -546,8 +552,11 @@ impl Plugin for SystemMenuPlugin {
                 ID,
                 Topic::Files,
                 "system_menu.airdrop",
-                Words::as_written("隔空传送"),
-                Words::as_written("通过 macOS 原生隔空传送 (AirDrop) 发送选中文件"),
+                words!(system_menu_airdrop = "AirDrop"),
+                words!(
+                    system_menu_airdrop_description =
+                        "Send selected files via native macOS AirDrop"
+                ),
                 |a, app| {
                     let paths = reveal::resolve_selected_paths(&a, app)?;
                     macos_services::send_via_airdrop(paths)?;
@@ -605,8 +614,7 @@ impl Plugin for SystemMenuPlugin {
     }
 
     fn on_looked_at(&self, app: &App) {
-        self.cache
-            .schedule_refresh(app, LOOKED_AT_SCAN_COOLDOWN_MS);
+        self.cache.schedule_refresh(app, LOOKED_AT_SCAN_COOLDOWN_MS);
     }
 
     fn on_disable(&self, _app: &App) {

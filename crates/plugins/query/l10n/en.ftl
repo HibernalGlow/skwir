@@ -307,6 +307,18 @@ query_group_4_to_12_mp = 4 to 12 MP
 # A group's heading, grouped by how long a sound or a film lasts.
 query_group_5_to_20_minutes = 5 to 20 minutes
 
+# A group's heading, grouped by aesthetic score.
+query_group_aesthetic_60_to_80 = 60% to 80%
+
+# A group's heading, grouped by aesthetic score.
+query_group_aesthetic_80_to_90 = 80% to 90%
+
+# A group's heading, grouped by aesthetic score.
+query_group_aesthetic_90_and_above = 90% and above
+
+# A group's heading, grouped by aesthetic score.
+query_group_aesthetic_under_60 = Under 60%
+
 # A group's heading, grouped by name: names that begin with a digit.
 query_group_digits = 0–9
 
@@ -358,6 +370,9 @@ query_group_no_folder = No folder
 # A group's heading, grouped by owner: what says none.
 query_group_no_owner = No owner
 
+# A group's heading, grouped by pinned tag hits: files with none of the user's pinned tags.
+query_group_no_pinned_tags = No pinned tags
+
 # A group's heading, grouped by tags: files with none.
 query_group_no_tags = No tags
 
@@ -384,6 +399,12 @@ query_group_over_1_hour = Over 1 hour
 
 # A group's heading, grouped by a picture's dimensions: MP, megapixels.
 query_group_over_24_mp = Over 24 MP
+
+# A group's heading, grouped by pinned tag hits.
+query_group_pinned_tag_hits = { $count ->
+        [1] 1 pinned tag
+       *[other] { $count } pinned tags
+    }
 
 # A group's heading, grouped by relevance: the files a search by meaning (about: or like:) ranked.
 query_group_ranked = Ranked by meaning
@@ -417,6 +438,9 @@ query_group_unknown_type = Unknown type
 
 # A group's heading, grouped by rating: files with no stars.
 query_group_unrated = Unrated
+
+# A group's heading, grouped by aesthetic score: files with no score.
+query_group_unscored = Unscored
 
 # A group's heading, grouped by a date.
 query_group_yesterday = Yesterday

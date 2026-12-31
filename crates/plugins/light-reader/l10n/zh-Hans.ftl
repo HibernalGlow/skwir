@@ -1,0 +1,17 @@
+light_reader_plugin_title = 轻量图集阅读器
+light_reader_plugin_description = 压缩包与文件夹轻量翻图预览、搜索命中页置顶与一键在 Venire 中打开
+light_reader_open_in_venire = 在 Venire 中打开
+light_reader_open_in_venire_description = 使用 Venire 打开当前选中的漫画、图集或文件夹
+light_reader_open_failed = 无法启动 Venire 打开：{ $path }
+light_reader_hits_heading = ★ 命中页 ({ $count })
+light_reader_full_order = 完整顺序 (从 P.{ $page } 开始)
+light_reader_archive_tree_label = 文件列表
+light_reader_archive_tree_tip = 查看压缩包内完整文件列表（隐藏目录沉底）
+light_reader_archive_files_count = { $count } 个文件
+light_reader_col_name = 名称
+light_reader_col_size = 大小
+light_reader_col_status = 状态
+light_reader_folder_gallery_label = 图集
+light_reader_folder_gallery_tip = 仅列出文件夹内图片（自动跳过 .ts 与 JSON）
+light_reader_folder_images_count = { $count } 张图片
+light_reader_col_image = 图片

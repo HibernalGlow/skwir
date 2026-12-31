@@ -724,19 +724,23 @@ fn remembered_comment(app: &App, pane: PaneId) -> Option<String> {
 }
 
 /// The rating every selected entry has (none counted as 0), from what the
-/// pane holds; `None` when they differ or nothing is selected.
+/// pane holds (stored on the 0–10 half-star scale); `None` when they
+/// differ, nothing is selected, or a rating is a half star.
 fn remembered_rating(app: &App, pane: PaneId) -> Option<u8> {
     let ws = app.workspace.read();
     let p = ws.pane(pane)?;
     let mut shared = None;
     for id in p.selection.iter() {
-        let stars = p
+        let rating = p
             .entry(id)?
             .metadata
             .value(keys::RATING)
             .and_then(skwir_core::Value::as_u64)
             .unwrap_or(0);
-        let stars = u8::try_from(stars).ok().filter(|s| *s <= 5)?;
+        let stars = u8::try_from(rating)
+            .ok()
+            .filter(|r| *r <= 10 && r % 2 == 0)
+            .map(|r| r / 2)?;
         if shared.is_some_and(|s| s != stars) {
             return None;
         }
@@ -1777,6 +1781,27 @@ impl Plugin for TagsPlugin {
             |a, app| browse::open(app, &a),
         )
         .shows();
+        let search = app.commands.register::<browse::SearchArgs, _>(
+            ID, Topic::Notes,
+            "tags.search",
+            words!(tags_search = "Search tag in new tab"),
+            words!(
+                tags_search_description = "Start a new search for a tag (or AI tag when `ai` is true) under the pane's current folder, search root, or `root`, opening in a new active tab unless `tab` is false"
+            ),
+            |a, app| browse::search(app, &a),
+        );
+        search.in_dialogs_by(|_, args| {
+            if args
+                .get("tab")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(true)
+            {
+                skwir_core::command::InDialogs::Not
+            } else {
+                skwir_core::command::InDialogs::Offered
+            }
+        });
+        search.shows();
         app.commands.register::<browse::PillArgs, _>(
             ID, Topic::Notes,
             "tags.pill",
@@ -2556,6 +2581,154 @@ mod tests {
             items
                 .iter()
                 .all(|item| item.command.args["on"] == !item.is_on())
+        );
+    }
+
+    #[test]
+    fn tag_menus_offer_new_search_when_query_plugin_is_present() {
+        let tmp = home_tempdir();
+        let dir = tmp.path().join("tagged");
+        std::fs::create_dir(&dir).unwrap();
+        let (app, pane) = app_in(tmp.path(), &dir, &[]);
+        app.commands.register::<serde_json::Value, _>(
+            "query",
+            Topic::Find,
+            "query.location",
+            words!(test_query_location = "Test query location"),
+            words!(test_query_location_desc = "Stub query location for tag menu test"),
+            |_, _| Ok(Outcome::Value(serde_json::json!({ "location": "query:tag:alpha" }))),
+        );
+        let menu = |cmd: &str, args: serde_json::Value| -> Vec<MenuItem> {
+            let Outcome::Value(v) = app.dispatch(&Invocation::with_args(cmd, &args)).unwrap()
+            else {
+                panic!("a value")
+            };
+            serde_json::from_value(v["items"].clone()).unwrap()
+        };
+        let find_search = |items: &[MenuItem]| {
+            items
+                .iter()
+                .find(|item| &*item.command.name == "tags.search")
+                .cloned()
+        };
+
+        let manual = menu(
+            "tags.tag_menu",
+            serde_json::json!({ "tags": ["alpha"], "files": true, "pane": pane }),
+        );
+        let manual_search = find_search(&manual).expect("manual tag menu search item");
+        assert_eq!(manual_search.title.english(), "Search in New Tab");
+        assert_eq!(manual_search.icon.as_deref(), Some("search"));
+        assert_eq!(manual_search.order, 9);
+        assert_eq!(
+            manual_search.command.args,
+            serde_json::json!({ "tag": "alpha", "tab": true })
+        );
+        let order_of = |items: &[MenuItem], title: &str| {
+            items
+                .iter()
+                .find(|item| item.title.english() == title)
+                .unwrap()
+                .order
+        };
+        assert!(manual_search.order < order_of(&manual, "Show Its Files Here"));
+        assert!(manual_search.order < order_of(&manual, "Open Tag"));
+
+        let ai = menu(
+            "tags.tag_menu",
+            serde_json::json!({ "tags": ["blue hair"], "files": true, "ai": true, "pane": pane }),
+        );
+        let ai_search = find_search(&ai).expect("ai tag menu search item");
+        assert_eq!(
+            ai_search.command.args,
+            serde_json::json!({ "tag": "blue hair", "ai": true, "tab": true })
+        );
+
+        let pill = menu(
+            "tags.tag_menu",
+            serde_json::json!({ "location": "tags:/alpha", "pane": pane }),
+        );
+        let pill_search = find_search(&pill).expect("sidebar tag pill search item");
+        assert_eq!(pill_search.order, 9);
+        assert_eq!(
+            pill_search.command.args,
+            serde_json::json!({ "tag": "alpha", "tab": true })
+        );
+
+        let all_tags = menu(
+            "tags.tag_menu",
+            serde_json::json!({ "location": "tags:/", "pane": pane }),
+        );
+        assert!(find_search(&all_tags).is_none());
+
+        let folder = menu(
+            "tags.tag_menu",
+            serde_json::json!({ "location": Location::from_path(&dir).to_string(), "pane": pane }),
+        );
+        assert!(find_search(&folder).is_none());
+
+        let scoped = crate::location::Address {
+            tag: Some("alpha".into()),
+            scope: Some(dir.clone()),
+            ..crate::location::Address::default()
+        };
+        app.navigate(pane, &scoped.location()).unwrap();
+        let make_place = |key: u64, tag: &str| {
+            let mut e = skwir_core::entry::Entry::new(
+                skwir_core::entry::EntryId::place(key),
+                tag,
+                skwir_core::entry::EntryKind::Directory,
+            );
+            e.metadata.set(
+                skwir_core::entry::keys::PLACE_TAG,
+                skwir_core::entry::Value::Text(tag.into()),
+                skwir_core::entry::Provenance::Filesystem,
+            );
+            e
+        };
+        let one = make_place(1, "alpha/sub");
+        let two = make_place(2, "alpha/other");
+        let one_id = one.id;
+        let two_id = two.id;
+        {
+            let mut ws = app.workspace.write();
+            let p = ws.pane_mut(pane).unwrap();
+            p.listing = skwir_core::location::Listing::default();
+            p.listing
+                .apply(skwir_core::location::ListingEvent::Added(vec![one, two]));
+            p.selection.set(vec![one_id]);
+        }
+        let place_one = menu("tags.place_menu", serde_json::json!({ "pane": pane }));
+        let place_search = find_search(&place_one).expect("single place selection search item");
+        assert_eq!(
+            place_search.command.args,
+            serde_json::json!({
+                "tag": "alpha/sub",
+                "tab": true,
+                "root": PathArg::from(dir.as_path()),
+            })
+        );
+        {
+            let mut ws = app.workspace.write();
+            let p = ws.pane_mut(pane).unwrap();
+            p.selection.set(vec![one_id, two_id]);
+        }
+        let place_two = menu("tags.place_menu", serde_json::json!({ "pane": pane }));
+        assert!(find_search(&place_two).is_none());
+
+        assert!(
+            !app.in_dialogs(
+                "tags.search",
+                &serde_json::json!({ "tag": "alpha", "tab": true }),
+            )
+            .runs()
+        );
+        assert!(
+            app.in_dialogs(
+                "tags.search",
+                &serde_json::json!({ "tag": "alpha", "tab": false }),
+            )
+            .offered()
         );
     }
 
@@ -3580,7 +3753,7 @@ mod tests {
             break;
         }
         // The menu offers the comment there to edit, beside the rating's
-        // values (8 is no number of stars: none of them checked).
+        // values (8 is 4 stars: only 4 stars checked).
         let Outcome::Value(menu) = app.dispatch(&Invocation::new("tags.menu")).unwrap() else {
             panic!()
         };
@@ -3590,12 +3763,14 @@ mod tests {
             .find(|item| item.title.english() == "Comment…")
             .unwrap();
         assert_eq!(comment.command.args["text"], "from the “trip”, day 2");
-        assert!(
-            items
-                .iter()
-                .filter(|item| item.choice.is_some())
-                .all(|item| item.checked == Some(Check::Off))
-        );
+        for item in items.iter().filter(|item| item.choice.is_some()) {
+            let expected = if item.command.args["stars"] == 4 {
+                Some(Check::On)
+            } else {
+                Some(Check::Off)
+            };
+            assert_eq!(item.checked, expected, "stars={}", item.command.args["stars"]);
+        }
 
         app.executor.undo_blocking(app.lifetime()).unwrap();
         assert_eq!(read_comment(&f), None);

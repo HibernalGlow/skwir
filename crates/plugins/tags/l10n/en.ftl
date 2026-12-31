@@ -461,6 +461,9 @@ tags_new_in_ask = New tag in { $tag }
 # What the empty field asks for: a new tag's name.
 tags_new_placeholder = Name
 
+# An item of a tag's menu in a single-tab dialog: starts a new search for this tag.
+tags_new_search = New Search
+
 # An item of a tag's place's menu, where a folder's says New Folder….
 tags_new_verb = New Tag…
 
@@ -670,7 +673,14 @@ tags_restore_did = put the pinned tags and their colors back
 # A step that undoes what renaming tags did to their pins and colors.
 tags_restore_will = put the pinned tags and their colors back
 
+tags_search = Search tag in new tab
+
 tags_search_cancelled = cancelled
+
+tags_search_description = Start a new search for a tag (or AI tag when `ai` is true) under the pane's current folder, search root, or `root`, opening in a new active tab unless `tab` is false
+
+# An item of a tag's menu: starts a new search for this tag in a new tab.
+tags_search_new_tab = Search in New Tab
 
 # An error: the search that finds a tag's files did not answer as it should.
 tags_search_no_location = the search gave no location

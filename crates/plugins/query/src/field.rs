@@ -658,6 +658,10 @@ pub fn recent(app: &App) -> Vec<Recent> {
     if !remembers(app) {
         return Vec::new();
     }
+    recorded(app)
+}
+
+fn recorded(app: &App) -> Vec<Recent> {
     app.cache
         .namespace(ID)
         .ours()
@@ -666,7 +670,7 @@ pub fn recent(app: &App) -> Vec<Recent> {
         .unwrap_or_default()
 }
 
-fn remembers(app: &App) -> bool {
+pub(super) fn remembers(app: &App) -> bool {
     app.settings.get::<bool>(REMEMBER_KEY).unwrap_or(true)
 }
 
@@ -688,13 +692,27 @@ fn keep(app: &App, list: &[Recent]) {
 /// (each reads and writes the cache's file): on a worker when asked on the
 /// window's thread, which a cache on a sleeping disk must not hold; where
 /// it is asked anywhere else (a script's call, a test).
-fn change(app: &App, edit: impl FnOnce(&mut Vec<Recent>) + Send + 'static) {
-    static CHANGING: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+fn change(
+    app: &App,
+    edit: impl FnOnce(&mut Vec<Recent>) + Send + 'static,
+    opened: Option<(crate::provider::Searches, Location)>,
+) {
     let changed = |app: &App| {
-        let _one = CHANGING.lock();
-        let mut list = recent(app);
-        edit(&mut list);
-        keep(app, &list);
+        {
+            let _one = crate::recent_results::CHANGING.lock();
+            let old = recorded(app);
+            let mut list = old.clone();
+            edit(&mut list);
+            if !remembers(app) {
+                list.clear();
+            }
+            keep(app, &list);
+            crate::recent_results::prune(app, &old, &list);
+        }
+        // A live search can already be complete when Enter records it.
+        if let Some((searches, location)) = opened {
+            searches.retain_completed(&location);
+        }
     };
     if !skwir_core::scheduler::on_window_thread() {
         return changed(app);
@@ -717,6 +735,15 @@ fn change(app: &App, edit: impl FnOnce(&mut Vec<Recent>) + Send + 'static) {
 /// One run on an encrypted volume, or naming one, is not remembered
 /// (ADR-172, 4).
 pub fn remember(app: &App, expr: &str, root: Option<&Path>) {
+    remember_open(app, expr, root, crate::provider::Searches::default());
+}
+
+pub(crate) fn remember_open(
+    app: &App,
+    expr: &str,
+    root: Option<&Path>,
+    searches: crate::provider::Searches,
+) {
     if !remembers(app) || expr.trim().is_empty() {
         return;
     }
@@ -729,24 +756,32 @@ pub fn remember(app: &App, expr: &str, root: Option<&Path>) {
         expr: expr.trim().to_owned(),
         root: root.map(Path::to_path_buf),
     };
-    change(app, move |list| {
-        list.retain(|r| *r != run);
-        list.insert(0, run);
-        list.truncate(RECENT);
-    });
+    change(
+        app,
+        move |list| {
+            list.retain(|r| *r != run);
+            list.insert(0, run);
+            list.truncate(RECENT);
+        },
+        Some((searches, crate::location_for(expr, root))),
+    );
 }
 
 /// Forget a search remembered.
 pub fn forget(app: &App, expr: &str, root: Option<&Path>) {
     let (expr, root) = (expr.to_owned(), root.map(Path::to_path_buf));
-    change(app, move |list| {
-        list.retain(|r| !(r.expr == expr && r.root == root));
-    });
+    change(
+        app,
+        move |list| {
+            list.retain(|r| !(r.expr == expr && r.root == root));
+        },
+        None,
+    );
 }
 
 /// The searches remembered are let go of: the user turned remembering off.
 pub fn forget_all(app: &App) {
-    change(app, Vec::clear);
+    change(app, Vec::clear, None);
 }
 
 #[cfg(test)]

@@ -406,7 +406,28 @@ query_group_under_1_mp = 小于 1 MP
 query_group_unknown_type = 未知类型
 
 # draft
+query_group_aesthetic_60_to_80 = 60% 至 80%
+
+# draft
+query_group_aesthetic_80_to_90 = 80% 至 90%
+
+# draft
+query_group_aesthetic_90_and_above = 90% 及以上
+
+# draft
+query_group_aesthetic_under_60 = 低于 60%
+
+# draft
+query_group_no_pinned_tags = 未命中收藏标签
+
+# draft
+query_group_pinned_tag_hits = 命中 { $count } 个收藏标签
+
+# draft
 query_group_unrated = 未评分
+
+# draft
+query_group_unscored = 未打分
 
 # draft
 query_group_yesterday = 昨天

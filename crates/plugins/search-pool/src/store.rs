@@ -967,7 +967,9 @@ mod tests {
         assert_eq!(store.get_preset("p1").unwrap().unwrap().name, "封面池");
 
         assert_eq!(
-            store.remove_path(Path::new("/tmp/gallery/cover_01.avif")).unwrap(),
+            store
+                .remove_path(Path::new("/tmp/gallery/cover_01.avif"))
+                .unwrap(),
             ["p1"]
         );
         assert!(store.preset_paths("p1").unwrap().is_empty());
@@ -998,7 +1000,9 @@ mod tests {
                 tags: vec!["fav".into()],
             },
         ];
-        store.replace_archive_members(arch, 1234, 9999, &members).unwrap();
+        store
+            .replace_archive_members(arch, 1234, 9999, &members)
+            .unwrap();
         assert_eq!(store.archive_watermark(arch).unwrap(), Some((1234, 9999)));
         assert_eq!(store.archive_members(arch).unwrap(), members);
 
@@ -1008,8 +1012,13 @@ mod tests {
             member_path: "087.avif".into(),
             page_num: 87,
         }];
-        store.replace_preset_archive_hits("p1", arch, &hits).unwrap();
+        store
+            .replace_preset_archive_hits("p1", arch, &hits)
+            .unwrap();
         assert_eq!(store.preset_archive_hits_for("p1", arch).unwrap(), hits);
-        assert_eq!(store.preset_archive_hits("p1").unwrap().get(arch), Some(&hits));
+        assert_eq!(
+            store.preset_archive_hits("p1").unwrap().get(arch),
+            Some(&hits)
+        );
     }
 }

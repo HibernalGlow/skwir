@@ -2,7 +2,7 @@
 //!
 //! Inspired by Ptilo's local collection pool (`local_pool_repo.rs`), each saved
 //! search preset materializes its matched file paths (including archives whose
-//! internal pages match per-page TagSpaces or inline `[tag]` criteria) into a
+//! internal pages match per-page `TagSpaces` or inline `[tag]` criteria) into a
 //! local SQLite pool alongside directory and archive watermarks.
 
 mod archive_index;
@@ -19,9 +19,11 @@ use skwir_core::app::{App, NotifyLevel};
 use skwir_core::cancel::CancelToken;
 use skwir_core::command::{Invocation, Outcome, Topic};
 use skwir_core::os_path::PathArg;
-use skwir_core::plugin::Plugin;
+use skwir_core::permissions::{Capabilities, Capability};
+use skwir_core::plugin::{Group, Plugin};
 use skwir_core::registry::{MenuItem, Opens, Place, groups};
 use skwir_core::scheduler::Priority;
+use skwir_core::words;
 use skwir_core::words::Words;
 use skwir_core::workspace::PaneId;
 
@@ -64,7 +66,9 @@ pub fn active_archive_hits(app: &App, archive_path: &Path) -> Option<Vec<Archive
         map.get(&(std::ptr::from_ref(app) as usize))
             .and_then(Weak::upgrade)?
     };
-    let hits = store.preset_archive_hits_for(&preset_id, archive_path).ok()?;
+    let hits = store
+        .preset_archive_hits_for(&preset_id, archive_path)
+        .ok()?;
     (!hits.is_empty()).then_some(hits)
 }
 
@@ -148,9 +152,9 @@ impl Runtime {
             let rename = Invocation::with_args(
                 "ui.ask",
                 &serde_json::json!({
-                    "title": Words::as_written(format!("重命名搜索预设「{name}」")).to_data(),
-                    "accept": Words::as_written("重命名").to_data(),
-                    "placeholder": Words::as_written("新的预设名称").to_data(),
+                    "title": words!(search_pool_rename_prompt = "Rename search preset { $name }", name = name.as_str()).to_data(),
+                    "accept": words!(search_pool_rename_accept = "Rename").to_data(),
+                    "placeholder": words!(search_pool_rename_placeholder = "New preset name").to_data(),
                     "text": name,
                     "command": "pool.rename",
                     "args": { "preset_id": id },
@@ -160,14 +164,14 @@ impl Runtime {
             let menu = vec![
                 MenuItem::new(
                     "place",
-                    Words::as_written("立即增量刷新"),
+                    words!(search_pool_menu_refresh = "Refresh incrementally"),
                     "refresh",
                     100,
                     Invocation::with_args("pool.refresh", &serde_json::json!({ "preset_id": id })),
                 ),
                 MenuItem::new(
                     "place",
-                    Words::as_written("强制全量重建"),
+                    words!(search_pool_menu_rebuild = "Force full rebuild"),
                     "refresh",
                     110,
                     Invocation::with_args(
@@ -177,14 +181,14 @@ impl Runtime {
                 ),
                 MenuItem::new(
                     "place",
-                    Words::as_written("重命名…"),
+                    words!(search_pool_menu_rename = "Rename…"),
                     "rename",
                     200,
                     rename.clone(),
                 ),
                 MenuItem::new(
                     "place",
-                    Words::as_written("删除搜索预设"),
+                    words!(search_pool_menu_delete = "Delete search preset"),
                     "trash",
                     290,
                     Invocation::with_args("pool.delete", &serde_json::json!({ "preset_id": id })),
@@ -277,16 +281,21 @@ fn apply_compact_spec(spec: &str, preset: &mut SearchPreset) {
     for raw in spec.split_whitespace() {
         if let Some(tag) = raw.strip_prefix("tag:").or_else(|| raw.strip_prefix('#')) {
             let tag = tag.trim();
-            if !tag.is_empty() && !preset.include_tags.iter().any(|t| t.eq_ignore_ascii_case(tag))
+            if !tag.is_empty()
+                && !preset
+                    .include_tags
+                    .iter()
+                    .any(|t| t.eq_ignore_ascii_case(tag))
             {
                 preset.include_tags.push(tag.to_owned());
             }
-        } else if let Some(tag) = raw
-            .strip_prefix("-tag:")
-            .or_else(|| raw.strip_prefix("-#"))
-        {
+        } else if let Some(tag) = raw.strip_prefix("-tag:").or_else(|| raw.strip_prefix("-#")) {
             let tag = tag.trim();
-            if !tag.is_empty() && !preset.exclude_tags.iter().any(|t| t.eq_ignore_ascii_case(tag))
+            if !tag.is_empty()
+                && !preset
+                    .exclude_tags
+                    .iter()
+                    .any(|t| t.eq_ignore_ascii_case(tag))
             {
                 preset.exclude_tags.push(tag.to_owned());
             }
@@ -294,7 +303,10 @@ fn apply_compact_spec(spec: &str, preset: &mut SearchPreset) {
             for ext in exts.split(',') {
                 let ext = ext.trim().trim_start_matches('.');
                 if !ext.is_empty()
-                    && !preset.extensions.iter().any(|e| e.eq_ignore_ascii_case(ext))
+                    && !preset
+                        .extensions
+                        .iter()
+                        .any(|e| e.eq_ignore_ascii_case(ext))
                 {
                     preset.extensions.push(ext.to_owned());
                 }
@@ -345,7 +357,7 @@ fn active_folder(app: &App, pane: Option<PaneId>) -> Option<PathBuf> {
     let ws = app.workspace.read();
     ws.pane(pane)
         .and_then(|p| p.location())
-        .and_then(|loc| loc.path())
+        .and_then(skwir_core::location::Location::path)
         .or_else(std::env::home_dir)
 }
 
@@ -368,17 +380,21 @@ impl Plugin for SearchPoolPlugin {
     }
 
     fn title(&self) -> Words {
-        Words::as_written("增量搜索预设池")
+        words!(search_pool_plugin_title = "Incremental Search Pool")
     }
 
     fn description(&self) -> Words {
-        Words::as_written(
-            "将常用搜索条件持久化到本地 SQLite 增量结果池，支持压缩包内逐页标签定位、临时叠层封面与轻量增量刷新",
+        words!(
+            search_pool_plugin_description = "Persist saved searches into a local SQLite incremental pool with per-page archive tag matching, temporary matched covers, and lightweight directory-watermark refreshes"
         )
     }
 
-    fn group(&self) -> Option<skwir_core::plugin::Group> {
-        Some(skwir_core::plugin::Group::Essentials)
+    fn group(&self) -> Option<Group> {
+        Some(Group::Finding)
+    }
+
+    fn capabilities(&self) -> Capabilities {
+        Capabilities::of(&[Capability::Read])
     }
 
     fn on_disable(&self, app: &App) {
@@ -417,12 +433,8 @@ impl Plugin for SearchPoolPlugin {
                 }
             })
         };
-        let pools = provider::PoolLocations::new(
-            Arc::clone(&store),
-            app,
-            lifetime.clone(),
-            on_refresh,
-        );
+        let pools =
+            provider::PoolLocations::new(Arc::clone(&store), app, lifetime.clone(), on_refresh);
         let runtime = Runtime {
             store: Arc::clone(&store),
             pools: Arc::clone(&pools),
@@ -526,24 +538,32 @@ impl Plugin for SearchPoolPlugin {
                 ID,
                 Topic::Find,
                 "pool.save",
-                Words::as_written("保存增量搜索预设"),
-                Words::as_written(
-                    "保存或更新一个本地 SQLite 增量搜索预设（支持 tag:/-tag:/ext:/关键词）并立即触发增量刷新",
+                words!(search_pool_save_title = "Save incremental search preset"),
+                words!(
+                    search_pool_save_description = "Save or update a local SQLite incremental search preset (supports tag:, -tag:, ext:, and keywords) and trigger a refresh"
                 ),
                 move |a, app| {
                     let root = a
                         .root
                         .map(PathArg::into_inner)
                         .or_else(|| active_folder(app, a.pane))
-                        .ok_or_else(|| anyhow::anyhow!("无法确定搜索根目录"))?;
-                    let spec = a.spec.as_deref().map(str::trim).unwrap_or("");
+                        .ok_or_else(|| {
+                            anyhow::anyhow!(
+                                "{}",
+                                words!(search_pool_no_root = "Unable to determine search root folder")
+                                    .say()
+                            )
+                        })?;
+                    let spec = a.spec.as_deref().map_or("", str::trim);
                     let name = if !a.name.trim().is_empty() {
                         a.name.trim().to_owned()
                     } else if !spec.is_empty() {
                         spec.to_owned()
                     } else {
-                        root.file_name()
-                            .map_or_else(|| "搜索预设".to_owned(), |n| n.to_string_lossy().into_owned())
+                        root.file_name().map_or_else(
+                            || words!(search_pool_default_name = "Search preset").say(),
+                            |n| n.to_string_lossy().into_owned(),
+                        )
                     };
                     let preset_id = a
                         .preset_id
@@ -571,7 +591,10 @@ impl Plugin for SearchPoolPlugin {
                     rt.schedule_refresh(app, &preset_id, false);
                     app.notify(
                         NotifyLevel::Info,
-                        Words::as_written(format!("已保存增量搜索预设「{name}」并开始增量更新")),
+                        words!(
+                            search_pool_saved_notice = "Saved incremental search preset { $name } and started updating",
+                            name = name.as_str()
+                        ),
                     );
                     Ok(Outcome::Value(serde_json::json!({
                         "preset_id": preset_id,
@@ -587,8 +610,10 @@ impl Plugin for SearchPoolPlugin {
                 ID,
                 Topic::Find,
                 "pool.refresh",
-                Words::as_written("刷新增量搜索预设池"),
-                Words::as_written("按目录修改时间水位线轻量增量刷新指定或全部搜索预设"),
+                words!(search_pool_refresh_title = "Refresh incremental search pool"),
+                words!(
+                    search_pool_refresh_description = "Incrementally refresh one or all search presets using directory mtime watermarks"
+                ),
                 move |a, app| {
                     if let Some(id) = a.preset_id {
                         rt.schedule_refresh(app, &id, a.force);
@@ -608,8 +633,11 @@ impl Plugin for SearchPoolPlugin {
                 ID,
                 Topic::Find,
                 "pool.delete",
-                Words::as_written("删除增量搜索预设"),
-                Words::as_written("从本地 SQLite 池中删除指定搜索预设及其缓存条目"),
+                words!(search_pool_delete_title = "Delete incremental search preset"),
+                words!(
+                    search_pool_delete_description =
+                        "Remove a search preset and its cached items from the local SQLite pool"
+                ),
                 move |a, app| {
                     if rt.store.delete_preset(&a.preset_id)? {
                         rt.pools.touch_preset(&a.preset_id);
@@ -626,11 +654,18 @@ impl Plugin for SearchPoolPlugin {
                 ID,
                 Topic::Find,
                 "pool.rename",
-                Words::as_written("重命名增量搜索预设"),
-                Words::as_written("修改增量搜索预设在侧边栏中显示的名称"),
+                words!(search_pool_rename_title = "Rename incremental search preset"),
+                words!(
+                    search_pool_rename_description =
+                        "Change the sidebar display name of an incremental search preset"
+                ),
                 move |a, app| {
                     let name = a.name.trim();
-                    anyhow::ensure!(!name.is_empty(), "预设名称不能为空");
+                    anyhow::ensure!(
+                        !name.is_empty(),
+                        "{}",
+                        words!(search_pool_empty_name = "Preset name cannot be empty").say()
+                    );
                     if rt.store.rename_preset(&a.preset_id, name)? {
                         rt.publish_sidebar(app);
                     }
@@ -646,8 +681,10 @@ impl Plugin for SearchPoolPlugin {
                     ID,
                     Topic::Find,
                     "pool.list",
-                    Words::as_written("列出增量搜索预设"),
-                    Words::as_written("返回全部增量搜索预设及其条目数与预览摘要"),
+                    words!(search_pool_list_title = "List incremental search presets"),
+                    words!(
+                        search_pool_list_description = "Return all incremental search presets with item counts and preview summaries"
+                    ),
                     move |_, _| {
                         let summaries = rt.store.list_preset_summaries(4)?;
                         Ok(Outcome::Value(serde_json::to_value(summaries)?))
@@ -660,9 +697,9 @@ impl Plugin for SearchPoolPlugin {
         let ask_new = Invocation::with_args(
             "ui.ask",
             &serde_json::json!({
-                "title": Words::as_written("新建增量搜索预设（支持 tag: / -tag: / ext: / 关键词）").to_data(),
-                "accept": Words::as_written("保存并采集").to_data(),
-                "placeholder": Words::as_written("例如：tag:fav ext:avif,png 封面").to_data(),
+                "title": words!(search_pool_new_prompt = "New incremental search preset (supports tag:, -tag:, ext:, keywords)").to_data(),
+                "accept": words!(search_pool_new_accept = "Save and collect").to_data(),
+                "placeholder": words!(search_pool_new_placeholder = "e.g. tag:fav ext:avif,png cover").to_data(),
                 "text": "",
                 "command": "pool.save",
                 "args": {},
@@ -673,7 +710,7 @@ impl Plugin for SearchPoolPlugin {
             ID,
             MenuItem::new(
                 "sidebar:searches",
-                Words::as_written("新建增量搜索预设…"),
+                words!(search_pool_sidebar_new = "New incremental search preset…"),
                 "search",
                 -100,
                 ask_new.clone(),
@@ -683,7 +720,7 @@ impl Plugin for SearchPoolPlugin {
             ID,
             MenuItem::new(
                 "context",
-                Words::as_written("将此文件夹保存为增量搜索预设…"),
+                words!(search_pool_context_new = "Save this folder as incremental search preset…"),
                 "search",
                 430,
                 ask_new,

@@ -88,6 +88,19 @@ impl Searches {
 }
 
 impl Searches {
+    pub(crate) fn retain_completed(&self, location: &Location) {
+        let open = self
+            .0
+            .lock()
+            .iter()
+            .rev()
+            .filter(|(loc, _)| loc == location)
+            .find_map(|(_, weak)| weak.upgrade());
+        if let Some(shared) = open {
+            shared.persist_recent();
+        }
+    }
+
     /// Current matched file paths for an open search at `location`, if open.
     pub fn snapshot(&self, location: &Location) -> Option<Vec<PathBuf>> {
         let shared = self
@@ -504,6 +517,7 @@ fn leads(words: &str, dir: &Path, ctx: &OpenContext, rule: Rule) -> Option<bool>
         typing: Mutex::new(Typing::Typed),
         cache: None,
         criteria: None,
+        recent: None,
         app: Weak::new(),
         ctx,
         #[cfg(test)]
@@ -568,6 +582,7 @@ pub struct Shared {
     cache: Option<Arc<crate::cache::ResultCache>>,
     /// Normalized criteria expression without `in:`/`within:` scope.
     criteria: Option<String>,
+    recent: Option<(crate::recent_results::Scope, bool)>,
     /// App handle for checking whether `(criteria, root)` is saved.
     app: Weak<App>,
     /// Rechecks run, results they looked at, and folders whose names were
@@ -1989,6 +2004,11 @@ impl QueryLocation {
             typing: Mutex::new(typing),
             cache,
             criteria,
+            recent: if skwir_core::permissions::agent_call().is_none() {
+                crate::recent_results::Scope::new(&query).map(|scope| (scope, query.hidden))
+            } else {
+                None
+            },
             app,
             #[cfg(test)]
             counted: Counted::default(),
@@ -2041,7 +2061,9 @@ impl Shared {
 
     /// Walk for `query`, and list again when its periods move on
     /// (`modified:today` at midnight).
-    fn start(this: &Arc<Self>, location: &Location, query: Query) {
+    fn start(this: &Arc<Self>, location: &Location, mut query: Query) {
+        // Re-parsing on refresh or Enter must inherit the same visibility as open.
+        query.hidden = query.hidden_asked.unwrap_or(this.ctx.hidden_shown);
         let cancel = {
             let walk = this.walk.lock();
             *this.progress.lock() = Arc::default();
@@ -2073,23 +2095,71 @@ impl Shared {
             .then_some((cache, criteria))
     }
 
-    fn persist_results(&self, paths: Vec<PathBuf>) {
+    fn persist_results(&self) {
         if let Some((cache, criteria)) = self.tracked_cache() {
+            let paths = self.results.lock().paths();
             cache.put(criteria, &self.root, paths);
         }
+        self.persist_recent();
     }
 
-    /// Seed the listing from previously retained paths for a saved search or
-    /// preset, then arm ADR-166 in-place refresh (`Results::again`) so the
-    /// walk updates existing entries and removes stale ones on completion.
+    fn persist_recent(&self) {
+        let (Some((scope, hidden)), Some(app)) = (&self.recent, self.app.upgrade()) else {
+            return;
+        };
+        if *self.typing.lock() != Typing::No {
+            return;
+        }
+        scope.store(&app, *hidden, || {
+            let results = self.results.lock();
+            if results.walking
+                || self.lifetime.is_cancelled()
+                || (results.by_id.is_empty() && self.unlooked.load(Ordering::Relaxed))
+            {
+                return None;
+            }
+            Some(
+                results
+                    .by_id
+                    .values()
+                    .take(crate::recent_results::LIMIT)
+                    .map(|path| path.to_path_buf())
+                    .collect(),
+            )
+        });
+    }
+
+    /// Seed a saved, preset or recent search, then arm ADR-166 in-place
+    /// refresh so the walk updates existing rows and removes stale ones.
     fn seed_cached(&self, query: &Query, cancel: &CancelToken) {
         if query.ranking().is_some() || cancel.is_cancelled() {
             return;
         }
-        let Some((cache, criteria)) = self.tracked_cache() else {
-            return;
-        };
-        let Some(cached_paths) = cache.get(criteria, &self.root) else {
+        let saved = self
+            .tracked_cache()
+            .and_then(|(cache, criteria)| cache.get(criteria, &self.root));
+        let Some(cached_paths) = saved.or_else(|| {
+            let (scope, hidden) = self.recent.as_ref()?;
+            // Re-typing an identical query may reuse a completed batch. Only
+            // Enter records a typed search, even if it has already finished.
+            if *hidden != query.hidden {
+                return None;
+            }
+            let app = self.app.upgrade()?;
+            let paths = scope.load(&app, *hidden)?;
+            let below = self.below(query);
+            let mut marked = HashMap::new();
+            Some(
+                paths
+                    .into_iter()
+                    .take_while(|_| !cancel.is_cancelled())
+                    .filter(|path| {
+                        in_walk(query, &below, path).is_some()
+                            && (query.hidden || !marked_hidden(path, &query.root, &mut marked))
+                    })
+                    .collect(),
+            )
+        }) else {
             return;
         };
         if cached_paths.is_empty() {
@@ -2933,15 +3003,19 @@ impl Shared {
                 }
                 results.walking = false;
                 let_go = results.walked();
-                self.tx.send(ListingEvent::Complete);
             }
         }
         // Freed with no lock held, on the worker that ran (and built it).
         drop(let_go);
         self.read_again(again);
-        if complete && !cancel.is_cancelled() && self.tracked_cache().is_some() {
-            let paths = self.results.lock().paths();
-            self.persist_results(paths);
+        if complete && !cancel.is_cancelled() {
+            // A pane can be closed or reopened as soon as Complete arrives.
+            // Commit the snapshot first, without holding the walk or rows.
+            self.persist_results();
+            let _walk = self.walk.lock();
+            if !cancel.is_cancelled() {
+                self.tx.send(ListingEvent::Complete);
+            }
         }
     }
 
@@ -4187,9 +4261,8 @@ impl Shared {
         }
         deferred.finish();
         batcher.flush();
-        if !cancel.is_cancelled() && self.tracked_cache().is_some() {
-            let paths = self.results.lock().paths();
-            self.persist_results(paths);
+        if !cancel.is_cancelled() {
+            self.persist_results();
         }
     }
 
@@ -7249,6 +7322,7 @@ mod tests {
             typing: Mutex::new(Typing::No),
             cache: None,
             criteria: None,
+            recent: None,
             app: Weak::new(),
             ctx,
             counted: Counted::default(),

@@ -19,6 +19,7 @@ pub mod lang;
 pub mod lens;
 pub mod plocate;
 pub mod provider;
+mod recent_results;
 pub mod reference;
 pub mod saved;
 pub mod similar;
@@ -1328,7 +1329,7 @@ impl Plugin for QueryPlugin {
                     }
                 }
                 if a.remember && skwir_core::permissions::agent_call().is_none() {
-                    field::remember(app, &a.expr, root.as_deref());
+                    field::remember_open(app, &a.expr, root.as_deref(), search_open.clone());
                 }
                 Ok(Outcome::Done)
             },
@@ -2029,14 +2030,24 @@ impl Plugin for QueryPlugin {
                 note = "shape: what it answers, written as JSON."
             ),
             |a, _| {
+                let needs_value = |facet: &str| {
+                    query_error(words!(
+                        query_needs_value = "`{ $facet }` needs a value",
+                        facet = facet,
+                        note = "facet: the facet asked, as a command names it (tag, kind)."
+                    ))
+                };
                 let expr = match (a.facet.as_str(), a.value) {
                     ("tag", None) => lang::Term::AnyTag.to_string(),
+                    ("ai", Some(value)) => {
+                        let value = skwir_core::metadata::clean_tag(&value);
+                        if value.is_empty() {
+                            return Err(needs_value("ai"));
+                        }
+                        lang::Term::AiTag(value).to_string()
+                    }
                     (_, None) => {
-                        return Err(query_error(words!(
-                            query_needs_value = "`{ $facet }` needs a value",
-                            facet = a.facet.as_str(),
-                            note = "facet: the facet asked, as a command names it (tag, kind)."
-                        )));
+                        return Err(needs_value(a.facet.as_str()));
                     }
                     (facet, Some(value)) => {
                         facets::refine("", facet, Some(&value)).map_err(query_error)?
@@ -4372,9 +4383,28 @@ mod tests {
         let any = location(serde_json::json!({ "facet": "tag", "root": PathArg::from(root) }));
         let q = lang::parse(&any.rest).unwrap();
         assert_eq!(q.expr.unwrap().to_string(), "tag:*");
+        for (value, expected) in [
+            ("blue_hair", "ai:blue_hair"),
+            ("long hair \"v2\"", "ai:\"long hair \\\"v2\\\"\""),
+            // Only a recognized query key needs quoting before a colon.
+            ("artist:studio", "ai:artist:studio"),
+            ("tag:studio", "ai:\"tag:studio\""),
+        ] {
+            let ai = location(serde_json::json!({
+                "facet": "ai",
+                "value": value,
+                "root": PathArg::from(root),
+            }));
+            assert_eq!(&*ai.scheme, SCHEME);
+            let q = lang::parse(&ai.rest).unwrap();
+            assert_eq!(q.root.as_path(), root);
+            assert_eq!(q.expr.unwrap().to_string(), expected);
+        }
         for args in [
             serde_json::json!({ "facet": "nothing", "value": "x" }),
             serde_json::json!({ "facet": "kind" }),
+            serde_json::json!({ "facet": "ai" }),
+            serde_json::json!({ "facet": "ai", "value": "   " }),
         ] {
             assert!(
                 app.dispatch(&Invocation::with_args("query.location", &args))

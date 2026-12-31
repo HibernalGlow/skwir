@@ -52,6 +52,17 @@ fn gather(files: &mut Vec<Found>, seen: &mut HashSet<PathBuf>, found: Vec<Found>
     }
 }
 
+pub(crate) fn no_location() -> Words {
+    words!(
+        tags_search_no_location = "the search gave no location",
+        note = "An error: the search that finds a tag's files did not answer as it should."
+    )
+}
+
+pub(crate) fn needs_search() -> Words {
+    words!(tags_needs_search = "finding the tagged files needs the Search plugin")
+}
+
 /// The files under `root` (the home folder when `None`) tagged `tag`,
 /// hidden ones included, as its tag places count them, with their ids and
 /// the tags the search read of them, as it finds them. Blocks until it
@@ -66,12 +77,6 @@ fn tagged(
     if let Some(root) = root {
         args["root"] = serde_json::json!(PathArg::from(root.as_path()));
     }
-    let no_location = || {
-        words!(
-            tags_search_no_location = "the search gave no location",
-            note = "An error: the search that finds a tag's files did not answer as it should."
-        )
-    };
     let Outcome::Value(v) = app.dispatch(&Invocation::with_args("query.location", &args))? else {
         anyhow::bail!(no_location());
     };
@@ -312,7 +317,7 @@ fn start_all(
 ) -> anyhow::Result<()> {
     anyhow::ensure!(
         app.commands.get("query.location").is_some(),
-        words!(tags_needs_search = "finding the tagged files needs the Search plugin")
+        needs_search()
     );
     // Where the files are looked for: the home folder, else a path as it is.
     let place = root.as_ref().map(|r| r.display().to_string());

@@ -469,6 +469,9 @@ tags_new_placeholder = 名称
 tags_new_verb = 新建标签…
 
 # draft
+tags_new_search = 打开新的搜索
+
+# draft
 tags_no_comma = 标签名称中不能有逗号
 
 # draft
@@ -657,7 +660,16 @@ tags_restore_did = 已恢复固定标签及其颜色
 tags_restore_will = 恢复固定标签及其颜色
 
 # draft
+tags_search = 在新标签页中搜索标签
+
+# draft
 tags_search_cancelled = 已取消
+
+# draft
+tags_search_description = 在当前文件夹、当前搜索根目录或 `root` 下为标签（`ai` 为 true 时为 AI 标签）发起新的搜索，默认在新标签页中打开，除非 `tab` 为 false
+
+# draft
+tags_search_new_tab = 在新标签页中搜索
 
 # draft
 tags_search_no_location = 搜索未返回位置

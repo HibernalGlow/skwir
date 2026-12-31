@@ -15,6 +15,7 @@ use skwir_core::location::{
     OpenLocation, Trail, escape, unescape,
 };
 use skwir_core::scheduler::Priority;
+use skwir_core::words;
 use skwir_core::words::Words;
 
 use crate::archive_index;
@@ -275,13 +276,7 @@ impl Open {
                         .preset_archive_hits_for(&self.preset_id, path)
                     && !hits.is_empty()
                 {
-                    archive_index::attach_matched_cover(
-                        app,
-                        &mut e,
-                        path,
-                        &hits,
-                        &self.ctx.cancel,
-                    );
+                    archive_index::attach_matched_cover(app, &mut e, path, &hits, &self.ctx.cancel);
                 }
                 Some(e)
             })
@@ -447,8 +442,10 @@ impl LocationProvider for Provider {
 
     fn empty_state(&self, _location: &Location) -> Option<EmptyState> {
         Some(EmptyState::new(
-            Words::as_written("此增量搜索预设暂无匹配项"),
-            Words::as_written("按 F5 或右键侧边栏预设执行增量刷新。"),
+            words!(search_pool_empty_title = "No matches in this search preset yet"),
+            words!(
+                search_pool_empty_body = "Press F5 or right-click the sidebar preset to refresh."
+            ),
         ))
     }
 

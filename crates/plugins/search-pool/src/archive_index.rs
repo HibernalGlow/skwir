@@ -21,11 +21,10 @@ const ARCHIVE_EXTS: [&str; 8] = ["zip", "cbz", "rar", "cbr", "7z", "cb7", "tar",
 
 /// Readable image extensions recognized inside archives.
 const READABLE_IMAGE_EXTS: [&str; 13] = [
-    "avif", "webp", "jxl", "heic", "heif", "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff",
-    "qoi",
+    "avif", "webp", "jxl", "heic", "heif", "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "qoi",
 ];
 
-/// Max size (256 KiB) for a TagSpaces JSON sidecar read from inside an archive.
+/// Max size (256 KiB) for a `TagSpaces` JSON sidecar read from inside an archive.
 const MAX_SIDECAR_BYTES: i64 = 256 * 1024;
 
 /// Cache namespace under Skwir's throwaway cache for extracted matched-page covers.
@@ -121,7 +120,7 @@ fn file_name_of(member_path: &str) -> &str {
     }
 }
 
-/// Parse TagSpaces JSON sidecar (`{"tags": [{"title": "..."}]}` or string tags).
+/// Parse `TagSpaces` JSON sidecar (`{"tags": [{"title": "..."}]}` or string tags).
 pub fn parse_tagspaces_json(bytes: &[u8]) -> Vec<String> {
     let Ok(val) = serde_json::from_slice::<serde_json::Value>(bytes) else {
         return Vec::new();
@@ -187,7 +186,10 @@ fn is_non_tag_bracket_token(token: &str) -> bool {
 }
 
 fn push_unique_tag(out: &mut Vec<String>, tag: &str) {
-    if !out.iter().any(|existing| existing.eq_ignore_ascii_case(tag)) {
+    if !out
+        .iter()
+        .any(|existing| existing.eq_ignore_ascii_case(tag))
+    {
         out.push(tag.to_owned());
     }
 }
@@ -202,16 +204,17 @@ enum SidecarTarget {
 
 fn classify_ts_sidecar(member_path: &str) -> Option<SidecarTarget> {
     let norm = normalize_member_path(member_path);
-    let lower = norm.to_ascii_lowercase();
-    if !lower.ends_with(".json") {
+    if !Path::new(&norm)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+    {
         return None;
     }
     let (prefix, json_name) = if let Some((dir, rest)) = norm.rsplit_once("/.ts/") {
         (dir, rest)
-    } else if let Some(rest) = norm.strip_prefix(".ts/") {
-        ("", rest)
     } else {
-        return None;
+        let rest = norm.strip_prefix(".ts/")?;
+        ("", rest)
     };
     if json_name.contains('/') {
         return None;
@@ -233,7 +236,7 @@ fn classify_ts_sidecar(member_path: &str) -> Option<SidecarTarget> {
 }
 
 /// Scan an archive once and return all naturally-sorted image members with
-/// their merged per-page tags (TagSpaces `.ts/*.json` + inline `[tag]` tokens).
+/// their merged per-page tags (`TagSpaces` `.ts/*.json` + inline `[tag]` tokens).
 pub fn scan_archive_members(
     archive_path: &Path,
     cancel: &CancelToken,

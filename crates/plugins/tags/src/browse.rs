@@ -90,6 +90,29 @@ pub struct NarrowArgs {
     pub on: Option<bool>,
 }
 
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Default, serde::Deserialize, schemars::JsonSchema)]
+pub struct SearchArgs {
+    /// The tag to search for.
+    pub tag: String,
+    /// Search AI-generated tags (`ai:<tag>`) instead of all tags (`tag:<tag>`).
+    #[serde(default)]
+    pub ai: bool,
+    /// Folder to search under; defaults to the pane's current folder, its
+    /// trail's base (search root, tag location folder, etc.), or home.
+    #[serde(default)]
+    pub root: Option<PathArg>,
+    /// Open the search in a new active tab (default `true`); in a
+    /// single-tab window, opens in place.
+    #[serde(default = "default_true")]
+    pub tab: bool,
+    #[serde(default)]
+    pub pane: Option<PaneId>,
+}
+
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 pub struct OpenArgs {
     /// The tag whose files are shown.
@@ -588,6 +611,91 @@ pub fn open(app: &App, a: &OpenArgs) -> anyhow::Result<Outcome> {
     Ok(Outcome::Done)
 }
 
+/// `tags.search`: start a fresh `query:` search for a tag (or AI tag) under
+/// the explicit `root`, the pane's current folder or trail base, or home.
+pub fn search(app: &App, a: &SearchArgs) -> anyhow::Result<Outcome> {
+    let pane = app.pane_or_active(a.pane);
+    let tag = clean_tag(&a.tag);
+    anyhow::ensure!(!tag.is_empty(), crate::which_tag());
+    anyhow::ensure!(
+        app.commands.get("query.location").is_some(),
+        crate::everywhere::needs_search()
+    );
+    let root = match &a.root {
+        Some(folder) => Some(skwir_core::os_path::absolute(folder)?.to_owned()),
+        None => app.pane_location(pane).and_then(|shown| {
+            shown
+                .path()
+                .or_else(|| app.trail(&shown).and_then(|trail| trail.base))
+        }),
+    };
+    let mut query_args = serde_json::json!({
+        "facet": if a.ai { "ai" } else { "tag" },
+        "value": tag,
+    });
+    if let Some(root) = root.as_deref() {
+        query_args["root"] = serde_json::json!(PathArg::from(root));
+    }
+    let Outcome::Value(v) = app.dispatch(&Invocation::with_args("query.location", &query_args))?
+    else {
+        anyhow::bail!(crate::everywhere::no_location());
+    };
+    let location = v["location"]
+        .as_str()
+        .ok_or_else(|| anyhow::Error::from(crate::everywhere::no_location()))?;
+    let location = Location::parse(location);
+    if a.tab {
+        let (tab, opened) = app.new_tab_as_kept(Some(pane), location, None, true)?;
+        Ok(Outcome::Value(serde_json::json!({
+            "tab": tab,
+            "pane": opened,
+        })))
+    } else {
+        app.navigate_as_kept(pane, &location, None)?;
+        Ok(Outcome::Done)
+    }
+}
+
+fn pane_holds_tabs(app: &App, pane: Option<PaneId>) -> bool {
+    let ws = app.workspace.read();
+    let from = pane.unwrap_or_else(|| ws.active_id());
+    ws.window_of(from)
+        .and_then(|w| ws.window(w))
+        .is_some_and(skwir_core::workspace::WindowTabs::holds_tabs)
+}
+
+fn search_item(
+    app: &App,
+    tag: &str,
+    ai: bool,
+    pane: Option<PaneId>,
+    root: Option<&PathArg>,
+) -> Option<MenuItem> {
+    if app.commands.get("query.location").is_none() || clean_tag(tag).is_empty() {
+        return None;
+    }
+    let tab = pane_holds_tabs(app, pane);
+    let mut args = serde_json::json!({ "tag": tag, "tab": tab });
+    if ai {
+        args["ai"] = serde_json::json!(true);
+    }
+    if let Some(root) = root {
+        args["root"] = serde_json::json!(root);
+    }
+    let title = if tab {
+        words!(
+            tags_search_new_tab = "Search in New Tab",
+            note = "An item of a tag's menu: starts a new search for this tag in a new tab."
+        )
+    } else {
+        words!(
+            tags_new_search = "New Search",
+            note = "An item of a tag's menu in a single-tab dialog: starts a new search for this tag."
+        )
+    };
+    Some(item(title, Invocation::with_args("tags.search", &args), 9, "search"))
+}
+
 /// `tags.pill`: a sidebar's tag clicked with Shift (`also`) or Alt
 /// (`here`).
 pub fn pill(app: &App, a: &PillArgs) -> anyhow::Result<Outcome> {
@@ -801,7 +909,13 @@ pub fn place_menu(app: &App, known: &[String], a: PaneOnly) -> Outcome {
         .and_then(address_of)
         .and_then(|a| a.scope)
         .map(PathArg::from);
-    let mut items = tag_items(app, &tags, root.as_ref(), false);
+    let mut items = Vec::new();
+    if let [tag] = tags.as_slice()
+        && let Some(search) = search_item(app, tag, false, a.pane, root.as_ref())
+    {
+        items.push(search);
+    }
+    items.extend(tag_items(app, &tags, root.as_ref(), false));
     items.extend(one_at_a_time(app, &tags, false, known));
     Outcome::Value(skwir_core::registry::menu_answer(&items))
 }
@@ -849,9 +963,15 @@ pub fn tag_menu(app: &App, known: &[String], a: TagMenuArgs) -> Outcome {
         },
         None => (a.tags, false),
     };
-    let mut items = match (a.files, tags.as_slice()) {
+    let mut items = Vec::new();
+    if let [tag] = tags.as_slice()
+        && let Some(search) = search_item(app, tag, a.ai, a.pane, None)
+    {
+        items.push(search);
+    }
+    match (a.files, tags.as_slice()) {
         (true, [tag]) => {
-            let mut items = file_items(app, tag, a.pane);
+            items.extend(file_items(app, tag, a.pane));
             // The tag editor of the files the chip pressed was made one
             // of, first of what changes them (2xx): where a file shows its tags,
             // the chips are the way to it. The context menu has its own
@@ -887,10 +1007,9 @@ pub fn tag_menu(app: &App, known: &[String], a: TagMenuArgs) -> Outcome {
                     "tag",
                 ));
             }
-            items
         }
-        _ => Vec::new(),
-    };
+        _ => {}
+    }
     items.extend(tag_items(app, &tags, None, on_pin));
     items.extend(one_at_a_time(app, &tags, a.files, known));
     Outcome::Value(skwir_core::registry::menu_answer(&items))

@@ -8,28 +8,29 @@ use skwir_core::command::{Invocation, Outcome};
 use skwir_core::fs::reach;
 use skwir_core::op::EntryArg;
 use skwir_core::scheduler::{Priority, on_window_thread};
+use skwir_core::words;
 use skwir_core::words::Words;
 use skwir_core::workspace::PaneId;
 
 /// Context menu label for revealing selected items in the OS file manager.
 pub fn reveal_label() -> Words {
     if cfg!(target_os = "macos") {
-        Words::as_written("在 Finder 中显示")
+        words!(system_menu_reveal_macos = "Reveal in Finder")
     } else if cfg!(windows) {
-        Words::as_written("在文件资源管理器中显示")
+        words!(system_menu_reveal_windows = "Show in File Explorer")
     } else {
-        Words::as_written("在文件管理器中显示")
+        words!(system_menu_reveal_other = "Show in File Manager")
     }
 }
 
 /// Context menu label for opening the current folder in the OS file manager.
 pub fn open_here_label() -> Words {
     if cfg!(target_os = "macos") {
-        Words::as_written("在 Finder 中打开")
+        words!(system_menu_open_here_macos = "Open in Finder")
     } else if cfg!(windows) {
-        Words::as_written("在文件资源管理器中打开")
+        words!(system_menu_open_here_windows = "Open in File Explorer")
     } else {
-        Words::as_written("在文件管理器中打开")
+        words!(system_menu_open_here_other = "Open in File Manager")
     }
 }
 
@@ -70,11 +71,7 @@ pub fn resolve_selected_paths(args: &RevealArgs, app: &App) -> anyhow::Result<Ve
     let p = ws
         .pane(pane)
         .ok_or_else(|| anyhow::anyhow!("找不到目标面板"))?;
-    let paths: Vec<PathBuf> = p
-        .selection
-        .iter()
-        .filter_map(|id| p.path_of(id))
-        .collect();
+    let paths: Vec<PathBuf> = p.selection.iter().filter_map(|id| p.path_of(id)).collect();
     if !paths.is_empty() {
         return Ok(paths);
     }
@@ -160,7 +157,7 @@ pub fn reveal_in_os_file_manager(paths: &[PathBuf]) -> anyhow::Result<()> {
             .stderr(Stdio::null());
         let status = cmd.status()?;
         anyhow::ensure!(status.success(), "Finder 打开失败 (exit {status})");
-        return Ok(());
+        Ok(())
     }
 
     #[cfg(windows)]
@@ -175,7 +172,7 @@ pub fn reveal_in_os_file_manager(paths: &[PathBuf]) -> anyhow::Result<()> {
                 .stderr(Stdio::null());
             cmd.spawn()?;
         }
-        return Ok(());
+        Ok(())
     }
 
     #[cfg(not(any(target_os = "macos", windows)))]
@@ -204,7 +201,7 @@ pub fn open_folder_in_os_file_manager(dir: &Path) -> anyhow::Result<()> {
             .stderr(Stdio::null());
         let status = cmd.status()?;
         anyhow::ensure!(status.success(), "在 Finder 中打开目录失败 (exit {status})");
-        return Ok(());
+        Ok(())
     }
 
     #[cfg(windows)]
@@ -215,7 +212,7 @@ pub fn open_folder_in_os_file_manager(dir: &Path) -> anyhow::Result<()> {
             .stdout(Stdio::null())
             .stderr(Stdio::null());
         cmd.spawn()?;
-        return Ok(());
+        Ok(())
     }
 
     #[cfg(not(any(target_os = "macos", windows)))]

@@ -10,17 +10,17 @@ use skwir_core::app::App;
 use skwir_core::cancel::CancelToken;
 use skwir_core::scheduler::Priority;
 use skwir_core::settings::{SettingSpec, page};
-use skwir_core::words::Words;
+use skwir_core::words;
 
 use crate::{macos_services, menumate};
 
 /// Master toggle for all macOS extension context-menu items.
 pub const SETTING_MACOS_EXTENSIONS: &str = "system_menu.macos_extensions";
-/// Sub-toggle for MenuMate actions & extension packs.
+/// Sub-toggle for `MenuMate` actions & extension packs.
 pub const SETTING_MENUMATE: &str = "system_menu.menumate";
 /// Sub-toggle for macOS Automator Quick Actions (`.workflow`).
 pub const SETTING_QUICK_ACTIONS: &str = "system_menu.quick_actions";
-/// Sub-toggle for native Share picker (`共享…`) and AirDrop (`隔空传送`).
+/// Sub-toggle for native Share picker and `AirDrop`.
 pub const SETTING_SHARE: &str = "system_menu.share";
 
 /// Minimum interval between background filesystem rescans triggered by
@@ -152,11 +152,8 @@ impl Cache {
         let cache = Arc::clone(self);
         let wake = app.waker_handle();
         let job = token.clone();
-        app.scheduler.spawn(
-            Priority::Background,
-            "system_menu.scan",
-            token,
-            move || {
+        app.scheduler
+            .spawn(Priority::Background, "system_menu.scan", token, move || {
                 let _guard = RefreshGuard(&cache.refreshing);
                 let mut changed = false;
 
@@ -214,8 +211,7 @@ impl Cache {
                     cache.revision.fetch_add(1, Ordering::AcqRel);
                     wake();
                 }
-            },
-        );
+            });
     }
 
     pub fn cancel_inflight(&self, app: &App) {
@@ -228,14 +224,15 @@ impl Cache {
 
 pub fn declare_macos_settings(app: &App) {
     let section_id = "macos_extensions";
-    let section_title = Words::as_written("macOS 拓展右键菜单");
+    let section_title =
+        words!(system_menu_section_macos_extensions = "macOS Extension Context Menu");
 
     app.settings.declare(
         SettingSpec::toggle(
             SETTING_MACOS_EXTENSIONS,
-            Words::as_written("启用 macOS 拓展右键菜单"),
-            Words::as_written(
-                "在右键菜单中显示 MenuMate、系统「快速操作」与「共享…」/「隔空传送」；异步后台加载不阻塞菜单弹出，关闭后不做任何后台扫描。",
+            words!(system_menu_setting_macos_extensions = "Enable macOS extension context menu"),
+            words!(
+                system_menu_setting_macos_extensions_description = "Show MenuMate, system Quick Actions, and Share / AirDrop in the context menu; loads asynchronously without blocking and skips scanning when off."
             ),
             true,
         )
@@ -246,9 +243,9 @@ pub fn declare_macos_settings(app: &App) {
     app.settings.declare(
         SettingSpec::toggle(
             SETTING_MENUMATE,
-            Words::as_written("显示 MenuMate 拓展菜单"),
-            Words::as_written(
-                "异步读取 ~/Library/Application Support/MenuMate 中已启用的顶层动作与拓展包。",
+            words!(system_menu_setting_menumate = "Show MenuMate actions"),
+            words!(
+                system_menu_setting_menumate_description = "Asynchronously load enabled top-level actions and packs from ~/Library/Application Support/MenuMate."
             ),
             true,
         )
@@ -260,8 +257,10 @@ pub fn declare_macos_settings(app: &App) {
     app.settings.declare(
         SettingSpec::toggle(
             SETTING_QUICK_ACTIONS,
-            Words::as_written("显示系统「快速操作」"),
-            Words::as_written("异步扫描 Automator 快速操作 (.workflow) 并按文件类型过滤显示。"),
+            words!(system_menu_setting_quick_actions = "Show system Quick Actions"),
+            words!(
+                system_menu_setting_quick_actions_description = "Asynchronously scan Automator Quick Actions (.workflow) and filter by file type."
+            ),
             true,
         )
         .page(page::CUSTOM_ACTIONS)
@@ -272,8 +271,11 @@ pub fn declare_macos_settings(app: &App) {
     app.settings.declare(
         SettingSpec::toggle(
             SETTING_SHARE,
-            Words::as_written("显示「共享…」与「隔空传送」"),
-            Words::as_written("在文件右键菜单中提供 macOS 原生共享面板与隔空传送 (AirDrop)。"),
+            words!(system_menu_setting_share = "Show Share and AirDrop"),
+            words!(
+                system_menu_setting_share_description =
+                    "Provide the native macOS Share sheet and AirDrop in the file context menu."
+            ),
             true,
         )
         .page(page::CUSTOM_ACTIONS)

@@ -1,10 +1,10 @@
-//! MenuMate (macOS Finder extension) data-directory discovery, tolerant schema
+//! `MenuMate` (macOS Finder extension) data-directory discovery, tolerant schema
 //! parsing, filtering, and action execution.
 //!
-//! MenuMate stores user configuration, top-level presets/actions, and installed
+//! `MenuMate` stores user configuration, top-level presets/actions, and installed
 //! extension packs under `~/Library/Application Support/MenuMate` (or the
 //! directory specified by `MENUMATE_DATA_DIR`). Because macOS restricts
-//! `com.apple.FinderSync` hosting to Finder.app, this module reads MenuMate's
+//! `com.apple.FinderSync` hosting to Finder.app, this module reads `MenuMate`'s
 //! on-disk configuration directly and surfaces matching enabled actions inside
 //! Skwir's context menu.
 
@@ -15,7 +15,7 @@ use std::time::SystemTime;
 
 use serde_json::Value;
 
-/// Context of the right-click target used to filter MenuMate actions.
+/// Context of the right-click target used to filter `MenuMate` actions.
 #[derive(Clone, Debug, Default)]
 pub struct SelectionContext {
     /// Selected file/folder paths (populated when executing an action; may be
@@ -53,14 +53,17 @@ impl SelectionContext {
     }
 }
 
-/// How a MenuMate action is executed.
+/// How a `MenuMate` action is executed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ActionExec {
     /// Inline shell script (executed via `/bin/zsh -lc`).
     InlineScript { script: String, shell: String },
     /// Script file on disk (executed directly or via interpreter).
-    ScriptFile { path: PathBuf, shell: Option<String> },
-    /// Built-in MenuMate preset action mapped to Skwir / macOS native behavior.
+    ScriptFile {
+        path: PathBuf,
+        shell: Option<String>,
+    },
+    /// Built-in `MenuMate` preset action mapped to Skwir / macOS native behavior.
     Builtin(BuiltinKind),
 }
 
@@ -73,10 +76,10 @@ pub enum BuiltinKind {
     OpenTerminal,
 }
 
-/// Where a MenuMate action should appear in the context menu.
+/// Where a `MenuMate` action should appear in the context menu.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Placement {
-    /// Directly at the top level of the context menu (MenuMate "顶层").
+    /// Directly at the top level of the context menu (`MenuMate` top-level).
     TopLevel,
     /// Grouped under a submenu named after its pack or group.
     Submenu { id: String, title: String },
@@ -119,26 +122,18 @@ impl TargetFilter {
         for kind in &self.kinds {
             match kind.as_str() {
                 "any" | "all" | "*" => return true,
-                "background" | "empty" | "blank" | "canvas" | "folder_background" => {
-                    if ctx.is_background() {
-                        return true;
-                    }
+                "background" | "empty" | "blank" | "canvas" | "folder_background"
+                    if ctx.is_background() =>
+                {
+                    return true;
                 }
-                "file" | "files" => {
-                    if ctx.has_file && !ctx.is_background() {
-                        return true;
-                    }
+                "file" | "files" if ctx.has_file && !ctx.is_background() => return true,
+                "folder" | "folders" | "directory" | "directories" | "dir"
+                    if ctx.has_dir && !ctx.is_background() =>
+                {
+                    return true;
                 }
-                "folder" | "folders" | "directory" | "directories" | "dir" => {
-                    if ctx.has_dir && !ctx.is_background() {
-                        return true;
-                    }
-                }
-                "image" | "images" | "photo" | "photos" => {
-                    if ctx.has_image() {
-                        return true;
-                    }
-                }
+                "image" | "images" | "photo" | "photos" if ctx.has_image() => return true,
                 _ => {}
             }
         }
@@ -146,7 +141,7 @@ impl TargetFilter {
     }
 }
 
-/// A parsed, enabled MenuMate action ready to surface in Skwir's context menu.
+/// A parsed, enabled `MenuMate` action ready to surface in Skwir's context menu.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MenuMateAction {
     pub id: String,
@@ -158,7 +153,7 @@ pub struct MenuMateAction {
     pub order: usize,
 }
 
-/// Snapshot of MenuMate's on-disk actions plus a coarse mtime stamp.
+/// Snapshot of `MenuMate`'s on-disk actions plus a coarse mtime stamp.
 #[derive(Clone, Debug, Default)]
 pub struct MenuMateCatalog {
     pub root: Option<PathBuf>,
@@ -166,7 +161,7 @@ pub struct MenuMateCatalog {
     pub actions: Vec<MenuMateAction>,
 }
 
-/// Default MenuMate application support directory on macOS.
+/// Default `MenuMate` application support directory on macOS.
 pub fn default_data_dir() -> Option<PathBuf> {
     if let Ok(override_dir) = std::env::var("MENUMATE_DATA_DIR") {
         let trimmed = override_dir.trim();
@@ -177,7 +172,7 @@ pub fn default_data_dir() -> Option<PathBuf> {
     std::env::home_dir().map(|home| home.join("Library/Application Support/MenuMate"))
 }
 
-/// Compute a lightweight modification stamp across MenuMate's data directory.
+/// Compute a lightweight modification stamp across `MenuMate`'s data directory.
 pub fn directory_stamp(root: &Path) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     let mut mix = |value: u64| {
@@ -219,8 +214,16 @@ pub fn directory_stamp(root: &Path) -> u64 {
     hash
 }
 
-/// Load all enabled actions from a MenuMate data directory.
+/// Load all enabled actions from a `MenuMate` data directory.
 pub fn load_from_dir(root: &Path) -> MenuMateCatalog {
+    const TOP_FILES: &[&str] = &[
+        "actions.json",
+        "config.json",
+        "settings.json",
+        "state.json",
+        "menu.json",
+        "presets.json",
+    ];
     if !root.is_dir() {
         return MenuMateCatalog {
             root: Some(root.to_path_buf()),
@@ -234,14 +237,6 @@ pub fn load_from_dir(root: &Path) -> MenuMateCatalog {
 
     // 1. Parse top-level JSON configuration files (actions.json, config.json,
     //    settings.json, state.json, menu.json, presets.json).
-    const TOP_FILES: &[&str] = &[
-        "actions.json",
-        "config.json",
-        "settings.json",
-        "state.json",
-        "menu.json",
-        "presets.json",
-    ];
     for name in TOP_FILES {
         let path = root.join(name);
         if path.is_file()
@@ -287,14 +282,11 @@ pub fn load_from_dir(root: &Path) -> MenuMateCatalog {
     }
 }
 
-fn load_pack(
-    pack_dir: &Path,
-    out: &mut Vec<MenuMateAction>,
-    seen_ids: &mut HashSet<String>,
-) {
-    let default_pack_name = pack_dir
-        .file_name()
-        .map_or_else(|| "MenuMate".to_owned(), |n| n.to_string_lossy().into_owned());
+fn load_pack(pack_dir: &Path, out: &mut Vec<MenuMateAction>, seen_ids: &mut HashSet<String>) {
+    let default_pack_name = pack_dir.file_name().map_or_else(
+        || "MenuMate".to_owned(),
+        |n| n.to_string_lossy().into_owned(),
+    );
     let manifest_path = pack_dir.join("manifest.json");
     let mut pack_title = default_pack_name.clone();
     let mut pack_id = default_pack_name;
@@ -309,10 +301,10 @@ fn load_pack(
         if let Some(id) = json.get("id").and_then(Value::as_str)
             && !id.trim().is_empty()
         {
-            pack_id = id.trim().to_owned();
+            id.trim().clone_into(&mut pack_id);
         }
         if let Some(name) = first_str(&json, &["title", "name", "displayName"]) {
-            pack_title = name.to_owned();
+            name.clone_into(&mut pack_title);
         }
         let pack_ctx = Some((pack_id.clone(), pack_title.clone()));
         parse_config_value(&json, pack_dir, pack_ctx.as_ref(), out, seen_ids);
@@ -465,8 +457,7 @@ fn parse_single_action(
         return None;
     }
     let raw_id = first_str(val, &["id", "identifier", "key"])
-        .map(str::to_owned)
-        .unwrap_or_else(|| format!("mm-{order}-{title}"));
+        .map_or_else(|| format!("mm-{order}-{title}"), str::to_owned);
     let id = match pack {
         Some((pid, _)) => format!("{pid}:{raw_id}"),
         None => raw_id.clone(),
@@ -527,7 +518,7 @@ fn detect_builtin(id: &str, title: &str) -> Option<BuiltinKind> {
         return Some(BuiltinKind::CopyPath);
     }
     if low_id == "cut"
-        || low_id.ends_with(".cut")
+        || low_id.strip_suffix(".cut").is_some()
         || low_id.ends_with("_cut")
         || low_title == "cut"
         || title == "剪切"
@@ -558,7 +549,14 @@ fn detect_builtin(id: &str, title: &str) -> Option<BuiltinKind> {
 
 fn parse_filter(val: &Value) -> TargetFilter {
     let mut filter = TargetFilter::default();
-    for key in ["targets", "targetTypes", "target_types", "context", "when", "scope"] {
+    for key in [
+        "targets",
+        "targetTypes",
+        "target_types",
+        "context",
+        "when",
+        "scope",
+    ] {
         if let Some(v) = val.get(key) {
             if let Some(s) = v.as_str() {
                 for part in s.split(|c: char| c == ',' || c.is_whitespace()) {
@@ -671,7 +669,7 @@ fn first_str<'a>(val: &'a Value, keys: &[&str]) -> Option<&'a str> {
     None
 }
 
-/// Execute a script-backed MenuMate action with standard environment variables
+/// Execute a script-backed `MenuMate` action with standard environment variables
 /// and positional path arguments.
 pub fn execute_script_action(
     exec: &ActionExec,
@@ -681,9 +679,13 @@ pub fn execute_script_action(
     let cwd = dir
         .map(Path::to_path_buf)
         .or_else(|| {
-            paths
-                .first()
-                .and_then(|p| if p.is_dir() { Some(p.clone()) } else { p.parent().map(Path::to_path_buf) })
+            paths.first().and_then(|p| {
+                if p.is_dir() {
+                    Some(p.clone())
+                } else {
+                    p.parent().map(Path::to_path_buf)
+                }
+            })
         })
         .or_else(std::env::home_dir)
         .unwrap_or_else(|| PathBuf::from("/"));

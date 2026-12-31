@@ -1,0 +1,12 @@
+tsindex_plugin_title = TagSpaces 兼容索引器
+tsindex_plugin_description = 以 .ts/ sidecar 为真相源的增量 SQLite 标签索引与只读压缩包成员检索插件
+tsindex_scan_done = 索引完成：更新 { $upserted } 项，跳过 { $skipped } 目录，压缩包成员 { $members } 项
+tsindex_scan_title = 增量扫描 TagSpaces 索引根目录
+tsindex_scan_description = 在后台按双水位线增量扫描指定目录（可选开启只读压缩包与标准 tsi.json 导出）
+tsindex_no_root = 无法确定索引根目录
+tsindex_query_title = 查询 TagSpaces 索引库
+tsindex_query_description = 按标签、评分、文件名与可选只读压缩包成员查询已索引根目录
+tsindex_stats_title = 统计 TagSpaces 索引标签频次
+tsindex_stats_description = 按命名空间前缀统计已索引根目录的标签分布与条目总数
+tsindex_status_title = 查看 TagSpaces 索引状态
+tsindex_status_description = 返回已纳管根目录的上次扫描时间、条目数与压缩包索引开关状态

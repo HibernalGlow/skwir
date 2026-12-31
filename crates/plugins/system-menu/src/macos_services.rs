@@ -1,5 +1,5 @@
 //! macOS Quick Actions (Automator Workflows in `*/Library/Services/*.workflow`)
-//! and native AppKit Sharing Services / AirDrop (`NSSharingServicePicker`,
+//! and native `AppKit` Sharing Services / `AirDrop` (`NSSharingServicePicker`,
 //! `NSSharingServiceNameSendViaAirDrop`).
 
 use std::collections::HashSet;
@@ -32,48 +32,40 @@ impl QuickAction {
                 "public.item" | "public.content" | "public.data" | "public.object" => {
                     return true;
                 }
-                "public.folder" | "public.directory" => {
-                    if ctx.has_dir {
-                        return true;
-                    }
+                "public.folder" | "public.directory" if ctx.has_dir => return true,
+                "public.image"
+                | "public.jpeg"
+                | "public.png"
+                | "public.heic"
+                | "org.webmproject.webp"
+                | "public.tiff"
+                    if ctx.has_image() =>
+                {
+                    return true;
                 }
-                "public.image" | "public.jpeg" | "public.png" | "public.heic"
-                | "org.webmproject.webp" | "public.tiff" => {
-                    if ctx.has_image() {
-                        return true;
-                    }
-                }
-                "com.adobe.pdf" => {
-                    if ctx.extensions.iter().any(|e| e == "pdf") {
-                        return true;
-                    }
-                }
-                "public.movie" | "public.video" | "public.mpeg-4" => {
+                "com.adobe.pdf" if ctx.extensions.iter().any(|e| e == "pdf") => return true,
+                "public.movie" | "public.video" | "public.mpeg-4"
                     if ctx
                         .extensions
                         .iter()
-                        .any(|e| matches!(e.as_str(), "mp4" | "mov" | "mkv" | "webm" | "avi"))
-                    {
-                        return true;
-                    }
+                        .any(|e| matches!(e.as_str(), "mp4" | "mov" | "mkv" | "webm" | "avi")) =>
+                {
+                    return true;
                 }
-                "public.audio" | "public.mp3" => {
+                "public.audio" | "public.mp3"
                     if ctx
                         .extensions
                         .iter()
-                        .any(|e| matches!(e.as_str(), "mp3" | "m4a" | "wav" | "flac" | "ogg"))
-                    {
-                        return true;
-                    }
+                        .any(|e| matches!(e.as_str(), "mp3" | "m4a" | "wav" | "flac" | "ogg")) =>
+                {
+                    return true;
                 }
-                "public.archive" | "public.zip-archive" => {
-                    if ctx
-                        .extensions
-                        .iter()
-                        .any(|e| matches!(e.as_str(), "zip" | "tar" | "gz" | "7z" | "rar" | "cbz"))
-                    {
-                        return true;
-                    }
+                "public.archive" | "public.zip-archive"
+                    if ctx.extensions.iter().any(|e| {
+                        matches!(e.as_str(), "zip" | "tar" | "gz" | "7z" | "rar" | "cbz")
+                    }) =>
+                {
+                    return true;
                 }
                 _ => {}
             }
@@ -179,7 +171,7 @@ fn parse_workflow(workflow_path: &Path) -> Option<QuickAction> {
             && let Some(default_title) = menu_item.get("default").and_then(plist::Value::as_string)
             && !default_title.trim().is_empty()
         {
-            title = default_title.trim().to_owned();
+            default_title.trim().clone_into(&mut title);
         }
         if let Some(plist::Value::Array(types)) = service.get("NSSendFileTypes") {
             accepts_files = true;
@@ -281,14 +273,16 @@ pub fn run_quick_action(_workflow_path: &Path, _paths: &[PathBuf]) -> anyhow::Re
 /// Show macOS native `NSSharingServicePicker` anchored near the current mouse
 /// location on the active window.
 #[cfg(target_os = "macos")]
-#[allow(unsafe_code)]
+#[allow(unsafe_code, reason = "AppKit NSSharingServicePicker FFI")]
 pub fn show_share_picker(paths: Vec<PathBuf>) -> anyhow::Result<()> {
     use dispatch2::DispatchQueue;
     use objc2::AnyThread;
     use objc2::rc::Retained;
     use objc2::runtime::AnyObject;
     use objc2_app_kit::{NSApplication, NSEvent, NSSharingServicePicker};
-    use objc2_foundation::{MainThreadMarker, NSArray, NSPoint, NSRect, NSRectEdge, NSSize, NSString, NSURL};
+    use objc2_foundation::{
+        MainThreadMarker, NSArray, NSPoint, NSRect, NSRectEdge, NSSize, NSString, NSURL,
+    };
 
     anyhow::ensure!(!paths.is_empty(), "没有可共享的文件");
     DispatchQueue::main().exec_async(move || {
@@ -320,10 +314,7 @@ pub fn show_share_picker(paths: Vec<PathBuf>) -> anyhow::Result<()> {
         let screen_pt = NSEvent::mouseLocation();
         let window_pt = window.convertPointFromScreen(screen_pt);
         let view_pt = content_view.convertPoint_fromView(window_pt, None);
-        let rect = NSRect::new(
-            NSPoint::new(view_pt.x, view_pt.y),
-            NSSize::new(1.0, 1.0),
-        );
+        let rect = NSRect::new(NSPoint::new(view_pt.x, view_pt.y), NSSize::new(1.0, 1.0));
         picker.showRelativeToRect_ofView_preferredEdge(rect, &content_view, NSRectEdge::MinY);
     });
     Ok(())
@@ -334,9 +325,9 @@ pub fn show_share_picker(_paths: Vec<PathBuf>) -> anyhow::Result<()> {
     anyhow::bail!("系统共享菜单仅在 macOS 上可用")
 }
 
-/// Directly invoke macOS AirDrop (`NSSharingServiceNameSendViaAirDrop`) for `paths`.
+/// Directly invoke macOS `AirDrop` (`NSSharingServiceNameSendViaAirDrop`) for `paths`.
 #[cfg(target_os = "macos")]
-#[allow(unsafe_code)]
+#[allow(unsafe_code, reason = "AppKit NSSharingService AirDrop FFI")]
 pub fn send_via_airdrop(paths: Vec<PathBuf>) -> anyhow::Result<()> {
     use dispatch2::DispatchQueue;
     use objc2::rc::Retained;

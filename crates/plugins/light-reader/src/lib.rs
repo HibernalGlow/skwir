@@ -36,9 +36,11 @@ use skwir_core::document::{
 };
 use skwir_core::inspection::{InspectRequest, Inspection, InspectionKind, Row};
 use skwir_core::op::EntryArg;
-use skwir_core::plugin::Plugin;
+use skwir_core::permissions::{Capabilities, Capability};
+use skwir_core::plugin::{Group, Plugin};
 use skwir_core::preview::{Held, Member, PreviewProvider, PreviewRequest, Way};
 use skwir_core::registry::MenuItem;
+use skwir_core::words;
 use skwir_core::words::Words;
 use skwir_platform::inspection::limits::Bounds;
 use skwir_platform::{archive, inspection, mime, thumb_providers};
@@ -68,9 +70,8 @@ const FOLDER_PREVIEW_NAMES_DEFAULT: [&str; 8] = [
 ];
 
 /// Image wildcard fallbacks appended after Skwir's built-in README/cover names.
-pub const FOLDER_IMAGE_FALLBACKS: [&str; 6] = [
-    "*.avif", "*.webp", "*.jxl", "*.png", "*.jpg", "*.jpeg",
-];
+pub const FOLDER_IMAGE_FALLBACKS: [&str; 6] =
+    ["*.avif", "*.webp", "*.jxl", "*.png", "*.jpg", "*.jpeg"];
 
 /// Pages prefetched ahead in one archive pass and total decoded-byte cache cap.
 const AHEAD: u32 = 3;
@@ -90,8 +91,7 @@ const COMIC_ARCHIVE_EXTS: [&str; 3] = ["cbz", "cbr", "cb7"];
 /// Image extensions always recognized as readable gallery/page images even
 /// before an external helper probe (e.g. AVIF / HEIC / JXL on macOS).
 const READABLE_IMAGE_EXTS: [&str; 13] = [
-    "avif", "webp", "jxl", "heic", "heif", "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff",
-    "qoi",
+    "avif", "webp", "jxl", "heic", "heif", "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "qoi",
 ];
 
 #[derive(Debug, Default, serde::Deserialize, schemars::JsonSchema)]
@@ -110,17 +110,25 @@ impl Plugin for LightReaderPlugin {
     }
 
     fn title(&self) -> Words {
-        Words::as_written("轻量图集阅读器")
+        words!(light_reader_plugin_title = "Light Image Reader")
     }
 
     fn description(&self) -> Words {
-        Words::as_written(
-            "压缩包与文件夹轻量翻图预览、搜索命中页置顶与一键在 Venire 中打开",
+        words!(
+            light_reader_plugin_description = "Lightweight image gallery preview for archives and folders, search-hit page pinning, and Open in Venire"
         )
     }
 
-    fn group(&self) -> Option<skwir_core::plugin::Group> {
-        Some(skwir_core::plugin::Group::Essentials)
+    fn group(&self) -> Option<Group> {
+        Some(Group::Documents)
+    }
+
+    fn capabilities(&self) -> Capabilities {
+        Capabilities::of(&[Capability::Read, Capability::Programs])
+    }
+
+    fn for_viewer(&self) -> bool {
+        true
     }
 
     fn on_disable(&self, app: &App) {
@@ -134,8 +142,11 @@ impl Plugin for LightReaderPlugin {
             ID,
             Topic::View,
             CMD_OPEN_IN_VENIRE,
-            Words::as_written("在 Venire 中打开"),
-            Words::as_written("使用 Venire 打开当前选中的漫画、图集或文件夹"),
+            words!(light_reader_open_in_venire = "Open in Venire"),
+            words!(
+                light_reader_open_in_venire_description =
+                    "Open the selected comic, gallery, or folder in Venire"
+            ),
             |args, app| {
                 let refs = EntryArg::refs(args.entries)?;
                 let Some(first) = refs.into_iter().next() else {
@@ -150,7 +161,7 @@ impl Plugin for LightReaderPlugin {
             VENIRE_MENU_OWNER,
             MenuItem::new(
                 "preview",
-                Words::as_written("在 Venire 中打开"),
+                words!(light_reader_open_in_venire = "Open in Venire"),
                 "image",
                 -10,
                 Invocation::new(CMD_OPEN_IN_VENIRE),
@@ -166,10 +177,8 @@ impl Plugin for LightReaderPlugin {
                 probe_cache: Arc::clone(&probe_cache),
             }),
         );
-        app.previews.register(
-            ID,
-            Arc::new(ArchiveTreeWay { probe_cache }),
-        );
+        app.previews
+            .register(ID, Arc::new(ArchiveTreeWay { probe_cache }));
         app.previews.register(ID, Arc::new(FolderGalleryWay));
     }
 }
@@ -177,14 +186,14 @@ impl Plugin for LightReaderPlugin {
 fn open_in_venire_app(path: &Path, app: &App) {
     #[cfg(target_os = "macos")]
     {
-        let status = std::process::Command::new("open")
+        let status = skwir_platform::process::command("/usr/bin/open")
             .arg("-a")
             .arg("Venire")
             .arg(path)
             .status();
         let ok = status.is_ok_and(|s| s.success());
         if !ok {
-            let fallback = std::process::Command::new("open")
+            let fallback = skwir_platform::process::command("/usr/bin/open")
                 .arg("-a")
                 .arg("Rossi")
                 .arg(path)
@@ -192,10 +201,10 @@ fn open_in_venire_app(path: &Path, app: &App) {
             if !fallback.is_ok_and(|s| s.success()) {
                 app.notify(
                     NotifyLevel::Warning,
-                    Words::as_written(format!(
-                        "无法启动 Venire 打开：{}",
-                        path.display()
-                    )),
+                    words!(
+                        light_reader_open_failed = "Could not launch Venire for { $path }",
+                        path = path.display().to_string()
+                    ),
                 );
             }
         }
@@ -320,11 +329,12 @@ fn is_metadata_file(name: &str) -> bool {
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or(name);
-    let lower = base.to_ascii_lowercase();
-    lower == "tsm.json"
-        || lower == "tsi.json"
-        || lower == "comicinfo.xml"
-        || lower.ends_with(".json")
+    base.eq_ignore_ascii_case("tsm.json")
+        || base.eq_ignore_ascii_case("tsi.json")
+        || base.eq_ignore_ascii_case("comicinfo.xml")
+        || Path::new(base)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
 }
 
 /// Returns true if `name` looks like a readable image file (excluding hidden
@@ -427,7 +437,11 @@ pub fn apply_hit_pinning(
     let mut outlines = Vec::with_capacity(pinned.len() + 2);
 
     outlines.push(Outline {
-        title: format!("★ 命中页 ({})", pinned.len()),
+        title: words!(
+            light_reader_hits_heading = "★ Matched pages ({ $count })",
+            count = pinned.len()
+        )
+        .say(),
         depth: 0,
         page: Some(1),
     });
@@ -446,7 +460,11 @@ pub fn apply_hit_pinning(
     if let Some((first_rest_orig, _)) = rest.first() {
         let rest_start = u32::try_from(ordered_pages.len() + 1).unwrap_or(u32::MAX);
         outlines.push(Outline {
-            title: format!("完整顺序 (从 P.{first_rest_orig} 开始)"),
+            title: words!(
+                light_reader_full_order = "Full order (from P.{ $page })",
+                page = *first_rest_orig
+            )
+            .say(),
             depth: 0,
             page: Some(rest_start),
         });
@@ -529,8 +547,7 @@ impl ArchiveProbeCache {
         let cancel = CancelToken::new();
         let result = archive::Session::open(path.to_path_buf(), &cancel)
             .and_then(|session| session.list(Bounds::QUICK, &cancel))
-            .map(|listing| is_image_archive_members(&listing.members))
-            .unwrap_or(false);
+            .is_ok_and(|listing| is_image_archive_members(&listing.members));
 
         let mut guard = self
             .entries
@@ -585,17 +602,14 @@ impl PreviewProvider for ArchiveLightReader {
     ) -> anyhow::Result<Option<Arc<dyn DocumentSession>>> {
         let held = req.held()?;
         let archive_path = req.entry.resolve().ok();
-        let session =
-            archive::Session::open(held.whereabouts_for_program(lifetime)?, lifetime)?;
+        let session = archive::Session::open(held.whereabouts_for_program(lifetime)?, lifetime)?;
         let listing = session.list(Bounds::QUICK, lifetime)?;
         let pages = sorted_image_pages(&listing.members);
         if pages.is_empty() {
             return Ok(None);
         }
 
-        let hits = archive_path
-            .as_deref()
-            .and_then(|p| self.active_hits(p));
+        let hits = archive_path.as_deref().and_then(|p| self.active_hits(p));
         let (pages, labels, outlines) = apply_hit_pinning(pages, hits.as_deref());
         let count = u32::try_from(pages.len())?;
         let mut reader = ArchiveImageDocument {
@@ -658,24 +672,28 @@ impl ArchiveImageDocument {
         };
         let mut asked = None;
         let mut told = None;
-        let done = self.session.read(&wanted, Bounds::QUICK, cancel, |member, bytes| {
-            if beside.is_some_and(|b| b.index == member.index) {
-                told = Some(bytes);
-                return;
-            }
-            let Some(page) = self.pages.iter().position(|p| p.index == member.index) else {
-                return;
-            };
-            let (page, bytes) = (page as u32 + 1, Arc::new(bytes));
-            if page == number {
-                asked = Some(Arc::clone(&bytes));
-            }
-            let mut read = kept();
-            read.push_back((page, bytes));
-            while read.iter().map(|(_, b)| b.len()).sum::<usize>() > KEPT_BYTES && read.len() > 1 {
-                read.pop_front();
-            }
-        });
+        let done = self
+            .session
+            .read(&wanted, Bounds::QUICK, cancel, |member, bytes| {
+                if beside.is_some_and(|b| b.index == member.index) {
+                    told = Some(bytes);
+                    return;
+                }
+                let Some(page) = self.pages.iter().position(|p| p.index == member.index) else {
+                    return;
+                };
+                let (page, bytes) = (page as u32 + 1, Arc::new(bytes));
+                if page == number {
+                    asked = Some(Arc::clone(&bytes));
+                }
+                let mut read = kept();
+                read.push_back((page, bytes));
+                while read.iter().map(|(_, b)| b.len()).sum::<usize>() > KEPT_BYTES
+                    && read.len() > 1
+                {
+                    read.pop_front();
+                }
+            });
         let page = match (asked, done) {
             (Some(bytes), _) => Ok(bytes),
             (None, Err(error)) => Err(error),
@@ -758,8 +776,11 @@ impl PreviewProvider for ArchiveTreeWay {
 
     fn way(&self) -> Option<Way> {
         Some(Way {
-            label: Words::as_written("文件列表"),
-            tip: Words::as_written("查看压缩包内完整文件列表（隐藏目录沉底）"),
+            label: words!(light_reader_archive_tree_label = "File list"),
+            tip: words!(
+                light_reader_archive_tree_tip =
+                    "Browse all files in the archive (hidden folders sorted last)"
+            ),
             icon: "archive",
             folders: false,
         })
@@ -785,11 +806,14 @@ impl PreviewProvider for ArchiveTreeWay {
         let file_count = listing.members.iter().filter(|m| !m.directory).count();
         Ok(Some(Inspection {
             kind: InspectionKind::Archive,
-            title: Words::as_written(format!("{file_count} 个文件")),
+            title: words!(
+                light_reader_archive_files_count = "{ $count } files",
+                count = file_count
+            ),
             columns: vec![
-                Words::as_written("名称"),
-                Words::as_written("大小"),
-                Words::as_written("状态"),
+                words!(light_reader_col_name = "Name"),
+                words!(light_reader_col_size = "Size"),
+                words!(light_reader_col_status = "Status"),
             ],
             rows,
             ..Inspection::default()
@@ -815,9 +839,14 @@ impl PreviewProvider for ArchiveTreeWay {
             return Ok(None);
         };
         let mut extracted = None;
-        session.read(&[member.clone()], Bounds::QUICK, cancel, |_m, bytes| {
-            extracted = Some(bytes);
-        })?;
+        session.read(
+            std::slice::from_ref(&member),
+            Bounds::QUICK,
+            cancel,
+            |_m, bytes| {
+                extracted = Some(bytes);
+            },
+        )?;
         let Some(bytes) = extracted else {
             return Ok(None);
         };
@@ -887,12 +916,11 @@ pub fn build_clean_archive_rows(
         .collect();
     ordered.sort_by(|a, b| {
         for (ka, kb) in a.0.iter().zip(b.0.iter()) {
-            let ord = ka
-                .0
-                .cmp(&kb.0)
-                .then_with(|| ka.1.cmp(&kb.1))
-                .then_with(|| natural_cmp(&ka.2, &kb.2))
-                .then_with(|| ka.3.cmp(&kb.3));
+            let ord =
+                ka.0.cmp(&kb.0)
+                    .then_with(|| ka.1.cmp(&kb.1))
+                    .then_with(|| natural_cmp(&ka.2, &kb.2))
+                    .then_with(|| ka.3.cmp(&kb.3));
             if ord != Ordering::Equal {
                 return ord;
             }
@@ -1003,8 +1031,11 @@ impl PreviewProvider for FolderGalleryWay {
 
     fn way(&self) -> Option<Way> {
         Some(Way {
-            label: Words::as_written("图集"),
-            tip: Words::as_written("仅列出文件夹内图片（自动跳过 .ts 与 JSON）"),
+            label: words!(light_reader_folder_gallery_label = "Gallery"),
+            tip: words!(
+                light_reader_folder_gallery_tip =
+                    "List only images in this folder (skips .ts and JSON)"
+            ),
             icon: "image",
             folders: true,
         })
@@ -1049,11 +1080,14 @@ impl PreviewProvider for FolderGalleryWay {
             .collect();
         Ok(Some(Inspection {
             kind: InspectionKind::Archive,
-            title: Words::as_written(format!("{} 张图片", rows.len())),
+            title: words!(
+                light_reader_folder_images_count = "{ $count } images",
+                count = rows.len()
+            ),
             columns: vec![
-                Words::as_written("图片"),
-                Words::as_written("大小"),
-                Words::as_written("状态"),
+                words!(light_reader_col_image = "Image"),
+                words!(light_reader_col_size = "Size"),
+                words!(light_reader_col_status = "Status"),
             ],
             rows,
             ..Inspection::default()
@@ -1078,8 +1112,7 @@ impl PreviewProvider for FolderGalleryWay {
         }
         let name = path
             .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| target.to_owned());
+            .map_or_else(|| target.to_owned(), |n| n.to_string_lossy().into_owned());
         Ok(Some(Member {
             name,
             path,
@@ -1187,12 +1220,12 @@ mod tests {
         assert_eq!(names, vec!["003.avif", "004.avif", "001.avif", "002.avif"]);
         assert_eq!(labels, vec!["★ P.3", "★ P.4", "P.1", "P.2"]);
         assert_eq!(outlines.len(), 4);
-        assert_eq!(outlines[0].title, "★ 命中页 (2)");
+        assert_eq!(outlines[0].title, "★ Matched pages (2)");
         assert_eq!(outlines[1].title, "★ P.3 · 003.avif");
         assert_eq!(outlines[1].page, Some(1));
         assert_eq!(outlines[2].title, "★ P.4 · 004.avif");
         assert_eq!(outlines[2].page, Some(2));
-        assert_eq!(outlines[3].title, "完整顺序 (从 P.1 开始)");
+        assert_eq!(outlines[3].title, "Full order (from P.1)");
         assert_eq!(outlines[3].page, Some(3));
     }
 
@@ -1205,7 +1238,11 @@ mod tests {
         let names: Vec<toml::Table> = app.settings.get(FOLDER_PREVIEW_NAMES_KEY).unwrap();
         let flat: Vec<String> = names
             .iter()
-            .filter_map(|t| t.get("name").and_then(toml::Value::as_str).map(str::to_owned))
+            .filter_map(|t| {
+                t.get("name")
+                    .and_then(toml::Value::as_str)
+                    .map(str::to_owned)
+            })
             .collect();
         assert!(flat.iter().any(|n| n == "cover.*"));
         assert!(flat.iter().any(|n| n == "*.avif"));
