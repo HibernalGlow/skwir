@@ -186,6 +186,39 @@ pub fn with_exclusive(tags: &[String], added: &str, exclusive: &[String]) -> Vec
 /// same order everywhere, the pinned first.
 pub const TAG_PINNED_SETTING: &str = "tags.pinned";
 
+/// The deduplicated, trimmed list of pinned tags (`tags.pinned`) from settings.
+pub fn pinned_tags(settings: &crate::settings::Settings) -> Vec<String> {
+    let mut pins: Vec<String> = Vec::new();
+    for tag in settings
+        .get::<Vec<String>>(TAG_PINNED_SETTING)
+        .unwrap_or_default()
+    {
+        let tag = tag.trim();
+        if !tag.is_empty() && !pins.iter().any(|existing| same_tag(existing, tag)) {
+            pins.push(tag.to_owned());
+        }
+    }
+    pins
+}
+
+/// How many unique tags in `pins` are present on `metadata` (`keys::TAGS`),
+/// matched case-insensitively (`same_tag`).
+pub fn pinned_tag_hits(metadata: &crate::entry::Metadata, pins: &[String]) -> usize {
+    if pins.is_empty() {
+        return 0;
+    }
+    let Some(crate::entry::Value::List(tags)) = metadata.value(crate::entry::keys::TAGS) else {
+        return 0;
+    };
+    pins.iter()
+        .filter(|pin| {
+            tags.iter()
+                .filter_map(crate::entry::Value::as_str)
+                .any(|tag| same_tag(pin, tag))
+        })
+        .count()
+}
+
 /// The setting where the tags plugin keeps the colors the user chose,
 /// `{ tag in lowercase = color }`; the UI reads it to draw tags.
 pub const TAG_COLOR_SETTING: &str = "tags.colors";

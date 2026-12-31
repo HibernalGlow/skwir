@@ -1429,7 +1429,11 @@ impl App {
         // not the pane's (ADR-132): theirs as they want them, every one
         // with the pane's where the pane's are made again.
         type Asked = (PaneId, Option<Location>, Option<crate::workspace::KeysFor>);
-        let revision = (self.registry.sorters.revision(), crate::words::revision());
+        let revision = (
+            self.registry.sorters.revision(),
+            crate::words::revision(),
+            self.settings.revision(),
+        );
         let asked: Vec<Asked> = self
             .workspace
             .read()

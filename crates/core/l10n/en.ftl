@@ -3166,6 +3166,9 @@ sort_oldest_first = oldest first
 # Inside a sentence: Sort by date accessed.
 sort_phrase_accessed = date accessed
 
+# Inside a sentence: Sort by aesthetic score.
+sort_phrase_aesthetic = aesthetic score
+
 # Inside a sentence: Sort by date created.
 sort_phrase_created = date created
 
@@ -3198,6 +3201,9 @@ sort_phrase_name = name
 
 # Inside a sentence: Sort by owner.
 sort_phrase_owner = owner
+
+# Inside a sentence: Sort by pinned tag hits.
+sort_phrase_pinned_tags = pinned tag hits
 
 # Inside a sentence: Sort by rating.
 sort_phrase_rating = rating
@@ -3235,6 +3241,9 @@ sort_smallest_first = smallest first
 # A column's header and a sort's name: when the file was last read.
 sort_title_accessed = Accessed
 
+# A column's header and a sort's name: the AI aesthetic score a file was given.
+sort_title_aesthetic = Aesthetic
+
 # A column's header and a sort's name: when the file was made.
 sort_title_created = Created
 
@@ -3267,6 +3276,9 @@ sort_title_name = Name
 
 # A column's header and a sort's name: who owns the file.
 sort_title_owner = Owner
+
+# A column's header and a sort's name: how many of the user's pinned tags a file carries.
+sort_title_pinned_tags = Pinned Tag Hits
 
 # A column's header and a sort's name: the stars a file was given.
 sort_title_rating = Rating

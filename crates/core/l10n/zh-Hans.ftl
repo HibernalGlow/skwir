@@ -3340,6 +3340,12 @@ sort_phrase_name = 名称
 sort_phrase_owner = 所有者
 
 # draft
+sort_phrase_aesthetic = 美学评分
+
+# draft
+sort_phrase_pinned_tags = 收藏标签命中数
+
+# draft
 sort_phrase_rating = 评分
 
 # draft
@@ -3407,6 +3413,12 @@ sort_title_name = 名称
 
 # draft
 sort_title_owner = 所有者
+
+# draft
+sort_title_aesthetic = 美学评分
+
+# draft
+sort_title_pinned_tags = 收藏标签命中数
 
 # draft
 sort_title_rating = 评分

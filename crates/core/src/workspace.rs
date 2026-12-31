@@ -818,7 +818,23 @@ pub(crate) type KeysFor = (
 /// words' (`words::revision`, ADR-139: the language, the units sizes are
 /// said in, the dates' shape), in which their groups' headings are said
 /// and by whose collation those are ordered.
-pub(crate) type KeysMadeAt = (u64, u64);
+pub(crate) type KeysMadeAt = (u64, u64, u64);
+
+/// Normalize `revision` so unrelated settings changes do not rebuild keys
+/// except when sorting or grouping by pinned tag hits.
+fn keys_revision_for(
+    sort: crate::location::SortKey,
+    group: Option<crate::location::SortKey>,
+    revision: KeysMadeAt,
+) -> KeysMadeAt {
+    if sort == crate::location::SortKey::PinnedTags
+        || group == Some(crate::location::SortKey::PinnedTags)
+    {
+        revision
+    } else {
+        (revision.0, revision.1, 0)
+    }
+}
 
 /// The groups of a pane's order (`Pane::groups`), and what they were made
 /// from, compared by identity.
@@ -3697,7 +3713,12 @@ impl Pane {
             .iter()
             .filter_map(|kept| {
                 let spec = self.column_spec(kept);
-                let wanted = (spec.key, spec.group_key(), revision);
+                let group = spec.group_key();
+                let wanted = (
+                    spec.key,
+                    group,
+                    keys_revision_for(spec.key, group, revision),
+                );
                 (spec.needs_keys()
                     && self.keys_wanted_for(revision) != Some(wanted)
                     && (all || kept.keys_for != Some(wanted)))
@@ -6450,9 +6471,14 @@ impl Pane {
     /// What the pane's keys are to be made for at `revision`: the
     /// criteria, while its sort needs keys.
     pub(crate) fn keys_wanted_for(&self, revision: KeysMadeAt) -> Option<KeysFor> {
-        self.sort
-            .needs_keys()
-            .then(|| (self.sort.key, self.sort.group_key(), revision))
+        self.sort.needs_keys().then(|| {
+            let group = self.sort.group_key();
+            (
+                self.sort.key,
+                group,
+                keys_revision_for(self.sort.key, group, revision),
+            )
+        })
     }
 
     /// Whether its keys are not those its sort wants (a tab opened with

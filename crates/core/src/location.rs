@@ -1334,6 +1334,8 @@ pub enum SortKey {
     Modified,
     /// The user's rating (`keys::RATING`); unrated sorts as none.
     Rating,
+    /// The AI aesthetic percentile (`keys::AESTHETIC`); unscored sorts as none.
+    Aesthetic,
     /// When a file of the trash was put there (`keys::TRASHED`); a file
     /// that does not say sorts as the oldest.
     Deleted,
@@ -1349,6 +1351,9 @@ pub enum SortKey {
     Accessed,
     /// The whole set of its tags (`keys::TAGS`), A to Z within.
     Tags,
+    /// How many of the user's pinned tags (`tags.pinned`) the entry carries
+    /// (`keys::TAGS`); the sorter's keys say it.
+    PinnedTags,
     /// Its owner's name: the sorter's keys say it.
     Owner,
     /// The folder it is in, by its path, where files from many folders are
@@ -1382,7 +1387,7 @@ pub enum SortKey {
 
 impl SortKey {
     /// Every criterion, in the order menus offer them.
-    pub const ALL: [SortKey; 17] = [
+    pub const ALL: [SortKey; 19] = [
         SortKey::Name,
         SortKey::Kind,
         SortKey::Type,
@@ -1396,7 +1401,9 @@ impl SortKey {
         SortKey::Taken,
         SortKey::Deleted,
         SortKey::Rating,
+        SortKey::Aesthetic,
         SortKey::Tags,
+        SortKey::PinnedTags,
         SortKey::Vcs,
         SortKey::Owner,
         SortKey::Folder,
@@ -1417,7 +1424,9 @@ impl SortKey {
             | SortKey::Created
             | SortKey::Accessed
             | SortKey::Owner => Needs::Stat,
-            SortKey::Rating | SortKey::Tags => Needs::Providers,
+            SortKey::Rating | SortKey::Aesthetic | SortKey::Tags | SortKey::PinnedTags => {
+                Needs::Providers
+            }
             _ => Needs::Nothing,
         }
     }
@@ -1493,7 +1502,10 @@ impl SortKey {
     /// name): sorted by the sorter's keys (`grouping::Keys::value`), by
     /// name without them.
     pub fn keyed(self) -> bool {
-        matches!(self, SortKey::Kind | SortKey::Type | SortKey::Owner)
+        matches!(
+            self,
+            SortKey::Kind | SortKey::Type | SortKey::Owner | SortKey::PinnedTags
+        )
     }
 
     /// The direction it starts in when chosen (ADR-130, 3): words A to Z,
@@ -1558,9 +1570,18 @@ impl SortKey {
                 sort_title_rating = "Rating",
                 note = "A column's header and a sort's name: the stars a file was given."
             ),
+            SortKey::Aesthetic => words!(
+                sort_title_aesthetic = "Aesthetic",
+                note =
+                    "A column's header and a sort's name: the AI aesthetic score a file was given."
+            ),
             SortKey::Tags => words!(
                 sort_title_tags = "Tags",
                 note = "A column's header and a sort's name."
+            ),
+            SortKey::PinnedTags => words!(
+                sort_title_pinned_tags = "Pinned Tag Hits",
+                note = "A column's header and a sort's name: how many of the user's pinned tags a file carries."
             ),
             SortKey::Owner => words!(
                 sort_title_owner = "Owner",
@@ -1643,9 +1664,17 @@ impl SortKey {
                 sort_phrase_rating = "rating",
                 note = "Inside a sentence: Sort by rating."
             ),
+            SortKey::Aesthetic => words!(
+                sort_phrase_aesthetic = "aesthetic score",
+                note = "Inside a sentence: Sort by aesthetic score."
+            ),
             SortKey::Tags => words!(
                 sort_phrase_tags = "tags",
                 note = "Inside a sentence: Sort by tags."
+            ),
+            SortKey::PinnedTags => words!(
+                sort_phrase_pinned_tags = "pinned tag hits",
+                note = "Inside a sentence: Sort by pinned tag hits."
             ),
             SortKey::Owner => words!(
                 sort_phrase_owner = "owner",
@@ -1760,7 +1789,7 @@ impl SortKey {
                     ),
                 ),
             ],
-            SortKey::Rating => {
+            SortKey::Rating | SortKey::Aesthetic | SortKey::PinnedTags => {
                 [
                     (
                         words!(
@@ -1895,9 +1924,10 @@ impl SortKey {
             SortKey::Size => delta.size,
             SortKey::Modified | SortKey::Deleted => delta.modified,
             SortKey::Rating => delta.rating,
+            SortKey::Aesthetic => differs(keys::AESTHETIC),
             SortKey::Created => differs(keys::CREATED),
             SortKey::Accessed => differs(keys::ACCESSED),
-            SortKey::Tags => differs(keys::TAGS),
+            SortKey::Tags | SortKey::PinnedTags => differs(keys::TAGS),
             SortKey::Owner => differs(keys::UID),
             SortKey::Taken => differs(keys::TAKEN),
             SortKey::Dimensions => differs(keys::DIMENSIONS),
@@ -3206,15 +3236,17 @@ fn value_of(
                 .unwrap_or(0),
             None,
         ),
+        SortKey::Aesthetic => (float_rank(e, keys::AESTHETIC), None),
         // Case folded whole: a collation key tells `PNG` from `png` last.
         SortKey::Extension => (
             0,
             extension_of(e).map(|ext| Arc::from(collated(&ext.to_lowercase()))),
         ),
         SortKey::Tags => (0, tags_of(e).map(|tags| Arc::from(collated(&tags)))),
-        SortKey::Kind | SortKey::Type | SortKey::Owner => answered.map_or((0, None), |group| {
-            (group.rank, Some(Arc::clone(&group.key)))
-        }),
+        SortKey::Kind | SortKey::Type | SortKey::Owner | SortKey::PinnedTags => answered
+            .map_or((0, None), |group| {
+                (group.rank, Some(Arc::clone(&group.key)))
+            }),
         // As the file says it, from 1: none (`Bool(false)`) is the lowest.
         SortKey::Taken | SortKey::Duration => (
             key.field()
@@ -3229,7 +3261,7 @@ fn value_of(
             u64::from(crate::vcs::State::rank(crate::vcs::State::known(e))),
             None,
         ),
-        SortKey::Score => (score_rank(e), None),
+        SortKey::Score => (float_rank(e, keys::SCORE), None),
         SortKey::Matched => (matched_rank(e), None),
         // Its path's words: a folder's files together, its subfolders' after.
         SortKey::Folder => (
@@ -3249,15 +3281,18 @@ fn matched_rank(e: &Entry) -> u64 {
     })
 }
 
-/// How near a search by meaning ranked `e` (`keys::SCORE`), as a sort by
-/// Score ranks it: the score's order kept whole in a number from 1 (a
-/// float's bits, the negative ones turned over, as `f64::total_cmp` orders
-/// them); none the lowest.
-fn score_rank(e: &Entry) -> u64 {
-    use crate::entry::{Value, keys};
-    let Some(&Value::Float(score)) = e.metadata.value(keys::SCORE) else {
+/// A floating-point metadata value (`keys::SCORE`, `keys::AESTHETIC`), as a
+/// sort ranks it: the value's order kept whole in a number from 1 (a float's
+/// bits, the negative ones turned over, as `f64::total_cmp` orders them);
+/// missing or non-finite values sort as none (0).
+fn float_rank(e: &Entry, key: &str) -> u64 {
+    use crate::entry::Value;
+    let Some(&Value::Float(score)) = e.metadata.value(key) else {
         return 0;
     };
+    if !score.is_finite() {
+        return 0;
+    }
     let bits = score.to_bits();
     let ordered = if bits >> 63 == 1 {
         !bits
@@ -6828,6 +6863,62 @@ mod tests {
         assert_eq!(order(&listing), [3, 1, 2], "unrated last");
         listing.apply(ListingEvent::Updated(vec![rated(2, "b", Some(6))]));
         assert_eq!(order(&listing), [3, 2, 1]);
+    }
+
+    #[test]
+    fn a_sort_by_aesthetic_orders_by_score_and_re_sorts_on_update() {
+        use crate::entry::{Provenance, Value, keys};
+        let scored = |ino, name: &str, aesthetic: Option<f64>| {
+            let mut e = Entry::new(
+                EntryId {
+                    file: crate::FileId::new(1, ino),
+                    at: 0,
+                },
+                name,
+                EntryKind::File,
+            );
+            if let Some(a) = aesthetic {
+                e.metadata
+                    .set(keys::AESTHETIC, Value::Float(a), Provenance::User);
+            }
+            e
+        };
+        let mut listing = Listing::default();
+        listing.apply(ListingEvent::Added(vec![
+            scored(1, "a", Some(72.5)),
+            scored(2, "b", None),
+            scored(3, "c", Some(94.2)),
+            scored(4, "d", Some(0.0)),
+            scored(5, "e", Some(72.5)),
+        ]));
+        let best_first = SortSpec {
+            key: SortKey::Aesthetic,
+            ascending: false,
+            ..SortSpec::default()
+        };
+        let lowest_first = SortSpec {
+            key: SortKey::Aesthetic,
+            ascending: true,
+            ..SortSpec::default()
+        };
+        let order = |l: &Listing, spec: SortSpec| {
+            l.sorted(spec)
+                .iter()
+                .map(|id| id.file.ino)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            order(&listing, best_first),
+            [3, 1, 5, 4, 2],
+            "highest first, ties by name, 0.0 above unscored"
+        );
+        assert_eq!(
+            order(&listing, lowest_first),
+            [2, 4, 1, 5, 3],
+            "unscored first when ascending"
+        );
+        listing.apply(ListingEvent::Updated(vec![scored(2, "b", Some(88.0))]));
+        assert_eq!(order(&listing, best_first), [3, 2, 1, 5, 4]);
     }
 
     #[test]
