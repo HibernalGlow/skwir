@@ -101,6 +101,7 @@ skwir-plugin-system-menu = { path = "crates/plugins/system-menu" }
 tagspaces-indexer = { path = "crates/tagspaces_indexer" }
 skwir-plugin-tagspaces-index = { path = "crates/plugins/tagspaces-index" }
 rusqlite = { version = "0.43", default-features = false, features = ["hooks", "bundled-windows"] }
+skwir-plugin-favorites = { path = "crates/plugins/favorites" }
 skwir-plugin-shelf = { path = "crates/plugins/shelf" }
 skwir-plugin-trash = { path = "crates/plugins/trash" }
 skwir-plugin-rename-bulk = { path = "crates/plugins/rename-bulk" }
@@ -154,8 +155,8 @@ skwir-plugin-cleaners = { path = "crates/plugins/cleaners" }
 # UI toolkit (ADR-001): Zed's gpui at a commit of its main branch, vendored
 # with skwir's patches (ADR-064, vendor/zed/README.skwir.md). gpui_platform
 # picks each system's backend; without its features, Linux has no window.
-gpui = { path = "vendor/zed/crates/gpui" }
-gpui_platform = { path = "vendor/zed/crates/gpui_platform", features = ["wayland", "x11", "font-kit"] }
+gpui = { package = "gpui-fast", version = "0.1.25", default-features = false, features = ["font-kit"] }
+gpui_platform = { package = "gpui-fast-platform", version = "0.1.25", default-features = false, features = ["font-kit", "runtime_shaders"] }
 # skwird's client (ADR-050): a copy its tools/vendor-client writes, published
 # nowhere (vendor/skwird-client/README.skwir.md).
 skwird-client = { path = "vendor/skwird-client" }
