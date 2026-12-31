@@ -321,6 +321,10 @@ pub struct Place {
     /// bookmarked folder that is not there): the row is drawn as not
     /// available, with this as its tooltip, said where it is drawn.
     pub unavailable: Option<Words>,
+    /// What its owner says of it beside its name (a tag's files counted,
+    /// #68): a line of its tooltip, under where it leads, and what a
+    /// screen reader says after its name. Said where it is drawn.
+    pub tip: Option<Words>,
     /// What its owner is doing to it now ("Unlocking…", "Unmounting…"):
     /// the row says so in place of its details, and is not activated or
     /// ejected again until the owner publishes it without.
@@ -377,10 +381,6 @@ pub struct Place {
     /// one that is a folder at a path counts (`roots::folder_of`): the tree
     /// never mounts or connects.
     pub root: bool,
-    /// Optional preview text (e.g. item count and representative filenames)
-    /// shown in the sidebar tooltip.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub preview: Option<String>,
 }
 
 /// How a volume or a server not open now is opened again where it last
@@ -462,6 +462,7 @@ impl Place {
             eject: None,
             activate: None,
             unavailable: None,
+            tip: None,
             busy: None,
             menu: Vec::new(),
             forget: None,
@@ -476,7 +477,6 @@ impl Place {
             clicks: Vec::new(),
             opens: Opens::Lensed,
             root: false,
-            preview: None,
         }
     }
 
@@ -892,6 +892,17 @@ pub mod submenus {
         )
     }
 
+    /// The formats a copy of the selection is made in (ADR-179).
+    pub fn convert_to() -> Submenu {
+        Submenu::new(
+            "convert_to",
+            words!(
+                registry_convert_to = "Convert To",
+                note = "A submenu of a file's menu: the formats a copy of it can be made in (PNG, JPEG, PDF…)."
+            ),
+        )
+    }
+
     /// What opens the selection: its applications, a command run on it.
     pub fn open_with() -> Submenu {
         Submenu::new(
@@ -926,6 +937,23 @@ pub mod submenus {
             ),
         )
     }
+
+    /// What finds below a folder what may go to the Trash, each a plan
+    /// reviewed before anything moves (#58): duplicates, pictures that
+    /// look alike, empty folders. On a folder's menu, and Usage's Clean Up
+    /// (`MenuSource::fills`).
+    pub fn clean_up() -> Submenu {
+        Submenu::new(
+            CLEAN_UP,
+            words!(
+                registry_clean_up = "Clean Up",
+                note = "A submenu of a folder's menu and a button of Usage: what finds below the folder files that may go to the Trash (duplicates, similar pictures, empty folders), each reviewed before anything moves."
+            ),
+        )
+    }
+
+    /// [`clean_up`]'s id.
+    pub const CLEAN_UP: &str = "clean_up";
 
     /// The selection's tags: the editor, each tag as a check, the tags
     /// written into names.
@@ -1125,6 +1153,13 @@ pub struct MenuSource {
     pub when: Option<String>,
     pub command: Invocation,
     pub replaces: Vec<Invocation>,
+    /// The submenu every item it answers is folded into, said ahead: a
+    /// part of the window that offers that submenu alone (Usage's Clean
+    /// Up) asks only the sources that fill it, with `pane` and, where it
+    /// is about a folder of its own, `folder` (Usage's measured folder,
+    /// for a selection that names none).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fills: Option<String>,
     /// Moved by the owner when what it would answer changed.
     #[serde(skip)]
     pub revision: Arc<AtomicU64>,
@@ -1144,8 +1179,16 @@ impl MenuSource {
             when: when.map(Into::into),
             command,
             replaces,
+            fills: None,
             revision: Arc::default(),
         }
+    }
+
+    /// Every item it answers is folded into `submenu` ([`MenuSource::fills`]).
+    #[must_use]
+    pub fn fills(mut self, submenu: &Submenu) -> Self {
+        self.fills = Some(submenu.id.to_string());
+        self
     }
 
     /// Its revision, shared with the owner, who moves it.
@@ -1457,6 +1500,9 @@ pub struct Registry {
     /// What a plugin keeps said about Skwir itself (ADR-142), for About
     /// and More.
     pub news: Contributions<News>,
+    /// The passwords each plugin keeps in the keyring, as Settings ›
+    /// Privacy lists and forgets them (`remembered`, ADR-172, 16).
+    pub remembered: Contributions<crate::remembered::Remembered>,
     /// The names the user gave sidebar places (ADR-034), by group and
     /// `Place::key`: the sidebar publishes its arrangement's, so a tab, a
     /// toast and `tab.list` name a place as the sidebar does.
@@ -1486,6 +1532,7 @@ impl Default for Registry {
             filter_readers: Contributions::gated(Arc::clone(&gate)),
             sorters: Contributions::gated(Arc::clone(&gate)),
             news: Contributions::gated(Arc::clone(&gate)),
+            remembered: Contributions::gated(Arc::clone(&gate)),
             titles: RwLock::default(),
             titles_revision: std::sync::atomic::AtomicU64::new(0),
             gate,
@@ -1569,6 +1616,7 @@ impl Registry {
         self.filter_readers.remove_owner(owner);
         self.sorters.remove_owner(owner);
         self.news.remove_owner(owner);
+        self.remembered.remove_owner(owner);
     }
 }
 

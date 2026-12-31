@@ -130,6 +130,7 @@ impl LocationProvider for ArchiveLocationProvider {
             toggles: Vec::new(),
             holds_places: true,
             one_folder: true,
+            matches: false,
         })
     }
 

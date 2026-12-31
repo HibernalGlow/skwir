@@ -634,14 +634,27 @@ around the views is in [shell.md](shell.md).
   below.
 - **Captions** (`grid::CAPTIONS`, `ui.grid_caption_*`, off until chosen
   in Settings or the View menu's Under names, a submenu beside its row,
-  as Sort by's, listing them in the sort's order and groups): a line
-  under every name
-  for each one chosen that applies here (`Shell::caption_applies`, as
-  the list's columns apply), said or blank, the same lines on every
-  tile; `GridView::tile_height` counts them, `measure` still counts only
-  names. The tags as a caption leave the picture to itself. A detail is
-  read as the list reads its rows (`Shell::rows_showing`).
+  as Sort by's, listing them in the sort's order and groups): by default,
+  a line under every name for each one chosen that applies here
+  (`Shell::caption_applies`, as the list's columns apply), said or blank,
+  the same lines on every tile; `GridView::tile_height` counts them,
+  `measure` still counts only names. When **Hide empty captions**
+  (`ui.grid_hide_empty_captions`, off by default, in Settings and the
+  Under names submenu) is on, each tile omits chosen captions that have
+  no value (including missing-value `—` placeholders) and `GridView`
+  counts each tile's present captions without formatting, bumping its
+  layout revision only when the counts change. The tags as a caption
+  leave the picture to itself. A detail is read as the list reads its
+  rows (`Shell::rows_showing`).
 - Fill thumbnails (`ui.grid_fill`) crops pictures to the box.
+- A folder's tile shows its cover (ADR-177), asked as a file's picture
+  is (`Shell::thumb_or_cover`) and made by the thumbnails plugin, never
+  by the grid: a folder with an icon of its own keeps it, and one whose
+  cover is on its way, or has none, its icon, never a placeholder. A
+  cover is framed, smaller by the frame (`grid::COVER_FRAME`), the
+  folder's icon small at its corner, so it is never taken for a picture
+  file. The list, the columns and the board ask `Shell::thumb`, which
+  makes no cover.
 
 ## Names and zoom
 
@@ -665,7 +678,8 @@ around the views is in [shell.md](shell.md).
   it up. One its lines cannot hold, or holding a newline of its own, is
   left to gpui. The search stays linear in the name times a line's
   length (it stops at a line too wide).
-- Ctrl+wheel zooms through a capture-phase listener
+- Ctrl+wheel, and a pinch by steps (`PinchTurn`), zoom through a
+  capture-phase listener
   (`elements::zoom_wheel`, `Zoomed::View`: grid, list, columns and Usage;
   previews.md for the panel), keeping the first visible item in place;
   zoom keys keep the cursor in view (a scroll they ask survives the
@@ -730,7 +744,12 @@ around the views is in [shell.md](shell.md).
 - Where files come from many folders (a search, a tag, the shelf,
   Recent), the Folder column comes first among details and goes last, its
   full path in the tooltip. Show in Folder (`show_in_folder`, Ctrl+Alt+O)
-  goes there with the file selected.
+  goes there with the file selected. Where a search says its hits note
+  where they matched (`Trail::matches`, ADR-178), the Matched column
+  comes next ("Page 87 · 2 more", said by `fields::Matched::words` in
+  the list, the grid's captions and anywhere else alike) and sorts and
+  groups by the part (`SortKey::Matched`, not among `SortKey::ALL`: no
+  other place offers it).
 - Columns are chosen in the header's menu (`Shell::open_column_menu`),
   through `settings.apply`, so it never disagrees with Settings.
 - **Folders first and where hidden files go** (`location::Arranged`:
@@ -909,6 +928,20 @@ around the views is in [shell.md](shell.md).
   let go over its files does (`groups::going`, `Shell::go_selecting`),
   and the right button opens nothing. Usage and the map draw no
   headings; the board, grouped, makes each group a column (above).
+- **Small groups may share a line** in the grid grouped by folder, where
+  the user turns it on (`ui.grid_pack_folders`, #70): groups that fit
+  beside one another, in order, each under its own heading, which says
+  the folder's own name (`Group::short`, from the group, never taken
+  apart from what its heading says). A group takes the columns of what
+  it draws, a folded one those of what it holds (`RowMap::tile_widths`),
+  so a fold or an unfold moves no heading of its line; one wider than
+  what is left, or holding nothing yet, ends the line. A tile there is
+  placed, found under a point and stepped to by its column in its group
+  (`Slots::column_of`, `tile_in`, `nearest_in`), never by its place
+  among the line's tiles. The keys keep to the lines drawn: Down from a
+  group's last row, or from a folded heading of the line, stops on the
+  heading under that column; Up from a heading of the line goes to what
+  is drawn over it (`Slots::over_heading`).
 - **What arrives is a row, never an entry** (ADR-135): what plans bring
   into the pane's folder and has not landed (`ListState::arriving`,
   from `Executor::arriving_in` at each sync, once it lasted

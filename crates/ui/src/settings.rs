@@ -250,21 +250,11 @@ pub const PEEK_HEADER_KEY: &str = "ui.peek_header";
 /// README or its cover (`preview::StandIns`).
 pub const FOLDER_PREVIEW_FILE_KEY: &str = "ui.folder_preview_file";
 /// The names of the files that stand for a folder, in the order they are
-/// looked for: a list of records, each a `name` (`preview::StandIns`).
-pub const FOLDER_PREVIEW_NAMES_KEY: &str = "ui.folder_preview_names";
-/// `FOLDER_PREVIEW_NAMES_KEY`'s records to start with: READMEs as forges
-/// show them, then the covers music players and the desktops' file
-/// managers read.
-pub const FOLDER_PREVIEW_NAMES_DEFAULT: [&str; 8] = [
-    "README.md",
-    "README.org",
-    "README.rst",
-    "README.txt",
-    "README",
-    "cover.*",
-    "folder.*",
-    ".folder.*",
-];
+/// looked for: a list of records, each a `name` (`preview::StandIns`),
+/// core's as the thumbnails plugin reads it too (ADR-177).
+pub const FOLDER_PREVIEW_NAMES_KEY: &str = skwir_core::stand_ins::KEY;
+/// `FOLDER_PREVIEW_NAMES_KEY`'s records to start with.
+pub const FOLDER_PREVIEW_NAMES_DEFAULT: [&str; 8] = skwir_core::stand_ins::DEFAULT;
 /// The paces a slideshow goes at, in seconds: the setting's choices and
 /// its bar's, each with its label, a message: how long each picture shows.
 pub fn slideshow_paces() -> Vec<(&'static str, Words)> {
@@ -2531,10 +2521,19 @@ pub fn declare(app: &App) {
     app.settings.declare(
         SettingSpec::toggle(
             GRID_PACK_FOLDERS_KEY,
-            words!(settings_grid_pack_folders = "Show small folder groups side by side"),
+            words!(
+                settings_grid_pack_folders = "Show small folder groups side by side",
+                note = "A setting's title, in the grid's section: groups of a few files side by side on one row when grouped by folder."
+            ),
             (
-                words!(settings_grid_pack_folders_description = "When grouping the grid by folder, put adjacent groups on one row if they fit."),
-                words!(settings_grid_pack_folders_more = "Off starts each folder on a new row."),
+                words!(
+                    settings_grid_pack_folders_description = "When grouping the grid by folder, put adjacent groups on one row if they fit.",
+                    note = "A setting's description, its first sentence: what Show small folder groups side by side does."
+                ),
+                words!(
+                    settings_grid_pack_folders_more = "Off starts each folder on a new row.",
+                    note = "What a setting's description says after its first sentence, in its tooltip."
+                ),
             ),
             false,
         )
@@ -2931,6 +2930,7 @@ pub fn declare(app: &App) {
     app.settings.declare(grammar_folders_spec(
         skwir_platform::grammars::report().map_or(0, |report| report.nearly.len()),
     ));
+    app.settings.declare(crate::remembered::spec());
     // Each language's own choice, by its name in lower case: chosen in the
     // list above (`ui.grammar_choose`), kept with the preferences.
     let mut chosen = SettingSpec::data(
@@ -3051,7 +3051,7 @@ pub fn declare(app: &App) {
         .starting_with(FOLDER_PREVIEW_NAMES_DEFAULT.map(|name| {
             toml::Table::from_iter([("name".to_owned(), toml::Value::String(name.to_owned()))])
         }))
-        .validate_with(|value, _| crate::preview::StandIns::check(value))
+        .validate_with(|value, _| crate::preview::check_stand_ins(value))
         .page(page::VIEWS)
         .section(section::PREVIEWS)
         .under(FOLDER_PREVIEW_FILE_KEY),
@@ -4875,6 +4875,7 @@ impl SettingsView {
         let (settings, plugins) = (self.app.settings.revision(), self.app.plugins.revision());
         if plugins != self.plugins_revision {
             self.plugins_revision = plugins;
+            crate::remembered::follow(&self.app);
             self.plugins = self.app.plugins.list();
             self.listed += 1;
             let plugins = &self.plugins;
@@ -4892,6 +4893,9 @@ impl SettingsView {
         }
         if settings != self.settings_revision {
             self.settings_revision = settings;
+            // A password remembered or forgotten elsewhere, a plugin
+            // turned off: the list of those kept asks again.
+            crate::remembered::follow(&self.app);
             self.rebuild(window, cx);
             self.relist_choices(cx);
             self.read_exclusions();

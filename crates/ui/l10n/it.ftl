@@ -328,6 +328,9 @@ address_caption_folder = Indica se ogni tessera mostra sotto il nome la sua cart
 address_caption_kind = Indica se ogni tessera mostra sotto il nome il suo genere
 
 # draft
+address_caption_matched = Se ogni riquadro dice sotto il nome dove vi sono state trovate le parole di una ricerca
+
+# draft
 address_caption_modified = Indica se ogni tessera mostra sotto il nome quando è stata modificata
 
 # draft
@@ -394,6 +397,12 @@ address_default_size = Dimensione predefinita
 address_direction = Direzione
 
 # draft
+address_earliest_pages = prime pagine
+
+# draft
+address_earliest_pages_first = Prime pagine per prime
+
+# draft
 address_edit_search = Modifica questa ricerca
 
 # draft
@@ -407,6 +416,12 @@ address_folders_first = Cartelle per prime
 
 # draft
 address_folders_first_tip = Elenca le cartelle prima dei file: in questa cartella se ricorda il suo ordinamento, altrimenti in ogni cartella; se disattivato, le ordina insieme
+
+# draft
+address_grid_pack_folders = Mostra affiancati i piccoli gruppi di cartelle
+
+# draft
+address_grid_pack_folders_tip = Lascia che i piccoli gruppi condividano una riga quando si raggruppa per cartella
 
 # draft
 address_hidden_go_tip = Dove vengono elencati i file e le cartelle nascosti, qualunque sia l’ordinamento: in questa cartella se ricorda il suo ordinamento, altrimenti in ogni cartella
@@ -468,6 +483,12 @@ address_largest = più grande
 
 # draft
 address_largest_first = Prima i più grandi
+
+# draft
+address_latest_pages = ultime pagine
+
+# draft
+address_latest_pages_first = Ultime pagine per prime
 
 # draft
 address_layout_member = File in un archivio
@@ -1448,6 +1469,12 @@ commands_grid_fill = Attiva o disattiva le miniature riempite
 
 # draft
 commands_grid_fill_description = Ritaglia le miniature nella griglia perché riempiano il loro riquadro
+
+# draft
+commands_grid_pack_folders = Attiva o disattiva i gruppi di cartelle affiancati
+
+# draft
+commands_grid_pack_folders_description = Lascia che i piccoli gruppi di cartelle condividano una riga della griglia
 
 # draft
 commands_history_menu = Indietro: cronologia…
@@ -3993,6 +4020,12 @@ grid_caption_kind_description = Sotto ogni nome nella griglia, che genere di fil
 grid_caption_kind_title = Genere sotto i nomi
 
 # draft
+grid_caption_matched_description = Sotto ogni nome della griglia, in una ricerca di parole nei file, dove sono state trovate nel documento: la prima pagina, diapositiva o il primo capitolo che le contiene.
+
+# draft
+grid_caption_matched_title = Corrispondenza sotto i nomi
+
+# draft
 grid_caption_modified_description = Sotto ogni nome nella griglia, quando è cambiato l’ultima volta.
 
 # draft
@@ -4949,6 +4982,9 @@ list_column_folder_more = È l’ultima colonna a cedere il posto.
 list_column_kind_description = Mostra che genere di file è ciascuno, ad esempio Immagine o Documento.
 
 # draft
+list_column_matched_description = In una ricerca di parole nei file, mostra dove sono state trovate in ogni documento: la prima pagina, diapositiva o il primo capitolo che le contiene, e in quanti altri ci sono.
+
+# draft
 list_column_modified_description = Mostra quando ogni elemento è cambiato l’ultima volta.
 
 # draft
@@ -5662,6 +5698,9 @@ palette_full_width = Attiva/disattiva lettura a tutta larghezza
 
 # draft
 palette_grid_fill = Attiva/disattiva miniature riempite
+
+# draft
+palette_grid_pack_folders = Attiva o disattiva i gruppi di cartelle affiancati
 
 # draft
 palette_history_menu = Indietro: cronologia…
@@ -8204,6 +8243,15 @@ settings_grid_fill_description = Ritaglia ogni miniatura della griglia in un qua
 settings_grid_fill_description_more = Se disattivato, mostra ogni immagine per intero.
 
 # draft
+settings_grid_pack_folders = Mostra affiancati i piccoli gruppi di cartelle
+
+# draft
+settings_grid_pack_folders_description = Quando la griglia è raggruppata per cartella, mette sulla stessa riga i gruppi vicini che ci stanno.
+
+# draft
+settings_grid_pack_folders_more = Se disattivato, ogni cartella inizia una nuova riga.
+
+# draft
 settings_hidden_look = Aspetto dei file nascosti
 
 # draft
@@ -10151,6 +10199,12 @@ usage_changed = modificato { $when }
 usage_changed_within = Modificato entro
 
 # draft
+usage_clean_up_none = Niente da pulire qui
+
+# draft
+usage_clean_up_tip = Trova sotto il blocco selezionato, o la cartella misurata, ciò che può andare nel cestino: lo esamini prima che qualcosa venga spostato
+
+# draft
 usage_counted_so_far = contato finora: { $said }
 
 # draft
@@ -10562,3 +10616,87 @@ commands_key_inspect_menus = Apri un menu di ciò che è mostrato
 
 # draft
 palette_inspect_menus = Anteprima: apri un menu…
+
+# draft
+commands_forget_remembered = Dimentica una password ricordata
+
+# draft
+commands_forget_remembered_description = Il pulsante Dimentica dell’elenco delle password ricordate, premuto due volte: rimuove dal portachiavi la password del record `id`. Solo per l’utente.
+
+# draft
+commands_remembered = Password ricordate
+
+# draft
+commands_remembered_description = Le password che Skwir conserva nel portachiavi perché l’utente gli ha chiesto di ricordarle, con i nomi che il portachiavi dà loro, raggruppate per ciò che aprono; mai una password
+
+# draft
+commands_unlock_keyring = Sblocca il portachiavi
+
+# draft
+commands_unlock_keyring_description = Sblocca il portachiavi del desktop nella sua finestra, per elencare le password che Skwir vi conserva. Solo per l’utente.
+
+# draft
+records_forget = Dimentica
+
+# draft
+records_forget_confirm = Fai di nuovo clic per dimenticare
+
+# draft
+remembered_column_detail = Nota
+
+# draft
+remembered_column_name = Nome
+
+# draft
+remembered_description = Le password che Skwir conserva nel tuo portachiavi perché gli hai chiesto di ricordarle: di dischi e immagini disco cifrati, casseforti e server.
+
+# draft
+remembered_description_more = Dimentica ne rimuove una dal portachiavi, e Skwir non può recuperarla: ti verrà chiesta la prossima volta che servirà. Chiunque possa aprire il tuo portachiavi può leggere ciò che conserva.
+
+# draft
+remembered_keyring = Portachiavi
+
+# draft
+remembered_locked = Il tuo portachiavi è bloccato: sbloccalo per vedere le password che Skwir vi conserva.
+
+# draft
+remembered_not_forgotten = La password non è stata dimenticata: { $error }
+
+# draft
+remembered_not_in_keyring = Non è più nel tuo portachiavi
+
+# draft
+remembered_not_unlocked = Il portachiavi non è stato sbloccato: { $error }
+
+# draft
+remembered_note = Gli agenti possono chiedere di dimenticarne una: rispondi a ogni richiesta nella finestra. Una password conservata da un altro programma (una ricordata da Nautilus) non è elencata, e Skwir non la dimentica mai.
+
+# draft
+remembered_reading = Lettura del portachiavi…
+
+# draft
+remembered_title = Password ricordate
+
+# draft
+remembered_unlock = Sblocca il portachiavi
+
+# draft
+remembered_unnamed = Senza nome
+
+# draft
+remembered_unread = Il tuo portachiavi non ha risposto: { $error }
+
+# draft
+review_forget = Dimentica
+
+# draft
+review_forget_asks = Nulla viene dimenticato finché non rispondi.
+
+# draft
+review_forget_cancelled = Annullato: nulla è stato dimenticato
+
+# draft
+review_forget_hint = Invio la dimentica, Esc annulla
+
+# draft
+review_forget_stopped_waiting = Ha smesso di attendere: nulla è stato dimenticato

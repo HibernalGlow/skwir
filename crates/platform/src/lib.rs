@@ -96,6 +96,7 @@ pub mod machine;
 pub mod magick;
 pub mod math;
 pub mod media;
+pub mod media_job;
 pub mod mime;
 pub mod model;
 pub mod mp4;
@@ -108,6 +109,7 @@ pub mod package;
 pub mod packaged;
 #[cfg(feature = "packs")]
 pub mod packs;
+pub mod pandoc;
 pub mod picture;
 pub mod places;
 mod png_rows;
@@ -136,6 +138,9 @@ pub mod system_icons;
 #[cfg(any(windows, target_os = "macos", test))]
 pub mod system_index;
 pub mod system_thumbs;
+// Which terminal a free desktop's user chose (#60).
+#[cfg(target_os = "linux")]
+mod terminals;
 pub mod thumb_providers;
 pub mod thumbnails;
 mod tiff_chunks;
@@ -159,3 +164,4 @@ pub mod text_rows;
 
 pub mod apps;
 pub mod archive;
+pub mod convert_job;

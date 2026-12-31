@@ -12,7 +12,7 @@ use crate::theme::Chosen;
 use crate::theme::Theme;
 use crate::thumbs::ThumbView;
 use crate::views::arriving::PillOn;
-use crate::views::grid::{self, Caption, GridView, covers::VisibleCovers};
+use crate::views::grid::{self, Caption, GridView};
 
 const MAX_NAME_LINES: u8 = 2;
 
@@ -158,7 +158,6 @@ pub(super) struct Card {
 
 fn card_picture(
     shell: &mut Shell,
-    covers: &VisibleCovers,
     look: &crate::views::entry::Look,
     metrics: CardMetrics,
     theme: &Theme,
@@ -172,14 +171,19 @@ fn card_picture(
         .and_then(|pane| pane.drawn_entry(look.id))
         .map(|entry| (grid::mosaic_of(entry), grid::matched_cover_of(entry)))
         .unwrap_or_default();
-    let thumb = if look.is_dir {
-        ThumbView::Unavailable
+    let thumb = match shell.thumb_or_cover(look.id, metrics.thumb_size) {
+        ThumbView::Pending if look.is_dir => ThumbView::Unavailable,
+        thumb => thumb,
+    };
+    let cover = look.is_dir && matches!(thumb, ThumbView::Ready(_));
+    let side = if cover {
+        pic_size - 2. * grid::COVER_FRAME
     } else {
-        shell.thumb(look.id, metrics.thumb_size)
+        pic_size
     };
     let fallback: AnyElement = match thumb {
         ThumbView::Ready(thumb) => div()
-            .size(px(pic_size))
+            .size(px(side))
             .flex_none()
             .overflow_hidden()
             .rounded_sm()
@@ -205,23 +209,15 @@ fn card_picture(
             theme,
         ),
     };
-    let pictures = if pictures.is_empty() && look.is_dir && look.place.is_none() {
-        covers.pictures(look.id)
+    let fallback = if cover {
+        grid::covered(fallback, &look.icon, pic_size, look.on_selection(), theme)
     } else {
-        pictures
+        fallback
     };
     let inner = match &look.place {
         Some((_, Some(color))) if !pictures.is_empty() => {
             grid::mosaic(shell, pictures, pic_size, metrics.thumb_size, *color, theme)
         }
-        None if look.is_dir && !pictures.is_empty() => grid::folder_cover(
-            shell,
-            pictures,
-            pic_size,
-            metrics.thumb_size,
-            theme,
-            fallback,
-        ),
         None if !look.is_dir && matched_cover.is_some() => grid::archive_match_cover(
             shell,
             matched_cover.unwrap(),
@@ -237,13 +233,8 @@ fn card_picture(
 
 /// Render a card in either `Compact` (left thumbnail, right text) or `Gallery`
 /// (large top thumbnail, text below) layout.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "card rendering passes shell, cover cache, card data, seat, style, metrics, theme, and GPUI context"
-)]
 pub(super) fn card_element(
     shell: &mut Shell,
-    covers: &VisibleCovers,
     card: &Card,
     seat: crate::views::entry::Seat,
     captions: Option<&[Caption]>,
@@ -256,7 +247,6 @@ pub(super) fn card_element(
         if let Some(captions) = captions {
             grid::tile(
                 shell,
-                covers,
                 theme,
                 &card.row,
                 metrics.pic_size as u32,
@@ -266,7 +256,7 @@ pub(super) fn card_element(
             )
         } else {
             let scale = crate::views::list::files_scale(theme);
-            let picture = card_picture(shell, covers, look, metrics, theme);
+            let picture = card_picture(shell, look, metrics, theme);
             let act = card
                 .ix
                 .map(|_| Shell::tag_act(shell.pane, Some(look.id), false, cx));

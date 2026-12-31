@@ -26,8 +26,6 @@
 //! the same lines, said or blank, so its height is still its name's and
 //! the captions', never what its metadata holds.
 
-pub(crate) mod covers;
-
 use crate::sides::Sides;
 use crate::sizes::TextSizes;
 use std::collections::HashMap;
@@ -42,7 +40,9 @@ use skwir_core::words;
 use skwir_core::words::Words;
 
 use crate::elements::uniform_grid::{
-    GridGroups, HeadingAt, TileHeights, UniformGridScrollHandle, math::Top, uniform_grid,
+    GridGroups, HeadingAt, TileHeights, UniformGridScrollHandle,
+    math::{Over, Top},
+    uniform_grid,
 };
 use crate::elements::zoom_wheel::{self, Zoomed};
 use crate::icons;
@@ -149,6 +149,10 @@ impl CaptionSpec {
                 grid_caption_owner_title = "Owner under names",
                 note = "A setting's name: whether each tile of the grid says this under its name."
             ),
+            Caption::Detail(Detail::Matched) => words!(
+                grid_caption_matched_title = "Where it matched under names",
+                note = "A setting's name: whether each tile of the grid says under its name where a search for words found them in it (Page 87)."
+            ),
             Caption::Detail(Detail::Vcs) => words!(
                 grid_caption_vcs_title = "Git state under names",
                 note = "A setting's name: whether each tile of the grid says this under its name."
@@ -220,6 +224,10 @@ impl CaptionSpec {
                 grid_caption_owner_description = "Under each name in the grid, who owns it.",
                 note = "A setting's description: whether each tile of the grid says this under its name."
             ),
+            Caption::Detail(Detail::Matched) => words!(
+                grid_caption_matched_description = "Under each name in the grid, in a search for words in files, where in the document they were found: its first page, slide or chapter that holds them.",
+                note = "A setting's description: whether each tile of the grid says this under its name."
+            ),
             Caption::Detail(Detail::Vcs) => words!(
                 grid_caption_vcs_description = "Under each name in the grid, what Git says of it in a repository: changed, staged, new, in conflict or ignored.",
                 note = "A setting's description: whether each tile of the grid says this under its name. Git is a program's name."
@@ -254,6 +262,10 @@ pub const CAPTIONS: [CaptionSpec; 1 + crate::views::list::DETAILS] = [
     CaptionSpec {
         caption: Caption::Detail(Detail::Folder),
         setting: "ui.grid_caption_folder",
+    },
+    CaptionSpec {
+        caption: Caption::Detail(Detail::Matched),
+        setting: "ui.grid_caption_matched",
     },
     CaptionSpec {
         caption: Caption::Detail(Detail::Deleted),
@@ -353,7 +365,6 @@ impl Shell {
 
 #[derive(Default)]
 pub struct GridView {
-    covers: Rc<std::cell::RefCell<covers::VisibleCovers>>,
     scroll: UniformGridScrollHandle,
     /// Lines each name needs, in sorted order.
     lines: Rc<[u8]>,
@@ -754,12 +765,51 @@ fn shown_name(
     .unwrap_or(name)
 }
 
+/// How much of a folder's tile its cover's frame takes on each side: its
+/// padding and its border.
+pub(super) const COVER_FRAME: f32 = 3.;
+
+/// A folder's cover (ADR-177) as its tile draws it: in a neutral frame,
+/// the folder's icon small at its corner, so it is never taken for a
+/// picture file.
+pub(super) fn covered(
+    picture: AnyElement,
+    icon: &crate::icons::Found,
+    zoom: f32,
+    chosen: bool,
+    theme: &Theme,
+) -> AnyElement {
+    let mark = (zoom * 0.22).round().max(16.);
+    div()
+        .relative()
+        .flex_none()
+        .p(px(COVER_FRAME - 1.))
+        .rounded_md()
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.placeholder)
+        .child(picture)
+        .child(
+            div()
+                .absolute()
+                .right(px(0.))
+                .bottom(px(0.))
+                .child(icons::entry_picture(
+                    icon,
+                    true,
+                    mark,
+                    icons::Mark::None,
+                    chosen,
+                    theme,
+                )),
+        )
+        .into_any_element()
+}
+
 /// A tile: `group` says what a screen reader hears of its group where it
 /// is the group's first (`groups::said`).
-#[allow(clippy::too_many_arguments)]
 fn cell(
     shell: &mut Shell,
-    covers: &covers::VisibleCovers,
     theme: &Theme,
     row: &RowData,
     lines: u8,
@@ -767,7 +817,7 @@ fn cell(
     group: Option<String>,
     cx: &mut Context<Shell>,
 ) -> AnyElement {
-    let el = tile(shell, covers, theme, row, shell.zoom, lines, captions, cx);
+    let el = tile(shell, theme, row, shell.zoom, lines, captions, cx);
     let seat = crate::views::entry::Seat {
         index: row.ix,
         tree: None,
@@ -777,10 +827,8 @@ fn cell(
 }
 
 /// Shared tile contents. Swimlanes supply their own zoom and selection seat.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn tile(
     shell: &mut Shell,
-    covers: &covers::VisibleCovers,
     theme: &Theme,
     row: &RowData,
     zoom: u32,
@@ -808,16 +856,24 @@ pub(super) fn tile(
     } else {
         ThumbSize::Normal
     };
-    let thumb = if look.is_dir {
-        ThumbView::Unavailable
-    } else {
-        shell.thumb(id, size)
+    let thumb = match shell.thumb_or_cover(id, size) {
+        // A folder's cover on its way: its icon meanwhile, never a box.
+        ThumbView::Pending if look.is_dir => ThumbView::Unavailable,
+        thumb => thumb,
     };
     let icon_px = GridView::icon(zoom).0;
+    // A folder's cover is framed (`covered`): its picture is smaller by
+    // the frame, so the tile keeps its size.
+    let framed = if look.is_dir {
+        zoom as f32 - 2. * COVER_FRAME
+    } else {
+        zoom as f32
+    };
+    let cover = look.is_dir && matches!(thumb, ThumbView::Ready(_));
     let picture: AnyElement = match thumb {
         // Cover scales the picture past its box and leaves the clipping to us.
         ThumbView::Ready(thumb) if fill => div()
-            .size(px(zoom as f32))
+            .size(px(framed))
             .overflow_hidden()
             .child(
                 thumb
@@ -830,7 +886,7 @@ pub(super) fn tile(
             let own = thumb.image.size(0);
             let (width, height) = fitted(
                 (own.width.0.max(1) as f32, own.height.0.max(1) as f32),
-                zoom as f32,
+                framed,
             );
             thumb
                 .img(theme)
@@ -855,20 +911,15 @@ pub(super) fn tile(
             theme,
         ),
     };
-    let pictures = if pictures.is_empty() && look.is_dir && look.place.is_none() {
-        covers.pictures(id)
+    let picture = if cover {
+        covered(picture, &look.icon, zoom as f32, look.on_selection(), theme)
     } else {
-        pictures
+        picture
     };
-    // A place with pictures (a tag's) shows a few of them; a normal folder
-    // with a discovered cover shows it in a neutral frame and falls back to
-    // its folder icon if thumbnailing is unavailable.
+    // A place with pictures (a tag's) shows a few of them.
     let picture = match &look.place {
         Some((_, Some(color))) if !pictures.is_empty() => {
             mosaic(shell, pictures, zoom as f32, size, *color, theme)
-        }
-        None if look.is_dir && !pictures.is_empty() => {
-            folder_cover(shell, pictures, zoom as f32, size, theme, picture)
         }
         None if !look.is_dir && matched_cover.is_some() => archive_match_cover(
             shell,
@@ -1168,20 +1219,21 @@ pub(crate) fn mosaic_of(
     let Some(Value::List(items)) = e.metadata.value(skwir_core::entry::keys::PLACE_PICTURES) else {
         return Vec::new();
     };
-    items
-        .iter()
-        .filter_map(|item| {
-            let Value::List(parts) = item else {
-                return None;
-            };
-            let [path, dev, ino, modified] = parts.as_slice() else {
-                return None;
-            };
-            let id = skwir_core::FileId::new(dev.as_u64()?, ino.as_u64()?);
-            let path = std::path::PathBuf::from(path.as_str()?);
-            Some((skwir_core::op::EntryRef::new(id, path), modified.as_time()))
-        })
-        .collect()
+    items.iter().filter_map(picture_ref).collect()
+}
+
+fn picture_ref(
+    item: &skwir_core::Value,
+) -> Option<(skwir_core::op::EntryRef, Option<std::time::SystemTime>)> {
+    let skwir_core::Value::List(parts) = item else {
+        return None;
+    };
+    let [path, dev, ino, modified] = parts.as_slice() else {
+        return None;
+    };
+    let id = skwir_core::FileId::new(dev.as_u64()?, ino.as_u64()?);
+    let path = std::path::PathBuf::from(path.as_str()?);
+    Some((skwir_core::op::EntryRef::new(id, path), modified.as_time()))
 }
 
 /// A place's pictures on its tile, as a thumbnail fills a box: one alone,
@@ -1255,85 +1307,27 @@ pub(crate) fn mosaic(
         .into_any_element()
 }
 
-/// A normal folder's cover on its tile: the first discovered picture drawn
-/// through `Shell::thumb_of` at its natural aspect ratio inside a neutral
-/// border frame so a folder stays visually distinct from loose image files,
-/// falling back to its folder icon when no thumbnail is available.
-pub(crate) fn folder_cover(
-    shell: &mut Shell,
-    pictures: Vec<(skwir_core::op::EntryRef, Option<std::time::SystemTime>)>,
-    side: f32,
-    quality: ThumbSize,
-    theme: &Theme,
-    fallback: AnyElement,
-) -> AnyElement {
-    const FRAME: f32 = 3.;
-    let Some((entry, mtime)) = pictures.into_iter().next() else {
-        return fallback;
-    };
-    let inner = (side - 2. * FRAME).max(1.);
-    match shell.thumb_of(entry, mtime, quality) {
-        ThumbView::Ready(thumb) => {
-            let own = thumb.image.size(0);
-            let (width, height) = fitted(
-                (own.width.0.max(1) as f32, own.height.0.max(1) as f32),
-                inner,
-            );
-            div()
-                .p(px(FRAME - 1.))
-                .rounded_md()
-                .border_1()
-                .border_color(theme.border)
-                .bg(theme.surface)
-                .child(
-                    thumb
-                        .img(theme)
-                        .w(px(width))
-                        .h(px(height))
-                        .object_fit(gpui::ObjectFit::Contain)
-                        .rounded_sm(),
-                )
-        }
-        ThumbView::Pending => div()
-            .size(px(side * 0.6))
-            .rounded_md()
-            .bg(theme.placeholder),
-        ThumbView::Unavailable => return fallback,
-    }
-    .into_any_element()
-}
-
 pub(crate) struct MatchedCover {
     entry: skwir_core::op::EntryRef,
     mtime: Option<std::time::SystemTime>,
-    page_num: u64,
-    hit_count: u64,
+    hit: skwir_core::fields::Matched,
 }
 
-/// Ephemeral matched-page cover attached by `skwir-plugin-search-pool`
-/// (`search_pool.matched_cover`): `[Text(path), UInt(dev), UInt(ino), Time(mtime), UInt(page_num), UInt(hit_count)]`.
+/// A match may have a page picture in addition to its ordinary thumbnail.
 pub(crate) fn matched_cover_of(e: &skwir_core::Entry) -> Option<MatchedCover> {
-    use skwir_core::Value;
-    let Value::List(parts) = e.metadata.value("search_pool.matched_cover")? else {
-        return None;
-    };
-    let [path, dev, ino, modified, page_num, hit_count] = parts.as_slice() else {
-        return None;
-    };
-    let id = skwir_core::FileId::new(dev.as_u64()?, ino.as_u64()?);
-    let path = std::path::PathBuf::from(path.as_str()?);
+    let picture = e.metadata.value(skwir_core::entry::keys::MATCHED_PICTURE)?;
+    let (entry, mtime) = picture_ref(picture)?;
     Some(MatchedCover {
-        entry: skwir_core::op::EntryRef::new(id, path),
-        mtime: modified.as_time(),
-        page_num: page_num.as_u64()?,
-        hit_count: hit_count.as_u64()?,
+        entry,
+        mtime,
+        hit: skwir_core::fields::Matched::of(&e.metadata)?,
     })
 }
 
 /// An archive's temporary matched-page cover in search pool results: the
 /// archive's original cover stays stacked underneath (slightly offset and
 /// dimmed), while the first matched inner page sits on top with an accent
-/// frame and a compact page badge (`P.87` or `P.87 +2`).
+/// frame and the matched page (ADR-178).
 pub(crate) fn archive_match_cover(
     shell: &mut Shell,
     matched: MatchedCover,
@@ -1346,11 +1340,6 @@ pub(crate) fn archive_match_cover(
     let back_side = (side * 0.78).max(1.);
     let front_side = (side * 0.86).max(1.);
     let inner = (front_side - 2. * FRAME).max(1.);
-    let badge = if matched.hit_count > 1 {
-        format!("P.{} +{}", matched.page_num, matched.hit_count - 1)
-    } else {
-        format!("P.{}", matched.page_num)
-    };
     let front = match shell.thumb_of(matched.entry, matched.mtime, quality) {
         ThumbView::Ready(thumb) => {
             let own = thumb.image.size(0);
@@ -1384,7 +1373,7 @@ pub(crate) fn archive_match_cover(
                         .bg(theme.accent)
                         .text_color(theme.on_accent)
                         .text_small()
-                        .child(badge),
+                        .child(matched.hit.words().say()),
                 )
         }
         ThumbView::Pending => div()
@@ -1487,14 +1476,12 @@ fn grid_groups(
                 scale,
                 &theme,
             ));
-            // Keep the full path for speech, the tooltip and all actions.
-            // A shared heading needs the leaf at the front, where it fits.
+            // The whole heading is what is heard and in the tooltip; one
+            // sharing its line says the group's short words (a folder's own
+            // name), as the group gives them.
             let label = groups::label(span);
             let title = if layout.shared {
-                std::path::Path::new(label.as_ref())
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .map_or_else(|| label.clone(), std::sync::Arc::from)
+                groups::short_label(span)
             } else {
                 label.clone()
             };
@@ -1555,6 +1542,11 @@ impl PaneView for GridView {
 
     fn draws_headings(&self) -> bool {
         true
+    }
+
+    #[cfg(test)]
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
     }
 
     fn render(&mut self, shell: &mut Shell, _: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
@@ -1621,7 +1613,6 @@ impl PaneView for GridView {
             }
         };
         let drawn = rows.clone();
-        let covers = self.covers.clone();
         let render = cx.processor(
             move |this: &mut Shell, (range, cols): (Range<usize>, usize), _, cx| {
                 this.with_pane(pane, |this| {
@@ -1635,8 +1626,6 @@ impl PaneView for GridView {
                         .filter_map(|ix| this.ui().list.sorted.get(ix).copied())
                         .collect();
                     // Metadata for the whole visible range in one request.
-                    let mut covers = covers.borrow_mut();
-                    covers.sync(this, &ids);
                     this.request_hydrate(ids);
                     // What every tile shows, and the details its captions
                     // say, read as the list reads its rows.
@@ -1663,16 +1652,9 @@ impl PaneView for GridView {
                             let lines = lines.get(tile).copied().unwrap_or(1);
                             match drawn.at_tile(tile) {
                                 Some(Tile::Entry(ix)) => match rows.next_if(|row| row.ix == ix) {
-                                    Some(row) => cell(
-                                        this,
-                                        &covers,
-                                        &theme,
-                                        row,
-                                        lines,
-                                        &said,
-                                        first_of(ix),
-                                        cx,
-                                    ),
+                                    Some(row) => {
+                                        cell(this, &theme, row, lines, &said, first_of(ix), cx)
+                                    }
                                     None => div().into_any_element(),
                                 },
                                 Some(Tile::Arriving(i)) => {
@@ -1838,10 +1820,52 @@ impl PaneView for GridView {
                 if !rows.folded(n) {
                     return tile(shell, spans[n].start, window, cx);
                 }
+                // Folded on a line groups share: what is under the line in
+                // its column, as from a tile there.
+                let slots = self.scroll.slots();
+                if let Some(d) = rows.drawn_of(n)
+                    && slots.peers(d).len() > 1
+                {
+                    if let Some(to) = under_line(&rows, &slots, d, slots.heading_column(d)) {
+                        self.stop_on(shell, to, cx);
+                    }
+                    return true;
+                }
                 if n + 1 < spans.len() {
                     self.stop_on(shell, n + 1, cx);
                 }
                 true
+            }
+            // On a line groups share, what is drawn over the heading in its
+            // column: a tile, or a heading whose group draws none.
+            (Nav::Up, Some(n))
+                if rows
+                    .drawn_of(n)
+                    .is_some_and(|d| self.scroll.slots().peers(d).len() > 1) =>
+            {
+                let slots = self.scroll.slots();
+                let over = rows.drawn_of(n).and_then(|d| slots.over_heading(d));
+                match over {
+                    Some(Over::Tile(mut at)) => loop {
+                        match self.drawn.at_tile(at) {
+                            Some(Tile::Entry(position)) => {
+                                return tile(shell, position, window, cx);
+                            }
+                            Some(Tile::Arriving(_)) => match slots.above(at) {
+                                Some(up) => at = up,
+                                None => return true,
+                            },
+                            None => return true,
+                        }
+                    },
+                    Some(Over::Heading(d)) => {
+                        if let Some(groups::Drawn::Group(g)) = rows.drawn().get(d) {
+                            self.stop_on(shell, *g, cx);
+                        }
+                        true
+                    }
+                    None => true,
+                }
             }
             (Nav::Up, Some(n)) => {
                 // Skip siblings on this same heading line, including
@@ -1944,18 +1968,10 @@ impl PaneView for GridView {
                         return false;
                     };
                     let col = slots.column_of(rows.tile_of(ix));
-                    let start = slots.peers(drawn).end.min(rows.drawn().len());
-                    let Some((offset, &groups::Drawn::Group(first))) = rows.drawn()[start..]
-                        .iter()
-                        .enumerate()
-                        .find(|(_, d)| matches!(d, groups::Drawn::Group(_)))
-                    else {
+                    let Some(to) = under_line(&rows, &slots, drawn, col) else {
                         return false;
                     };
-                    match rows.drawn().get(slots.at_column(start + offset, col)) {
-                        Some(groups::Drawn::Group(g)) => *g,
-                        _ => first,
-                    }
+                    to
                 };
                 if to < spans.len() {
                     self.stop_on(shell, to, cx);
@@ -1969,11 +1985,35 @@ impl PaneView for GridView {
     }
 
     fn reset(&mut self) {
-        self.covers = Default::default();
         self.folds_at = None;
         self.among = None;
         self.scroll.scroll_to_item_strict(0);
     }
+}
+
+/// The pane's group whose heading is under the line of drawn group
+/// `drawn` in column `col`: on the next line, the group whose heading
+/// stands over that column, else its first. None past the last line.
+fn under_line(
+    rows: &groups::RowMap,
+    slots: &crate::elements::uniform_grid::math::Slots,
+    drawn: usize,
+    col: usize,
+) -> Option<usize> {
+    let start = slots.peers(drawn).end.min(rows.drawn().len());
+    let (offset, &groups::Drawn::Group(first)) = rows.drawn()[start..]
+        .iter()
+        .enumerate()
+        .find(|(_, d)| matches!(d, groups::Drawn::Group(_)))?
+    else {
+        return None;
+    };
+    Some(
+        match rows.drawn().get(slots.at_column(start + offset, col)) {
+            Some(groups::Drawn::Group(g)) => *g,
+            _ => first,
+        },
+    )
 }
 
 #[cfg(test)]
@@ -2040,6 +2080,37 @@ mod tests {
     }
 
     #[test]
+    fn a_page_picture_needs_a_match_and_takes_its_page_from_the_hit() {
+        use skwir_core::entry::keys;
+        use skwir_core::fields::{Matched, Part};
+        use skwir_core::{Entry, EntryKind, Provenance, Value};
+        let mut entry = Entry::new(EntryId::UNKNOWN, "pages.cbz", EntryKind::File);
+        let meta = &mut entry.metadata;
+        meta.set(
+            keys::MATCHED_PICTURE,
+            Value::List(vec![
+                Value::Text("page.png".into()),
+                Value::UInt(1),
+                Value::UInt(2),
+                Value::Time(std::time::SystemTime::UNIX_EPOCH),
+            ]),
+            Provenance::Filesystem,
+        );
+        assert!(super::matched_cover_of(&entry).is_none());
+        let hit = Matched {
+            part: 7,
+            parts: 3,
+            kind: Part::Page,
+        };
+        entry
+            .metadata
+            .set(keys::MATCHED, hit.value(), Provenance::Filesystem);
+        let cover = super::matched_cover_of(&entry).unwrap();
+        assert_eq!(cover.hit, hit);
+        assert_eq!(cover.entry.path, std::path::Path::new("page.png"));
+    }
+
+    #[test]
     fn a_thumbnail_fits_its_box_whatever_its_shape() {
         // A normal thumbnail (128 px) at the 96 px step: a portrait is as
         // tall as the box, never taller, a landscape as wide.
@@ -2050,5 +2121,224 @@ mod tests {
         assert_eq!(fitted((43., 128.), 64.), (21.5, 64.));
         // A picture smaller than the box stays its size.
         assert_eq!(fitted((40., 60.), 128.), (40., 60.));
+    }
+
+    /// The files of the packing test: groups of 20, 1, 2, 1 and 20 tiles
+    /// by the first letter of their names.
+    #[cfg(target_os = "linux")]
+    fn packed_names() -> Vec<String> {
+        let mut names = Vec::new();
+        for (letter, count) in [('a', 20), ('b', 1), ('c', 2), ('d', 1), ('e', 20)] {
+            names.extend((0..count).map(|i| format!("{letter}{i:02}.txt")));
+        }
+        names
+    }
+
+    /// A pinch over the grid sizes its tiles a step at a time, as Ctrl
+    /// and the wheel do (issue 59): a quarter wider is a step larger, a
+    /// fifth narrower a step smaller, a pinch held still none.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_pinch_sizes_the_tiles() {
+        use crate::menu::tests::{ShellWindow, draw, on_shell, pointer, with_shell_files};
+        use gpui::{AppContext as _, PinchEvent, PlatformInput, TouchPhase, point, px};
+
+        fn pinch(shell: ShellWindow, phase: TouchPhase, delta: f32, cx: &mut gpui::AsyncApp) {
+            cx.update(|cx| {
+                cx.update_window(shell.into(), |_, window, cx| {
+                    window.dispatch_event(
+                        PlatformInput::Pinch(PinchEvent {
+                            position: point(px(600.), px(400.)),
+                            delta,
+                            modifiers: gpui::Modifiers::default(),
+                            phase,
+                        }),
+                        cx,
+                    );
+                })
+                .expect("the window is up");
+            });
+        }
+
+        with_shell_files(&["a.png", "b.png", "c.png"], async move |shell, cx| {
+            on_shell(shell, cx, |shell, window, cx| {
+                shell.run("ui.view", serde_json::json!({ "id": "grid" }), window, cx);
+            });
+            draw(shell, cx);
+            pointer(shell, point(px(600.), px(400.)), false, cx);
+            draw(shell, cx);
+            let zoom = |shell: ShellWindow, cx: &mut gpui::AsyncApp| {
+                on_shell(shell, cx, |shell, _, _| shell.zoom)
+            };
+            assert_eq!(zoom(shell, cx), super::DEFAULT_ZOOM);
+            pinch(shell, TouchPhase::Started, 0., cx);
+            pinch(shell, TouchPhase::Moved, 0.1, cx);
+            assert_eq!(zoom(shell, cx), super::DEFAULT_ZOOM, "not yet a quarter");
+            pinch(shell, TouchPhase::Moved, 0.15, cx);
+            assert_eq!(zoom(shell, cx), 192, "a quarter wider in all");
+            pinch(shell, TouchPhase::Ended, 0., cx);
+            draw(shell, cx);
+            pinch(shell, TouchPhase::Started, 0., cx);
+            pinch(shell, TouchPhase::Moved, -0.21, cx);
+            assert_eq!(zoom(shell, cx), super::DEFAULT_ZOOM, "a fifth narrower");
+        });
+    }
+
+    /// Grouped by Folder with small groups side by side (#70), the arrows
+    /// keep to the lines drawn: Down from a group's last row stops on the
+    /// heading under its column on a shared line, Up from a heading there
+    /// goes to the tile above it; a group folded among them keeps its
+    /// columns, the keys on its heading, Down from it going past the line
+    /// and Up to the tile over it; a page goes on from one.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn the_keys_follow_groups_sharing_a_line() {
+        use crate::menu::tests::{ShellWindow, draw, on_shell, press, with_shell_files};
+        use skwir_core::grouping::{Group, Keys, Of};
+        use skwir_core::location::SortKey;
+
+        // A grouping by Folder of the test's own, by the names' first
+        // letter: the query plugin's is no dependency of the window's.
+        let groups: std::collections::HashMap<char, Arc<Group>> = "abcde"
+            .chars()
+            .map(|letter| {
+                let mut group = Group::new(1, &format!("~/photos/{letter}"));
+                group.short = Some(Arc::from(letter.to_string()));
+                (letter, Arc::new(group))
+            })
+            .collect();
+        let groups = Arc::new(groups);
+        let names = packed_names();
+        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        with_shell_files(&refs, async move |shell, cx| {
+            on_shell(shell, cx, |shell, window, cx| {
+                let groups = Arc::clone(&groups);
+                let sorter = skwir_core::registry::Sorter {
+                    keys: Arc::new(move |sort, group| {
+                        (group == Some(SortKey::Folder)).then(|| {
+                            let mut keys = Keys::new(sort, group);
+                            let groups = Arc::clone(&groups);
+                            keys.group = Some(Arc::new(move |of: &Of<'_>| {
+                                let first = of.entry.name.to_string_lossy().chars().next();
+                                Arc::clone(&groups[&first.unwrap()])
+                            }));
+                            keys
+                        })
+                    }),
+                };
+                shell.app.registry.sorters.add("test", sorter);
+                // The switch is read back from the settings, as the
+                // program declares them.
+                crate::settings::declare(&shell.app);
+                shell.run("ui.view", serde_json::json!({ "id": "grid" }), window, cx);
+                shell.run("group", serde_json::json!({ "by": "folder" }), window, cx);
+                shell.run("ui.grid_pack_folders", serde_json::json!({}), window, cx);
+            });
+            let slots = |shell: ShellWindow, cx: &mut gpui::AsyncApp| {
+                on_shell(shell, cx, |shell, _, _| {
+                    shell
+                        .with_view(|view, _| {
+                            view.as_any()
+                                .and_then(|any| any.downcast_ref::<super::GridView>())
+                                .map(|grid| grid.scroll.slots())
+                        })
+                        .flatten()
+                })
+            };
+            // The order is made on a worker, then laid out as drawn.
+            let mut laid = None;
+            for _ in 0..200 {
+                draw(shell, cx);
+                let grouped = on_shell(shell, cx, |shell, _, _| shell.ui().list.rows.spans().len());
+                if grouped == 5
+                    && let Some(s) = slots(shell, cx).filter(|s| s.rows() > 0)
+                {
+                    laid = Some(s);
+                    break;
+                }
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(20))
+                    .await;
+            }
+            let laid = laid.expect("grouped and laid out");
+            let cols = laid.columns.cols;
+            assert!(cols >= 4, "room for the small groups: {cols} columns");
+            assert_eq!(laid.peers(1), 1..4, "b, c and d share a line");
+            assert_eq!(laid.peers(0), 0..1);
+            assert_eq!(laid.peers(4), 4..5, "e is too large to join them");
+
+            let (b, c, d) = (20, 21, 23);
+            let last_row = (19 / cols) * cols;
+            let to = |shell: ShellWindow, ix: usize, cx: &mut gpui::AsyncApp| {
+                on_shell(shell, cx, |shell, window, cx| {
+                    shell.cursor_to(ix as isize, crate::list::Step::Select, window, cx);
+                });
+                draw(shell, cx);
+            };
+            let key = |shell: ShellWindow, key: &'static str, cx: &mut gpui::AsyncApp| {
+                press(shell, key, cx);
+                draw(shell, cx);
+                on_shell(shell, cx, |shell, _, _| {
+                    (shell.heading_stop(), shell.cursor_index())
+                })
+            };
+
+            // Down from a's last row: the heading under each column.
+            to(shell, last_row, cx);
+            assert_eq!(key(shell, "down", cx).0, Some(1), "column 0: b's heading");
+            to(shell, last_row + 1, cx);
+            assert_eq!(key(shell, "down", cx).0, Some(2), "column 1: c's heading");
+            // From c's heading, its first tile; Up from it, its heading.
+            assert_eq!(key(shell, "down", cx), (None, Some(c)));
+            assert_eq!(key(shell, "up", cx).0, Some(2));
+            // Up from a heading on the shared line: the tile above it.
+            assert_eq!(
+                key(shell, "up", cx),
+                (None, Some(last_row + 1)),
+                "the tile of a above c"
+            );
+            to(shell, b, cx);
+            assert_eq!(key(shell, "up", cx).0, Some(1));
+            assert_eq!(key(shell, "up", cx), (None, Some(last_row)));
+
+            // c folded: it keeps its place on the line, nothing under it,
+            // and the keys stay on its heading.
+            to(shell, c, cx);
+            assert_eq!(key(shell, "up", cx).0, Some(2));
+            let open = slots(shell, cx).unwrap();
+            assert_eq!(key(shell, "left", cx).0, Some(2), "folded, the keys on it");
+            let folded = slots(shell, cx).unwrap();
+            assert_eq!(folded.peers(1), 1..4, "the line still shared");
+            for group in 1..4 {
+                assert_eq!(folded.heading_rect(group), open.heading_rect(group));
+            }
+            // Down from it: past the line, e's heading; Up from there, the
+            // tile over its column, b's.
+            assert_eq!(key(shell, "down", cx).0, Some(4), "past the line");
+            assert_eq!(key(shell, "up", cx), (None, Some(b)));
+            // Down from a's row over c: onto c, folded; Up, the tile over it.
+            to(shell, last_row + 1, cx);
+            assert_eq!(key(shell, "down", cx).0, Some(2));
+            assert_eq!(key(shell, "up", cx), (None, Some(last_row + 1)));
+            to(shell, last_row + 1, cx);
+            assert_eq!(key(shell, "down", cx).0, Some(2));
+            assert_eq!(key(shell, "right", cx).0, Some(2), "opened again");
+            assert_eq!(slots(shell, cx).unwrap(), open, "as it was");
+
+            // A page from a heading on the shared line goes on from there.
+            to(shell, d, cx);
+            assert_eq!(key(shell, "up", cx).0, Some(3));
+            let (stop, down) = key(shell, "pagedown", cx);
+            assert_eq!(stop, None);
+            assert!(down.unwrap() >= d, "a page down from d's heading: {down:?}");
+            to(shell, d, cx);
+            key(shell, "up", cx);
+            let (stop, up) = key(shell, "pageup", cx);
+            assert_eq!(stop, None);
+            assert!(
+                up.unwrap() < b,
+                "a page up goes above the shared line: {up:?}"
+            );
+        });
     }
 }

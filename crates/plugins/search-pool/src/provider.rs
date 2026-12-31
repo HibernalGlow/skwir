@@ -437,6 +437,7 @@ impl LocationProvider for Provider {
             toggles: Vec::new(),
             holds_places: false,
             one_folder: false,
+            matches: true,
         })
     }
 

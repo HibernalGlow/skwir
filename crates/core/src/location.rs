@@ -991,6 +991,9 @@ pub struct Trail {
     /// What it lists is in one folder (a trashed folder's files): the list
     /// has no Folder column, which says where files from many are.
     pub one_folder: bool,
+    /// Its entries say where a search's terms matched in them
+    /// (`keys::MATCHED`, ADR-178): the Matched detail applies.
+    pub matches: bool,
 }
 
 /// What a location says when it lists nothing
@@ -1370,6 +1373,11 @@ pub enum SortKey {
     /// (`LocationProvider::order`). Not among `ALL`: what no search
     /// ranked has no score, so no menu offers it elsewhere.
     Score,
+    /// Where a search's `content:` term matched in a document's text
+    /// (`keys::MATCHED`, ADR-178), the earliest part first, then the most
+    /// parts matched. Not among `ALL`: offered where a search says its
+    /// hits note it (`Trail::matches`).
+    Matched,
 }
 
 impl SortKey {
@@ -1583,6 +1591,10 @@ impl SortKey {
                 sort_title_score = "Relevance",
                 note = "A sort's name: how near a search by meaning (about: or like:) ranked each file to the words or the file searched."
             ),
+            SortKey::Matched => words!(
+                sort_title_matched = "Matched",
+                note = "A column's header and a sort's name: where in a document a search for its words found them (Page 87)."
+            ),
         }
     }
 
@@ -1663,6 +1675,10 @@ impl SortKey {
             SortKey::Score => words!(
                 sort_phrase_score = "relevance",
                 note = "Inside a sentence: Sort by relevance (a search by meaning's ranking)."
+            ),
+            SortKey::Matched => words!(
+                sort_phrase_matched = "where it matched",
+                note = "Inside a sentence: Sort by where it matched (the page of a document where a search found its words)."
             ),
         }
     }
@@ -1812,6 +1828,28 @@ impl SortKey {
                     ),
                 ),
             ],
+            SortKey::Matched => [
+                (
+                    words!(
+                        sort_earliest_match = "Earliest pages",
+                        note = "A sort's direction by where a search matched, on a button: the files whose words were found nearest their start first."
+                    ),
+                    words!(
+                        sort_earliest_match_first = "earliest pages first",
+                        note = "A sort's direction inside a sentence: Sort by where it matched, earliest pages first."
+                    ),
+                ),
+                (
+                    words!(
+                        sort_latest_match = "Latest pages",
+                        note = "A sort's direction by where a search matched, on a button: the files whose words were found furthest in first."
+                    ),
+                    words!(
+                        sort_latest_match_first = "latest pages first",
+                        note = "A sort's direction inside a sentence: Sort by where it matched, latest pages first."
+                    ),
+                ),
+            ],
             SortKey::Name
             | SortKey::Kind
             | SortKey::Type
@@ -1866,6 +1904,7 @@ impl SortKey {
             SortKey::Duration => differs(keys::DURATION),
             SortKey::Vcs => differs(keys::VCS),
             SortKey::Score => differs(keys::SCORE),
+            SortKey::Matched => differs(keys::MATCHED),
             // What it is or leads to changed, so its type may have.
             SortKey::Kind | SortKey::Type => old.typed() != new.typed(),
         }
@@ -3191,6 +3230,7 @@ fn value_of(
             None,
         ),
         SortKey::Score => (score_rank(e), None),
+        SortKey::Matched => (matched_rank(e), None),
         // Its path's words: a folder's files together, its subfolders' after.
         SortKey::Folder => (
             0,
@@ -3198,6 +3238,15 @@ fn value_of(
                 .map(|folder| Arc::from(crate::collate::sort_key(folder.as_os_str()))),
         ),
     }
+}
+
+/// Where a search matched in `e` (`keys::MATCHED`), as a sort by Matched
+/// ranks it: its part from 1, then the more parts matched first among one
+/// part's; where none is noted, the lowest.
+fn matched_rank(e: &Entry) -> u64 {
+    crate::fields::Matched::of(&e.metadata).map_or(0, |matched| {
+        (u64::from(matched.part) << 32) | u64::from(u32::MAX - matched.parts)
+    })
 }
 
 /// How near a search by meaning ranked `e` (`keys::SCORE`), as a sort by
@@ -5345,6 +5394,46 @@ impl Listing {
 mod tests {
     use super::*;
     use crate::entry::EntryKind;
+
+    /// Where a search matched orders a hit (ADR-178): the earliest part
+    /// first, then the one matched most.
+    #[test]
+    fn where_a_search_matched_orders_its_earliest_part_first_then_its_most() {
+        use crate::fields::{Matched, Part};
+        let at = |part, parts| {
+            let mut e = Entry::new(
+                EntryId {
+                    file: crate::FileId::new(1, u64::from(part * 100 + parts)),
+                    at: 0,
+                },
+                "x",
+                EntryKind::File,
+            );
+            e.metadata.set(
+                crate::entry::keys::MATCHED,
+                Matched {
+                    part,
+                    parts,
+                    kind: Part::Page,
+                }
+                .value(),
+                crate::entry::Provenance::Filesystem,
+            );
+            matched_rank(&e)
+        };
+        let none = matched_rank(&Entry::new(
+            EntryId {
+                file: crate::FileId::new(1, 1),
+                at: 0,
+            },
+            "plain",
+            EntryKind::File,
+        ));
+        assert!(none < at(1, 1));
+        assert!(at(1, 9) < at(1, 2), "among a part's, the most parts first");
+        assert!(at(1, 2) < at(2, 9));
+        assert!(at(9, 1) < at(87, 1));
+    }
 
     /// A name arriving or renamed is keyed by its sender, on the provider's
     /// thread, never on the window's as the listing takes it (ADR-139,

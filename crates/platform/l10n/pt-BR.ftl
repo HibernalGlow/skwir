@@ -148,6 +148,75 @@ ark_not_yet = Extrair o que é arrastado para fora do Ark ainda não está dispo
 askpass_unsupported = pedir uma senha pelo ssh ainda não está disponível neste sistema
 
 # draft
+convert_calibre_empty = O calibre fez uma cópia vazia
+
+# draft
+convert_calibre_none = O calibre não fez nenhuma cópia (o livro pode estar protegido)
+
+# draft
+convert_copy_unread = não foi possível ler a cópia do auxiliar
+
+# draft
+convert_empty_copy = o auxiliar gravou uma cópia vazia
+
+# draft
+convert_failed = Não foi possível criar uma cópia nesse formato ({ $status }): { $said }
+
+# draft
+convert_install = Instale { $program } para converter arquivos
+
+# draft
+convert_media_empty = O ffmpeg fez uma cópia vazia
+
+# draft
+convert_media_failed = O ffmpeg não conseguiu fazer a cópia ({ $status }): { $said }
+
+# draft
+convert_media_none = O ffmpeg não fez nenhuma cópia
+
+# draft
+convert_media_unread = O ffmpeg não conseguiu lê-lo
+
+# draft
+convert_no_copy = o auxiliar não gravou nenhuma cópia
+
+# draft
+convert_no_pages = Nenhuma página foi desenhada
+
+# draft
+convert_no_sound = Não tem som
+
+# draft
+convert_office_empty = O LibreOffice fez uma cópia vazia
+
+# draft
+convert_office_none = O LibreOffice não fez nenhuma cópia (o arquivo pode estar protegido por senha ou danificado)
+
+# draft
+convert_pages_empty = A cópia feita está vazia
+
+# draft
+convert_pages_none = Nenhuma cópia foi feita
+
+# draft
+convert_pandoc_empty = O Pandoc fez uma cópia vazia
+
+# draft
+convert_pandoc_none = O Pandoc não fez nenhuma cópia
+
+# draft
+convert_silent = o auxiliar de conversão não disse nada
+
+# draft
+convert_system_none = O sistema não fez nenhuma cópia
+
+# draft
+convert_system_not_yet = Escrever { $format } pelo sistema ainda não está disponível no { $system }
+
+# draft
+convert_unwritten = Não foi possível gravar { $path }
+
+# draft
 desktop_dock_percent = { $percent }%
 
 # draft

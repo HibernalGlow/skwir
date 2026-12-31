@@ -6,6 +6,7 @@
 //! changes how a document is shown, never its words: what skwir and Pandoc
 //! both read is read by skwir, whatever it says. A presentation, which the
 //! preview shows as pages, has its slides' text read by skwir (`slides`).
+use crate::pandoc::ToHtml as _;
 use std::{ffi::OsStr, path::Path, sync::Arc};
 
 use skwir_core::{
@@ -36,6 +37,15 @@ impl FieldProvider for Text {
         let name = Path::new(name);
         key == keys::TEXT
             && (Format::of(name, None).is_some() || slides::Deck::of(name, None).is_some())
+    }
+    /// A presentation's slides, a document's sections as the reading
+    /// mode parts them (ADR-178).
+    fn parts(&self, name: &OsStr) -> fields::Part {
+        if slides::Deck::of(Path::new(name), None).is_some() {
+            fields::Part::Slide
+        } else {
+            fields::Part::Section
+        }
     }
     fn read(&self, key: &str, path: &Path, cancel: &CancelToken) -> anyhow::Result<Option<Value>> {
         if key != keys::TEXT {

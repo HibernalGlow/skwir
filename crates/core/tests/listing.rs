@@ -1526,6 +1526,93 @@ fn a_folder_shown_moves_with_a_folder_above_it_moved_by_skwir() {
     wait(&app, pane, |l| l.find_by_name("new".as_ref()).is_some());
 }
 
+/// A plan of Skwir's that makes a file in a folder has that folder's row
+/// read again in the folder shown above it: no watch of the folder above
+/// tells a change inside a folder it holds, and the row's time is what the
+/// folder's cover is kept by (ADR-177, 5).
+#[test]
+fn a_folder_s_row_is_read_again_when_skwir_works_in_it() {
+    use skwir_core::op::{Copy, EntryRef, Plan};
+    let tmp = home_tempdir();
+    let shown = tmp.path().join("it's shown, été");
+    let inner = shown.join("inner folder");
+    std::fs::create_dir_all(&inner).unwrap();
+    let picture = tmp.path().join("a picture.png");
+    std::fs::write(&picture, b"1").unwrap();
+    // Its time well before the plan, so the plan's moves it visibly.
+    let long_ago = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
+    let mut open = std::fs::OpenOptions::new();
+    open.read(true);
+    // Windows opens a folder only for its backup semantics, and sets its
+    // times only where it was opened to write its attributes.
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        /// `FILE_WRITE_ATTRIBUTES`, `FILE_FLAG_BACKUP_SEMANTICS`.
+        const WRITE_ATTRIBUTES: u32 = 0x100;
+        const BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        open.access_mode(WRITE_ATTRIBUTES)
+            .custom_flags(BACKUP_SEMANTICS);
+    }
+    open.open(&inner)
+        .unwrap()
+        .set_times(
+            std::fs::FileTimes::new()
+                .set_accessed(long_ago)
+                .set_modified(long_ago),
+        )
+        .unwrap();
+    let app = app(tmp.path());
+    let pane = active(&app);
+    navigate(&app, &shown);
+    let modified = |l: &skwir_core::Listing| {
+        l.find_by_name("inner folder".as_ref()).and_then(|entry| {
+            entry
+                .metadata
+                .value(skwir_core::entry::keys::MODIFIED)
+                .and_then(skwir_core::Value::as_time)
+        })
+    };
+    // Its row read, as a view asks for the rows it draws.
+    let id = std::cell::Cell::new(None);
+    wait(&app, pane, |l| {
+        id.set(
+            l.find_by_name("inner folder".as_ref())
+                .map(|entry| entry.id),
+        );
+        id.get().is_some()
+    });
+    app.dispatch_args(
+        "hydrate",
+        skwir_core::app::HydrateArgs {
+            ids: vec![id.get().unwrap()],
+            pane: Some(pane),
+            off_screen: false,
+        },
+    )
+    .unwrap();
+    wait(&app, pane, |l| modified(l).is_some());
+
+    let mut plan = Plan::new(skwir_core::words::Words::as_written("copy"));
+    plan.push(Copy {
+        entry: EntryRef::from_path(picture.clone()).unwrap(),
+        dest_dir: inner.clone(),
+        new_name: None,
+        preserve_attributes: false,
+    });
+    let done = app.executor.execute_blocking(&plan, app.lifetime());
+    assert!(
+        done.error.is_none() && done.applied == 1,
+        "{:?}",
+        done.error
+    );
+    let now = std::fs::metadata(&inner).unwrap().modified().unwrap();
+    assert!(now > long_ago + Duration::from_secs(1));
+    wait(&app, pane, |l| {
+        modified(l).is_some_and(|time| time > long_ago + Duration::from_secs(1))
+    });
+}
+
 /// The columns view (ADR-160) keeps the folders above the one shown
 /// listed (`App::keep_locations`), each held, and Skwir renames the one in
 /// the middle: Windows refuses that while anything below it is open, so

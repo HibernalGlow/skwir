@@ -387,6 +387,9 @@ pub enum CornerAt {
 pub struct Preferences {
     /// `ui.date_format`: Today 14:02 rather than an ISO date.
     pub friendly_dates: bool,
+    /// `ui.grid_pack_folders`: grouped by Folder, the grid puts groups
+    /// that fit side by side on one line, each heading its own tiles
+    /// (`uniform_grid`'s packing, #70); off, each group starts a line.
     pub grid_pack_folders: bool,
     /// `ui.grid_fill`: thumbnails cropped to their box.
     pub grid_fill: bool,
@@ -702,6 +705,8 @@ pub struct Shell {
     reading_width_before: Option<String>,
     /// Ctrl and the wheel over what zooms: a trackpad must mean it.
     pub zoom_wheel: crate::reader_scroll::WheelTurn,
+    /// A pinch over what zooms, counted in steps as the wheel is.
+    pub zoom_pinch: crate::reader_scroll::PinchTurn,
     /// The wheel over the tab strip, counted in notches like the zoom's.
     pub tab_wheel: crate::reader_scroll::WheelTurn,
     pub column_widths: crate::views::list::PerColumn<f32>,
@@ -929,6 +934,9 @@ pub struct Shell {
     /// model's preview then asks for its mesh, else for its still. Read at
     /// each render: the renderer may come after the shell.
     pub(crate) draws_meshes: bool,
+    /// What the window draws a film's frames from (ADR-180), given to the
+    /// players it opens. Read at each render, as `draws_meshes` is.
+    pub(crate) media_accepts: skwir_core::media::Accepts,
     /// The window's title as last set, said: its active pane's location's
     /// title, then skwir's name (`title_bar::window_title`).
     pub(crate) title: gpui::SharedString,
@@ -1174,6 +1182,7 @@ impl Shell {
             ),
             reading_width_before: None,
             zoom_wheel: crate::reader_scroll::WheelTurn::default(),
+            zoom_pinch: crate::reader_scroll::PinchTurn::default(),
             tab_wheel: crate::reader_scroll::WheelTurn::default(),
             column_widths: crate::views::list::default_widths(),
             columns_width: crate::views::columns::COLUMN_W,
@@ -1263,6 +1272,7 @@ impl Shell {
             first_frame: Some(first_frame),
             a11y: false,
             draws_meshes: turns_models(window),
+            media_accepts: crate::media::media_accepts(window),
             title: gpui::SharedString::default(),
             chooser: None,
             viewer: None,
@@ -3498,11 +3508,38 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        match self.zoom_wheel.turn(wheeled, false) {
+            0 => {}
+            turn => self.zoom_toward(turn < 0, zoomed, pointer, window, cx),
+        }
+    }
+
+    /// A pinch over what zooms (`elements::zoom_wheel`), as Ctrl and the
+    /// wheel: a step each time the fingers spread or close by a quarter.
+    pub fn zoom_pinch(
+        &mut self,
+        pinched: &gpui::PinchEvent,
+        zoomed: crate::elements::zoom_wheel::Zoomed,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match self.zoom_pinch.turn(pinched) {
+            0 => {}
+            turn => self.zoom_toward(turn < 0, zoomed, pinched.position, window, cx),
+        }
+    }
+
+    /// One step larger or smaller of what `zoomed` names, toward `pointer`
+    /// where it zooms around a point.
+    fn zoom_toward(
+        &mut self,
+        larger: bool,
+        zoomed: crate::elements::zoom_wheel::Zoomed,
+        pointer: gpui::Point<gpui::Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         use crate::elements::zoom_wheel::Zoomed;
-        let larger = match self.zoom_wheel.turn(wheeled, false) {
-            0 => return,
-            turn => turn < 0,
-        };
         let dir = if larger { "in" } else { "out" };
         match zoomed {
             Zoomed::View(pane) => {
@@ -4146,7 +4183,7 @@ impl Shell {
         // A plan is made on a worker, as asked at the key.
         if planning::plans(&self.app, name) {
             let asked = asked.unwrap_or_else(|| self.asked_now(&inv.args));
-            return self.plan_off(inv, asked, window, cx);
+            return self.plan_off(inv, asked, None, window, cx);
         }
         let outcome = self.app.dispatch(&inv);
         self.paste_ran(&inv.args, &outcome);
@@ -6896,6 +6933,7 @@ impl Render for Shell {
         }
         self.a11y = window.is_a11y_active();
         self.draws_meshes = turns_models(window);
+        self.media_accepts = crate::media::media_accepts(window);
         let recorded = crate::frames::traced();
         crate::frames::begin(recorded);
         self.sync(window, cx);

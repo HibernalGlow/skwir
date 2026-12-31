@@ -608,6 +608,97 @@ fn only_a_signed_tag_makes_a_cache() {
 }
 
 #[test]
+fn a_nano_wallet_is_private_and_the_ledger_beside_it_is_not() {
+    let home = crate::os_path::home().unwrap();
+    let (node, nault) = if cfg!(target_os = "macos") {
+        (
+            home.join("Library").join("Nano"),
+            expand("~/Library/Application Support/nault", Some(&home)),
+        )
+    } else if cfg!(windows) {
+        (
+            home.join("AppData").join("Local").join("Nano"),
+            expand("${APPDATA:-~/AppData/Roaming}/nault", Some(&home)),
+        )
+    } else {
+        (
+            home.join("Nano"),
+            expand("${XDG_CONFIG_HOME:-~/.config}/nault", Some(&home)),
+        )
+    };
+    let agents = Catalog::shipped().rule(Role::Agents);
+    assert!(
+        agents.names_file(&node.join("wallets.ldb")),
+        "the node's wallets, seeds included"
+    );
+    assert!(
+        agents.names(&node.join("backup")),
+        "the node's copies of them"
+    );
+    assert!(
+        !agents.names_file(&node.join("data.ldb")),
+        "the ledger is public"
+    );
+    assert!(agents.names(&nault.unwrap()), "Nault's wallet and seed");
+}
+
+/// Sparrow, Wasabi, Electrum's forks and Daedalus keep their wallets
+/// where their sources say (after #61): the folders are named, so a walk
+/// stops there; what lies beside them is not taken for theirs.
+#[test]
+fn more_wallets_are_private_where_their_programs_keep_them() {
+    let home = crate::os_path::home().unwrap();
+    // Name by name, as the system spells a path: on Windows the list holds
+    // `\` between them, and a path given never holds a `/`.
+    let at = |base: &Path, names: &str| -> PathBuf {
+        names
+            .split('/')
+            .fold(base.to_path_buf(), |path, name| path.join(name))
+    };
+    let wallets: Vec<PathBuf> = if cfg!(target_os = "macos") {
+        vec![
+            home.join(".sparrow"),
+            at(&home, ".local/share/sparrow"),
+            at(&home, ".walletwasabi/client/Wallets"),
+            at(&home, ".electrum-ltc/wallets"),
+            at(&home, ".electron-cash/wallets"),
+            at(&home, "Library/Application Support/Daedalus Mainnet"),
+        ]
+    } else if cfg!(windows) {
+        let roaming = expand("${APPDATA:-~/AppData/Roaming}", Some(&home)).unwrap();
+        vec![
+            roaming.join("Sparrow"),
+            at(&roaming, "WalletWasabi/Client/Wallets"),
+            at(&roaming, "Electrum-LTC/wallets"),
+            at(&roaming, "ElectronCash/wallets"),
+            roaming.join("Daedalus Mainnet"),
+        ]
+    } else {
+        let data = expand("${XDG_DATA_HOME:-~/.local/share}", Some(&home)).unwrap();
+        vec![
+            home.join(".sparrow"),
+            data.join("sparrow"),
+            at(&home, ".walletwasabi/client/Wallets"),
+            at(&home, ".electrum-ltc/wallets"),
+            at(&home, ".electron-cash/wallets"),
+            data.join("Daedalus"),
+        ]
+    };
+    let agents = Catalog::shipped().rule(Role::Agents);
+    for wallet in &wallets {
+        assert!(agents.names(wallet), "{}", wallet.display());
+    }
+    assert!(
+        !agents.names(&at(&home, ".walletwasabi/client/BitcoinStore")),
+        "Wasabi's blocks are not its wallets"
+    );
+    assert!(
+        !agents.names(&home.join(".electrum-ltc-notes")),
+        "a folder only named alike"
+    );
+}
+
+#[test]
 fn key_files_are_private_wherever_they_are_and_certificates_are_not() {
     let shipped = Catalog::shipped();
     let agents = shipped.rule(Role::Agents);

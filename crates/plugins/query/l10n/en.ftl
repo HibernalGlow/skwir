@@ -23,8 +23,17 @@ query_another_tag = Another tag…
 
 query_app_ended = the app has ended
 
+query_apply_here_menu = Apply to Current Folder
+
+query_apply_preset = Apply search preset
+
+query_apply_preset_description = Apply a saved search preset (or any search criteria) to the currently open folder, the current search's root, or `root`; set `mode: "filter"` to filter only the current folder or `tab: true` to open in a new tab
+
 # What the field asking for a tag holds while empty.
 query_ask_tag_placeholder = A tag
+
+# An error in a search's text: cat: was given a category name it does not know.
+query_bad_category = unknown tag category `{ $category }`
 
 # An error in a search's text. key: a key of the search language (mime, a file's type); glob: the pattern typed; error: what the pattern library said of it.
 query_bad_glob = bad { $key } glob `{ $glob }`: { $error }
@@ -78,6 +87,9 @@ query_chip_subfolders = And subfolders
 # A search's chip: a tag its files have.
 query_chip_tag = Tag
 
+# A search's chip: a tag category its files have.
+query_chip_tag_category = Category
+
 # A search's chip: when its pictures and videos were taken.
 query_chip_taken = Taken
 
@@ -124,12 +136,16 @@ query_edit = Edit saved search
 # The button that keeps a saved search or filter as edited.
 query_edit_accept = Save
 
-query_edit_description = Change what a saved search looks for, or what filters a saved place; its name and place in the sidebar stay
+query_edit_description = Change what a saved search or preset looks for, or what filters a saved place; its name and place in the sidebar stay
 
 # A saved place's menu item: edits what filters it.
 query_edit_filter_menu = Edit Filter…
 
 query_edit_filter_title = Edit filter
+
+query_edit_preset_menu = Edit Preset…
+
+query_edit_preset_title = Edit search preset
 
 query_edit_search_menu = Edit Search…
 
@@ -155,6 +171,9 @@ query_expected_comparison = expected a comparison after `{ $text }`
 
 # An error in a search's text: something to look for is missing (after OR, in parentheses).
 query_expected_term = expected a term
+
+# An error in a search's text. key: aesthetic; value: what was typed.
+query_expects_aesthetic = { $key } expects a percentile from 0 to 100, got `{ $value }`
 
 # An error in a search's text. key: a key of the search language; 5km and 500m are distances as the search language writes them: keep them; value: what was typed.
 query_expects_distance = { $key } expects a distance such as 5km or 500m, got `{ $value }`
@@ -188,6 +207,9 @@ query_expects_stars = { $key } expects stars from 0 to 5 (halves allowed), got `
 
 # An error in a search's text. key: a key of the search language; file, dir and link: the values it takes; value: what was typed. All as written.
 query_expects_type = { $key } expects { $file }, { $dir }, or { $link }, got `{ $value }`
+
+# An error in a search's text. key: untagged:; expected: manual.
+query_expects_untagged = { $key } expects { $expected }, got `{ $value }`
 
 # An error in a search's text. key: a key of the search language, as written (kind:).
 query_expects_value = { $key } expects a value
@@ -255,7 +277,7 @@ query_filter_taken = this filter is already saved as { $name }
 
 query_forget = Remove saved search
 
-query_forget_description = Take a saved search out of the sidebar, named by its search (a saved place by its filter and `at`) or its name
+query_forget_description = Take a saved search or preset out of the sidebar, named by its search (a saved place by its filter and `at`, a preset with `preset: true`) or its name
 
 query_forget_recent = Forget a recent search
 
@@ -312,6 +334,12 @@ query_group_last_month = Last month
 # A group's heading, grouped by a date.
 query_group_last_week = Last week
 
+# A group's heading, grouped by where a search for words found them: past a document's first page (or slide, section, chapter).
+query_group_matched_further = Further in
+
+# A group's heading, grouped by where a search for words found them: on a document's first page (or slide, section, chapter).
+query_group_matched_start = At the start
+
 # A group's heading, grouped by a date: what says none.
 query_group_no_date = No date
 
@@ -332,6 +360,9 @@ query_group_no_owner = No owner
 
 # A group's heading, grouped by tags: files with none.
 query_group_no_tags = No tags
+
+# A group's heading, grouped by where a search for words found them: files where no page was noted (a plain text file, a match by name).
+query_group_not_matched = Nowhere noted
 
 # A group's heading, grouped by relevance: files no search by meaning ranked.
 query_group_not_ranked = Not ranked
@@ -475,6 +506,9 @@ query_key_name = Named
 # What the key near: of a search tests: where a picture was taken.
 query_key_near = Made near a point
 
+# What the key path: of a search tests: words or globs in a file's path.
+query_key_path = In a path
+
 # What the key rating: of a search tests.
 query_key_rating = Rated
 
@@ -522,7 +556,7 @@ query_missing_paren = missing `)`
 
 query_move = Move saved search
 
-query_move_description = Put a saved search before another in the sidebar, or last
+query_move_description = Put a saved search or preset before another in the sidebar, or last
 
 # The Name chip's choice once set: asks for other words.
 query_name_change = Change…
@@ -546,6 +580,9 @@ query_narrow_description = Change one facet of the pane's lens (ADR-107: what of
 # facet: the facet asked, as a command names it (tag, kind).
 query_needs_value = `{ $facet }` needs a value
 
+# An error of a value given a search's tag category filter.
+query_no_category = no category `{ $category }`
+
 # An error of a choice of a search's chip: facet, as given, is no chip's.
 query_no_facet = no facet `{ $facet }`
 
@@ -562,6 +599,8 @@ query_no_pane_numbered = no pane { $pane }
 
 # An error of a choice of a search's chip: part, as given, numbers no part of the search.
 query_no_part = no part `{ $part }`
+
+query_no_preset_named = no saved preset named { $name }
 
 query_no_saved_named = no saved search named { $name }
 
@@ -660,6 +699,26 @@ query_plocate_database = plocate's database
 query_plugin_description = Search as a location: name, size, date, tag, MIME, and content queries; saved searches in the sidebar
 
 query_plugin_title = Search
+
+query_preset_changed = Changed search preset { $name }
+
+query_preset_moved = Moved search preset { $name }
+
+query_preset_needs_criteria = a preset needs search criteria
+
+query_preset_not_saved = This preset is not saved
+
+query_preset_removed = Removed search preset { $name }
+
+query_preset_renamed = Renamed search preset { $name } to { $new }
+
+# Said once a folder-agnostic search preset was saved in the sidebar.
+query_preset_saved = Saved search preset { $name }
+
+query_preset_saved_already = This preset is already saved as { $name }
+
+# Why a saved preset was not changed: another saved preset looks for that.
+query_preset_taken = this preset is already saved as { $name }
 
 # A rating a search offers.
 query_rating_five = Five stars
@@ -977,13 +1036,18 @@ query_rename = Rename saved search
 # The button that renames a saved search or place.
 query_rename_accept = Rename
 
-query_rename_description = Change the name a saved search shows in the sidebar
+query_rename_description = Change the name a saved search or preset shows in the sidebar
 
 # The field where a saved place is renamed, while empty.
 query_rename_place_placeholder = Name (empty: made from the filter)
 
 # The title of the dialog renaming a saved place.
 query_rename_place_title = Rename
+
+# The field where a search preset is renamed, while empty.
+query_rename_preset_placeholder = Name (empty: made from the criteria)
+
+query_rename_preset_title = Rename search preset
 
 # The field where a saved search is renamed, while empty.
 query_rename_search_placeholder = Name (empty: made from the search)
@@ -1004,7 +1068,11 @@ query_root_not_path = `root` must be a path
 
 query_save = Save search
 
-query_save_description = Keep a search in the sidebar's Saved, or with `at` a place and what filters it there, shown so when opened (ADR-109); what the pane shows when `expr` is omitted
+query_save_description = Keep a search in the sidebar's Saved, with `at` a place and what filters it there (ADR-109), or with `preset: true` a folder-agnostic search preset; what the pane shows when `expr` is omitted
+
+query_save_preset = Save search preset
+
+query_save_preset_description = Save a combination of search criteria as a folder-agnostic preset (`in:` stripped) in the sidebar, reusable on any folder
 
 query_saved_not_changed = The saved searches were not changed: { $error }
 
@@ -1219,6 +1287,9 @@ query_where_hidden_files = Hidden files
 
 # The where chip's choice: search the folder and the folders within it.
 query_where_subfolders = This folder and its subfolders
+
+# An error of a command: expr and name are its arguments' names, never translated.
+query_which_preset = which preset? Pass its `expr` or its `name`
 
 # An error of a command: expr and name are its arguments' names, never translated.
 query_which_saved = which saved search? Pass its `expr` or its `name`

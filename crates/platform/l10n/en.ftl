@@ -147,6 +147,74 @@ ark_not_yet = Extracting what is dragged out of Ark is not available on { $syste
 # ssh is the program that connects to servers (a name).
 askpass_unsupported = asking for a password through ssh is not available on this system yet
 
+# Why a book was not converted: what calibre wrote is empty.
+convert_calibre_empty = calibre made an empty copy
+
+# Why a book was not converted: calibre, which converts it, wrote nothing. A book protected by its seller cannot be converted.
+convert_calibre_none = calibre made no copy (the book may be protected)
+
+# The copy the helper program converted cannot be read.
+convert_copy_unread = the helper's copy could not be read
+
+# The helper program that converts files left an empty copy.
+convert_empty_copy = the helper wrote an empty copy
+
+# The helper program that converts files failed. status: how it ended, as the system says; said: the first line it wrote of why.
+convert_failed = No copy could be made in that format ({ $status }): { $said }
+
+# The helper program that converts files to other formats is missing. program: its name.
+convert_install = Install { $program } to convert files
+
+# Why a sound or a film was not converted: what ffmpeg wrote is empty.
+convert_media_empty = ffmpeg made an empty copy
+
+# Why a sound or a film was not converted: ffmpeg, which converts it, failed. status: how it ended, as the system says; said: the first line it wrote of why.
+convert_media_failed = ffmpeg could not make the copy ({ $status }): { $said }
+
+# Why a sound or a film was not converted: ffmpeg, which converts it, wrote nothing.
+convert_media_none = ffmpeg made no copy
+
+# Why a sound or a film was not converted: ffmpeg's tool that reads what it holds did not.
+convert_media_unread = ffmpeg could not read it
+
+# The helper program that converts files left no copy.
+convert_no_copy = the helper wrote no copy
+
+# Why a paged document (a PDF, a DjVu) was not converted: the program that draws its pages drew none.
+convert_no_pages = No page was drawn
+
+# Why a film was not converted to a sound format: it has no sound track.
+convert_no_sound = It has no sound
+
+# Why a document was not converted: what LibreOffice wrote is empty.
+convert_office_empty = LibreOffice made an empty copy
+
+# Why a document was not converted: LibreOffice, which converts it, wrote nothing.
+convert_office_none = LibreOffice made no copy (the file may be protected by a password, or damaged)
+
+convert_pages_empty = The copy made is empty
+
+# Why a paged document (a PDF, a DjVu) was not converted: the program that draws its pages wrote nothing.
+convert_pages_none = No copy was made
+
+# Why a document was not converted: what Pandoc wrote is empty.
+convert_pandoc_empty = Pandoc made an empty copy
+
+# Why a document was not converted: Pandoc, which converts it, wrote nothing.
+convert_pandoc_none = Pandoc made no copy
+
+# The helper program that converts files ended without its answer.
+convert_silent = the convert helper said nothing
+
+# Why a picture was not converted to a format the system writes (HEIC on a Mac): it wrote nothing.
+convert_system_none = The system made no copy
+
+# The system's own picture writer (Windows' WIC) is not used here yet: a format's name, then the system's (Windows).
+convert_system_not_yet = Writing { $format } through the system is not available on { $system } yet
+
+# path: the file Skwir writes the helper's job to, in a folder of its own.
+convert_unwritten = { $path } could not be written
+
 # The badge on Skwir's tile in the Dock: how far the operations under way are, in percent (42%).
 desktop_dock_percent = { $percent }%
 

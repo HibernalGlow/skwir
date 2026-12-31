@@ -25,7 +25,7 @@ use skwir_core::scheduler::Priority;
 use skwir_core::words::Words;
 use skwir_core::workspace::PaneId;
 
-pub use archive_index::{MATCHED_COVER_KEY, is_archive_path};
+pub use archive_index::is_archive_path;
 pub use provider::{SCHEME, location_of, preset_id_of};
 pub use refresh::{RefreshReport, matches_preset};
 pub use store::{ArchiveHit, ArchiveMember, PoolItem, PoolStore, PresetSummary, SearchPreset};
@@ -198,7 +198,7 @@ impl Runtime {
                 )),
                 rename: Some(rename),
                 opens: Opens::AsKept(None),
-                preview,
+                tip: preview.map(Words::as_written),
                 ..Place::new(groups::SEARCHES.id, Words::as_written(name), "search", loc)
             }
         });
@@ -764,7 +764,7 @@ mod tests {
             .into_iter()
             .find(|p| p.location == location_of("covers"))
             .expect("sidebar place published");
-        let preview = place.preview.expect("sidebar place has preview");
+        let preview = place.tip.expect("sidebar place has a tip").say();
         assert!(preview.contains("2 项"), "{preview}");
 
         // Opening pool:/covers lists the 2 cached files immediately.
@@ -773,5 +773,33 @@ mod tests {
         assert!(app.pump_until_complete(pane, Duration::from_secs(5)));
         let count = app.workspace.read().pane(pane).unwrap().listing.len();
         assert_eq!(count, 2);
+
+        // Pools keep the same bounded snapshot as ordinary searches, but
+        // their preset id is not editable query text.
+        app.dispatch(&Invocation::with_args(
+            "tab.new",
+            &serde_json::json!({ "location": root }),
+        ))
+        .unwrap();
+        {
+            let ws = app.workspace.read();
+            let sleeping = ws.pane(pane).unwrap();
+            assert!(sleeping.is_dormant());
+            assert!(sleeping.listing.is_empty());
+            assert!(
+                sleeping
+                    .searches_left()
+                    .any(|loc| loc == &location_of("covers"))
+            );
+        }
+        app.dispatch(&Invocation::with_args(
+            "tab.select",
+            &serde_json::json!({ "index": 0 }),
+        ))
+        .unwrap();
+        let ws = app.workspace.read();
+        let shown = ws.pane(pane).unwrap();
+        assert_eq!(shown.listing.len(), 2);
+        assert!(shown.listing.is_complete());
     }
 }

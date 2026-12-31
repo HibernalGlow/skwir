@@ -259,21 +259,11 @@ impl Shell {
             self.held_since = Some(std::time::Instant::now());
             self.hold_until(window, cx);
         }
-        let dormant: std::collections::HashSet<PaneId> = {
-            let ws = self.app.workspace.read();
-            pool.keys()
-                .copied()
-                .filter(|id| {
-                    ws.pane(*id)
-                        .is_none_or(skwir_core::workspace::Pane::is_dormant)
-                })
-                .collect()
-        };
         for (id, mut ui) in pool {
             if all.contains(&id) {
-                if (current.contains(&id) || on_screen.contains(&id)) && dormant.contains(&id) {
+                if current.contains(&id) || on_screen.contains(&id) {
                     ui.let_go();
-                    self.release_usage(id);
+                    self.hide_usage(id);
                 }
                 self.hidden.insert(id, ui);
             } else {
@@ -347,32 +337,26 @@ impl Shell {
             .chain(self.panes.iter())
             .any(|p| p.focus.contains_focused(window, cx))
             || window.focused(cx).is_none();
-        self.app.settle_window(self.window_id);
         if let Some(left) = left {
-            let (all, dormant): (
-                std::collections::HashSet<PaneId>,
-                std::collections::HashSet<PaneId>,
-            ) = {
-                let ws = self.app.workspace.read();
-                (
-                    ws.panes().iter().map(|p| p.id).collect(),
-                    ws.panes()
-                        .iter()
-                        .filter(|p| p.is_dormant())
-                        .map(|p| p.id)
-                        .collect(),
-                )
-            };
+            let all: std::collections::HashSet<PaneId> = self
+                .app
+                .workspace
+                .read()
+                .panes()
+                .iter()
+                .map(|p| p.id)
+                .collect();
             for mut ui in left {
-                if !all.contains(&ui.id) || dormant.contains(&ui.id) {
-                    ui.let_go();
-                    self.release_usage(ui.id);
-                }
+                ui.let_go();
                 if all.contains(&ui.id) {
+                    self.hide_usage(ui.id);
                     self.hidden.insert(ui.id, ui);
+                } else {
+                    self.release_usage(ui.id);
                 }
             }
         }
+        self.app.settle_window(self.window_id);
         if self.presented_tab != self.shown_tab {
             // A split's own arrangement and share belong to its tab.
             if let Some(left) = self.presented_tab {
@@ -534,6 +518,19 @@ impl Shell {
     fn release_usage(&self, pane: PaneId) {
         let _ = self.app.dispatch(&Invocation::with_args(
             "usage.release",
+            &serde_json::json!({ "pane": pane }),
+        ));
+    }
+
+    /// What `pane` measured is kept while its tab is hidden (ADR-166, 4,
+    /// amended): a while where hidden tabs sleep, for good where they stay
+    /// listed. Shown again, it is drawn as it stands.
+    fn hide_usage(&self, pane: PaneId) {
+        if !self.app.tabs_sleep() {
+            return;
+        }
+        let _ = self.app.dispatch(&Invocation::with_args(
+            "usage.hide",
             &serde_json::json!({ "pane": pane }),
         ));
     }

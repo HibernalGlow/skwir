@@ -1791,6 +1791,76 @@ Gathered on 2026-10-20 from the notes of this plan and of
 may have covered one: check the source before starting it. Work that
 closes an item removes its line; work that leaves one adds it here.
 
+**0.12.0** (planned 2026-12-28 from the issues and pull requests open
+then; each item says who asked, to credit at the release):
+
+- **Done, to credit at the release** (`docs/STATUS-LOG.md`,
+  2026-12-28): a tab's sleep keeps a search and Usage (#62,
+  HibernalGlow), the desktop's terminal (#60, bulatwhu), more wallets
+  kept from agents (after #61, dhyabi2), PR #55's leftovers (mqrkin),
+  Clean Up (#58, snowballons).
+- **Folder groups share a grid row** (PR #70, HibernalGlow): finished
+  on its branch and merged.
+- **A place's tooltip line** (from #68, HibernalGlow), which a plugin
+  fills: a tag says how many files it holds.
+- **Secrets in memory** (#65, mortezashojaei; ADR-176): built on Linux,
+  compiled only on macOS and Windows, Apple silicon not tried.
+- **Pinch and touchscreens** (#59, tstmax67): a pinch zooms, built
+  (gpui 0120; no touchpad here to try it); a touchscreen through gpui's
+  recognizer on Wayland, X11 and Windows, built (gpui 0121: a tap
+  clicks, two open, a finger scrolls with momentum; 0122: a long press
+  is a right click, so the menus open, before a tooltip, 0125; 0124:
+  sliders, dividers and the title bar take a finger's drag as the
+  pointer's), compiled for Windows, an X11 window opened with touch
+  selected; no touchscreen here, the user's and the reporter's to try.
+  Left: a pinch with two fingers on a touchscreen (gpui's recognizer
+  has none yet); by touch, a band drawn over files, files or tabs
+  dragged, a window resized by its edge (each a pan for now).
+- **Folder covers** (from #67, HibernalGlow; ADR-177): built, a
+  folder's cover through the thumbnails in the grid, its own setting.
+- **Where a search matched** (from #69, HibernalGlow; ADR-178): built,
+  a hit's page (or slide, section, chapter, sheet) noted as it matched,
+  a Matched column and caption, the preview opened at that page. Left:
+  the page's own picture as the hit's thumbnail (a thumbnail of a part),
+  a member of an archive as a part.
+- **Convert To** (#57, snowballons; ADR-179): stage 1 built, pictures
+  (PNG, JPEG, GIF, WebP, BMP, TIFF, ICO, TGA, Netpbm, QOI, SVG) to PNG,
+  JPEG, WebP, TIFF, BMP or a PDF by Skwir's own engine, a copy beside
+  each, what it cannot keep said, the location left out on request;
+  stage 2 built, what only ImageMagick reads (raw files, PSD, XCF, HEIC
+  where its build reads it) read by it into a PNG the engine converts
+  (Linux; macOS compiled only; Windows not yet, as its isolation);
+  stage 3 built, office documents by LibreOffice to a PDF and their
+  family's formats, markup and a word processor's documents by Pandoc to
+  DOCX, ODT, HTML and Markdown (and to a PDF through LibreOffice), a
+  PDF's or a DjVu's pages by Poppler or DjVuLibre to a folder of
+  pictures, a DjVu to a PDF (Linux; compiled only elsewhere); stage 4
+  built, sound and films by ffmpeg (MP3, Opus, FLAC, WAV, M4A; MP4,
+  `WebM`; streams copied where the format holds them), AVIF, HEIC and
+  JPEG XL by ImageMagick from the engine's PNG (HEIC by `sips` on a
+  Mac, compiled only), books by calibre (EPUB, AZW3, PDF, DOCX; tried
+  with a stand-in only, calibre not installed here), EPUB of markup by
+  Pandoc. Left: Windows' WIC (`not_yet`), calibre tried for real.
+- **A film's frames as the decoder made them** (#71, tstmax67;
+  ADR-180): built on Linux, NV12 handed over where the window draws
+  images in planes and converted by gpui's shader (patch 0123, wgpu).
+  Measured on the reference machine at 1080p30: the window's share
+  25–28 % → 12–13 % whatever decodes, the worker's 46–49 % → 17–19 % with
+  VA-API or NVDEC (48 % in software, the decoder's own cost); colours as
+  BGRA's within a few units. Left: Direct3D 11 and Metal drawing planes
+  (their films keep BGRA), true zero-copy (weighed, not built), the
+  user's machines and the reporter's to try.
+- **Reviewed** (2026-12-30, five reviews, one an area each: covers,
+  Convert To, searches kept, secrets and terminals, gpui), what they
+  found fixed (`docs/STATUS-LOG.md`). Left for the user: whether Convert
+  To and Reduce Size work outside the cache for a file of a
+  confidential volume (ADR-172, 2: their work folder is the cache's, in
+  the clear, while they run; in memory, a film may not fit); kgx, which
+  runs a command in a window another kgx already holds without waiting
+  for it, and ptyxis, tried by their documents only.
+- **Tags across machines** (#72, HibernalGlow): to decide once the rest
+  is done.
+
 **Encrypted files and vaults** (2026-12-20, ADR-172, accepted):
 
 - **Skwir leaves in its cache what a locked volume held:** thumbnails
@@ -1846,9 +1916,16 @@ closes an item removes its line; work that leaves one adds it here.
   asked about, its last save then under way as a copy is (ADR-173, 5);
   a switch only the user turns that lets agents ask to decrypt and to
   edit (ADR-172, 15); the original offered to the Trash once encrypted
-  (ADR-172, 8). Left: Forget for a Mac's image (its volume's place does
-  not know the image's UUID); a vault's password forgotten while it is
-  locked, which has no place to hold the menu (the command does it).
+  (ADR-172, 8).
+- **Remembered passwords seen and forgotten** (2026-12-22, ADR-172, 16,
+  for the release after 0.11.0): Settings › Privacy lists every password
+  Skwir keeps, by the keyring's names (Unlock Keyring where it is locked);
+  Forget asks first everywhere, an agent's request in the same words;
+  Forget on a vault's file (locked too) and on a disk image's file (a
+  Mac's too, the image noted by a hash of its path once its passphrase is
+  kept). Left: a Mac's Keychain and Windows' credentials named but never
+  read here (compiled only); an image whose passphrase was kept before
+  is offered Forget only once opened again.
 
 **A file of the desktop's colors** (2026-12-18):
 

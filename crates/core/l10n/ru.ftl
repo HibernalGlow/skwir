@@ -950,6 +950,39 @@ command_unknown = неизвестная команда `{ $command }`
 command_with_args = { $title } ({ $args })
 
 # draft
+convert_loss_cover = Обложка не сохранена: формат её не хранит.
+
+# draft
+convert_loss_depth = Цвета сведены к 8 битам на канал: формат не хранит больше.
+
+# draft
+convert_loss_exif = Дата, камера и другие сведения не сохранены: формат их не хранит.
+
+# draft
+convert_loss_frames = Сохранён только первый кадр: копия не анимирована.
+
+# draft
+convert_loss_profile = Цветовой профиль не сохранён: формат его не хранит.
+
+# draft
+convert_loss_profile_unfit = Цветовой профиль не сохранён: он не подходил к цветам, в которых записана копия.
+
+# draft
+convert_loss_subtitles = Субтитры не сохранены.
+
+# draft
+convert_loss_tracks = Сохранена только первая звуковая дорожка: формат хранит одну.
+
+# draft
+convert_loss_transparency = Прозрачные области залиты белым: формат не хранит прозрачность.
+
+# draft
+convert_loss_xmp = Сведения XMP не сохранены: формат их не хранит.
+
+# draft
+convert_loss_xmp_location = Сведения XMP не сохранены вместе с местом съёмки, которое в них тоже было.
+
+# draft
 encrypted_forget_previews = Забыть предпросмотр зашифрованного диска
 
 # draft
@@ -1375,6 +1408,26 @@ exec_undo_held_waiting = действие { $title } нельзя отменит
 
 # draft
 exec_undone_already = действие { $title } уже отменено
+
+# draft
+fields_matched_at = { $kind ->
+        [page] Страница { $part }
+        [slide] Слайд { $part }
+        [section] Раздел { $part }
+        [chapter] Глава { $part }
+        [sheet] Лист { $part }
+       *[other] Часть { $part }
+    }
+
+# draft
+fields_matched_at_more = { $kind ->
+        [page] Страница { $part } · ещё { $more }
+        [slide] Слайд { $part } · ещё { $more }
+        [section] Раздел { $part } · ещё { $more }
+        [chapter] Глава { $part } · ещё { $more }
+        [sheet] Лист { $part } · ещё { $more }
+       *[other] Часть { $part } · ещё { $more }
+    }
 
 # draft
 folders_not_private = { $path } принадлежит не только пользователю
@@ -2285,6 +2338,21 @@ op_went_missing_restored = { $name }: файл исчез сразу после 
 op_would_stay_in_trash = { $name } останется в корзине
 
 # draft
+op_write_new_button = Вставить
+
+# draft
+op_write_new_cancelled = Отменено: ничего не вставлено
+
+# draft
+op_write_new_no_content = что он должен был содержать, больше не известно
+
+# draft
+op_write_new_waiting = Ничего не будет вставлено, пока вы не выберете.
+
+# draft
+op_write_new_went_missing = Во время создания пропало: { $name }
+
+# draft
 op_write_out_stopped = запись на диск прервалась
 
 # draft
@@ -2580,7 +2648,13 @@ reference_times = То, что стоит перед ним, от 2 до 4 ра�
 reference_word_char = Буква, цифра или _
 
 # draft
+registry_clean_up = Очистка
+
+# draft
 registry_compress = Сжать
+
+# draft
+registry_convert_to = Преобразовать в
 
 # draft
 registry_find_similar = Найти похожие
@@ -2633,6 +2707,9 @@ roots_title = Папки
     .genitive = Папок
     .accusative = Папки
     .in = в Папках
+
+# draft
+secrets_unread = Не удалось прочитать парольную фразу из памяти, где она хранится: введите её снова
 
 # draft
 settings_apart_own = { $file ->
@@ -3249,6 +3326,12 @@ sort_changes_last = Изменённые в конце
 sort_changes_last_phrase = изменённые в конце
 
 # draft
+sort_earliest_match = Первые страницы
+
+# draft
+sort_earliest_match_first = сначала первые страницы
+
+# draft
 sort_highest = Сначала высокие
 
 # draft
@@ -3259,6 +3342,12 @@ sort_largest = Сначала большие
 
 # draft
 sort_largest_first = сначала большие
+
+# draft
+sort_latest_match = Последние страницы
+
+# draft
+sort_latest_match_first = сначала последние страницы
 
 # draft
 sort_least_relevant = Сначала наименее релевантные
@@ -3319,6 +3408,9 @@ sort_phrase_folder = папке
 
 # draft
 sort_phrase_kind = виду
+
+# draft
+sort_phrase_matched = месту совпадения
 
 # draft
 sort_phrase_modified = дате изменения
@@ -3385,6 +3477,9 @@ sort_title_folder = Папка
 
 # draft
 sort_title_kind = Вид
+
+# draft
+sort_title_matched = Совпадение
 
 # draft
 sort_title_modified = Изменён
@@ -3639,7 +3734,7 @@ tabs_sleep = Освобождать память скрытых вкладок
 tabs_sleep_description = Вкладка, на которую вы не смотрите, освобождает свой список файлов и составляет его снова, когда вы её показываете.
 
 # draft
-tabs_sleep_description_more = Выключите, чтобы списки всех вкладок хранились и обновлялись: это требует больше памяти и фоновой работы.
+tabs_sleep_description_more = Найденное поиском или видом «Использование диска» хранится десять минут. Выключите, чтобы списки всех вкладок хранились и обновлялись: это требует больше памяти и фоновой работы.
 
 # draft
 tabs_which_window = какое окно: нужно указать `window`
@@ -3741,3 +3836,21 @@ workspace_tab_alone = это единственная вкладка в своё
 
 # draft
 workspace_tab_there = вкладка уже в этом окне
+
+# draft
+remembered_a_volume = зашифрованного диска или образа диска
+
+# draft
+remembered_agent_asks = Агент просит забыть { $opens ->
+        [volume] парольную фразу, которую
+       *[other] пароль, который
+    } Skwir хранит для { $what }
+
+# draft
+remembered_forget_consequence = Запись удаляется из связки ключей, и Skwir не сможет её вернуть: когда она понадобится в следующий раз, вас спросят снова.
+
+# draft
+remembered_forget_question = Забыть { $opens ->
+        [volume] парольную фразу, которую
+       *[other] пароль, который
+    } Skwir хранит для { $what }?

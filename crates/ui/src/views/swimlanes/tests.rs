@@ -117,13 +117,11 @@ fn navigation_reset_releases_collapsed_lanes_and_cached_layout() {
     let mut view = SwimlanesView::default();
     let here = Location::new("swimlanes-group", "test");
     view.collapsed.borrow_mut().insert(here.clone());
-    view.col_covers.insert(here.clone(), Rc::default());
     view.scrolls.insert(here, Default::default());
     view.mode = DrawnMode::FlatGrid;
     view.last_max_depth = 3;
     view.reset();
     assert!(view.collapsed.borrow().is_empty());
-    assert!(view.col_covers.is_empty());
     assert!(view.scrolls.is_empty());
     assert_eq!(view.mode, DrawnMode::Columns);
     assert_eq!(view.last_max_depth, 0);

@@ -158,6 +158,13 @@ carry: the script takes it from the Inter release Skwir's packages pin
 | `0117-hover-without-an-id` | An element styled when hovered but without an id draws its view again as the pointer enters and leaves it, where its hover showed only once something else drew the view (from Mandara's gpui) | — |
 | `0118-failed-draws-back-off` | A window whose draws keep failing tries again twice as late at each failure, up to a second, where it tried at every frame (from Mandara's gpui) | — |
 | `0119-whole-pixel-sizes` | A Wayland surface's size is whole logical pixels, so its buffer at an integer scale is a multiple of it, where a fractional size ended the connection (from Mandara's gpui) | — |
+| `0120-relative-pinch` | A pinch's delta on Wayland and X11 is relative to the scale before it, as `PinchEvent` says and macOS and Windows give it | — |
+| `0121-touch-on-linux-and-windows` | A touchscreen's touches reach gpui's recognizer (taps, pans, long presses) on Wayland (`wl_touch`), X11 (XInput 2.2) and Windows (`WM_POINTER`), each with an id never reused | — |
+| `0122-long-press-secondary-click` | A long press no element claims is a secondary click where it started, its touch then making no tap or pan (`Window::set_long_press_secondary_click`, on by default on Linux, FreeBSD and Windows) | — |
+| `0123-planar-images` | An image in planes as a video decoder makes it (NV12, `RenderImage::planar`), converted to RGB as it is drawn by its matrix and range; built on wgpu (`Window::draws_planar_images`), Direct3D 11 and Metal not yet | — |
+| `0124-touch-drag-as-pointer` | An element may take a touch drag begun on it as its pointer drag (`InteractiveElement::touch_drags`, `Window::claim_touch_drag_as_pointer`): the left button pressed, moved held, released, in place of a pan | — |
+| `0125-long-press-menu-first` | Where a long press is a right click (`Window::long_press_is_secondary_click`), a tooltip leaves it alone: the menu comes first | — |
+| `0126-clipboard-content-off-the-main-thread` | `App::read_from_clipboard_async` reads the clipboard's text, else its picture, off the main thread on Linux and Windows, where it was the synchronous read on the main thread | — |
 
 The numbers are those of the gpui 0.2.2 series where a patch came from it.
 
@@ -3154,3 +3161,120 @@ sizes are whole already. Tested: `sizes_are_whole_pixels`; a window
 captured before and after at scales 1, 2 and 1.5 drew the same pixels.
 From Mandara's gpui (its patch 3, Apache-2.0).
 
+### 0120: A pinch's delta is relative
+
+`PinchEvent::delta` is documented as relative (0.1 for a tenth larger),
+and macOS (`magnification`) and Windows (Direct Manipulation, the ratio
+to the scale before less one) give it so. Wayland's and XInput's
+gestures tell a scale measured from the gesture's start, and gpui_linux
+handed on the difference of two of them: the same pinch zoomed faster
+the further it went. It is now the ratio less one (`pinch_delta`), so
+deltas multiply to the gesture's scale on every system. Tested:
+`a_pinch_s_deltas_multiply_to_its_scale`. Not tried with a touchpad
+here (none on this machine): the reporter of issue 59 and the user's
+other computers try it.
+
+### 0121: Touch on Linux and Windows
+
+gpui's recognizer makes taps clicks (two a double click), pans scrolls
+with momentum and offers long presses, from the raw touches a platform
+sends (`PlatformInput::Touch`); iOS and the web sent them, Linux and
+Windows did not, where a touchscreen was a mouse the system emulated
+(no pan, and a drag selected). Wayland's seat now gives a `wl_touch`,
+each touch's window taken at its press and kept until it is up, a
+cancel ending every one; X11 selects XInput 2.2's touch events where
+the server has them (which stops it emulating the pointer from a
+touchscreen in that window; a server before 2.2 is asked none), the
+touch's number made unique with its device's; Windows handles
+`WM_POINTER*` for a touch alone (a pen, a touchpad and the mouse left to
+it), so it promotes the touch to no mouse message, a capture lost or a
+pointer flagged cancelled ending it cancelled. Wayland and Windows
+reuse a touch's number once it is up, so each press is given its own.
+Tested: an X11 window opens with touch selected (Xvfb, the smoke run);
+compiled for Windows. Not tried with a touchscreen here (none on this
+machine): the reporter of issue 59 and the user's computer with one
+try it.
+
+### 0122: A long press is a secondary click
+
+A long press no element claimed went on as a touch that might still be
+a tap or a pan, so on a desktop it did nothing: Windows' press and hold
+and GTK's long press are a right click, which opens what a context menu
+opens. Unclaimed, it is now the right button pressed and released where
+it started, and its touch is done (`TouchGestureRecognizer::end_long_press`):
+no tap at its release, no pan as it moves. On by default on Linux,
+FreeBSD and Windows; `Window::set_long_press_secondary_click` says
+otherwise. An element that claims the long press keeps it as before.
+Tested: `unclaimed_long_press_is_a_secondary_click`, beside upstream's
+long press and gesture tests (`check.py`).
+
+### 0123: Images in planes
+
+A film's frame reached gpui as BGRA: the decoder's planes (NV12, a byte a
+pixel of luma and half as much of chroma) converted on the CPU to four
+bytes a pixel, uploaded whole into a new atlas texture each frame. A
+`RenderImage` may now be planar (`RenderImage::planar`, a `PlanarImage`:
+its size, its luma then its chroma in one buffer, its matrix, BT.601,
+BT.709 or BT.2020, and whether its range is full), drawn through `img`
+and `paint_image` like any other, as a primitive of its own
+(`PaintPlanar`, `PrimitiveBatch::Planars`, its bounds, content mask and
+corners). wgpu's renderer uploads its planes to two textures of its own
+(R8, RG8; `wgpu_planars.rs`) at its first draw, keeps them while it is
+drawn, keeps those of an image no frame drew a second, two at most, for
+the next image of their size (a film's next frame, a frame drawn between
+two of the film's letting go of none), then lets go of them; a frame
+drawn again without a new image uploads nothing. The shader converts by
+the image's matrix and range, its chroma sited as MPEG's 4:2:0 has it,
+the gamma left as encoded, as every image is drawn. A window says whether
+it draws them (`Window::draws_planar_images`, wgpu's on Linux):
+Direct3D 11 and Metal draw no planar batch yet, and `paint_image` refuses
+a planar image in a window that does not draw them, so its caller gives
+that window BGRA. Tested: `headless_renderer_draws_an_image_in_planes`
+(colours by matrix and range, rounded corners) and
+`headless_renderer_keeps_planes_while_drawn_and_reuses_them` (`check.py`),
+a frame drawn between two of a film's among them.
+
+### 0124: A touch drag as a pointer drag
+
+Where touch is not given to windows as a pointer (X11 once its window
+asks for touch, Windows' `WM_POINTER`, Wayland always), a finger dragged
+is a pan, and a drag the pointer makes (a slider's knob, a divider, a
+window moved by its title bar) cannot be made by touch: nothing claimed
+`TouchDragEvent`. An element may now say a touch drag begun on it is its
+pointer drag (`InteractiveElement::touch_drags`; a canvas calls
+`Window::claim_touch_drag_as_pointer` from its `TouchDragEvent` listener):
+the frontmost one that says so claims it, and the window gives the
+elements the left button pressed where the finger went down, the pointer
+moved with the button held as it moves, and released where it left
+(cancelled too), through the ordinary mouse path, so `on_drag`,
+`on_mouse_move` and clicks work as with a mouse. What is not claimed is a
+pan, as before. Tested: `a_touch_drag_claimed_as_pointer_is_a_left_button_drag`
+(`check.py`).
+
+### 0125: A long press's menu before a tooltip
+
+A long press on an element with a tooltip showed the tooltip, which
+claimed the press, and no menu: a right click by long press (0122) then
+held only where no tooltip was built, and a name cut short in a list
+builds one. Where a long press is a right click
+(`Window::long_press_is_secondary_click`, Linux and Windows by default, as
+those desktops have it), a tooltip leaves it alone; elsewhere (a Mac) it
+shows as before. Tested: `long_press_shows_no_tooltip_where_it_is_a_right_click`
+and upstream's `long_press_shows_tooltip_until_touch_ends`, now on a
+window where it is not one (`check.py`).
+
+### 0126: The clipboard's content read off the main thread
+
+`read_from_clipboard_async` was the synchronous read on Linux and
+Windows: a picture another application writes only as it is asked for it
+kept the window waiting, up to a few seconds. On Wayland the main thread
+now asks the offer for a pipe and the background executor reads it
+(`Clipboard::request_item`); on X11 it reads on the clipboard's own
+connection (`ItemReader`), on Windows it opens the clipboard itself, as
+0099 does for files. What this process put there is taken from memory. On
+Linux text comes before a picture, on X11 as on Wayland and a Mac: a
+spreadsheet's cells are offered as both. The synchronous reads keep their
+order (X11: the picture first). Tested: `a_text_is_read_before_its_picture`
+and `a_pipe_brings_the_text_or_the_picture`; in a window on Wayland and
+on X11 (Xwayland), a text and pictures of 6 MB pasted byte for byte.
+Windows: compiled only.

@@ -318,6 +318,9 @@ address_caption_folder = Afficher le dossier sous le nom de chaque case
 address_caption_kind = Afficher le genre sous le nom de chaque case
 
 # draft
+address_caption_matched = Indique si chaque vignette dit sous son nom où les mots d’une recherche y ont été trouvés
+
+# draft
 address_caption_modified = Afficher la date de modification sous le nom de chaque case
 
 # draft
@@ -384,6 +387,12 @@ address_default_size = Taille par défaut
 address_direction = Sens
 
 # draft
+address_earliest_pages = premières pages
+
+# draft
+address_earliest_pages_first = Premières pages d’abord
+
+# draft
 address_edit_search = Modifier cette recherche
 
 # draft
@@ -401,6 +410,12 @@ address_folders_first = Dossiers en premier
 
 # draft
 address_folders_first_tip = Lister les dossiers avant les fichiers : dans ce dossier là où il mémorise son ordre, sinon dans chaque dossier ; désactivé, les trier ensemble
+
+# draft
+address_grid_pack_folders = Afficher côte à côte les petits groupes de dossiers
+
+# draft
+address_grid_pack_folders_tip = Laisser les petits groupes partager une rangée quand les fichiers sont groupés par dossier
 
 # draft
 address_hidden_go_tip = Où sont listés les fichiers et dossiers cachés, quel que soit le tri : dans ce dossier là où il mémorise son ordre, sinon dans chaque dossier
@@ -458,6 +473,12 @@ address_largest = plus grands
 
 # draft
 address_largest_first = Plus grands d’abord
+
+# draft
+address_latest_pages = dernières pages
+
+# draft
+address_latest_pages_first = Dernières pages d’abord
 
 # draft
 address_layout_member = Fichier d’une archive
@@ -1434,6 +1455,12 @@ commands_grid_fill = Activer ou désactiver le recadrage des vignettes
 
 # draft
 commands_grid_fill_description = Recadrer les vignettes de la grille pour qu’elles remplissent leur case
+
+# draft
+commands_grid_pack_folders = Activer ou désactiver les groupes de dossiers côte à côte
+
+# draft
+commands_grid_pack_folders_description = Laisser les petits groupes de dossiers partager une rangée de la grille
 
 # draft
 commands_history_menu = Précédent : historique…
@@ -3983,6 +4010,12 @@ grid_caption_kind_description = Sous chaque nom de la grille, le genre du fichie
 grid_caption_kind_title = Genre sous les noms
 
 # draft
+grid_caption_matched_description = Sous chaque nom de la grille, dans une recherche de mots dans les fichiers, où ils ont été trouvés dans le document : la première page, diapositive ou le premier chapitre qui les contient.
+
+# draft
+grid_caption_matched_title = Correspondance sous les noms
+
+# draft
 grid_caption_modified_description = Sous chaque nom de la grille, la date de dernière modification de l’élément.
 
 # draft
@@ -4941,6 +4974,9 @@ list_column_folder_more = C’est la dernière colonne à céder la place.
 list_column_kind_description = Afficher le genre de chaque fichier, comme Image ou Document.
 
 # draft
+list_column_matched_description = Dans une recherche de mots dans les fichiers, afficher où ils ont été trouvés dans chaque document : la première page, diapositive ou le premier chapitre qui les contient, et combien d’autres aussi.
+
+# draft
 list_column_modified_description = Afficher la date de dernière modification de chaque élément.
 
 # draft
@@ -5654,6 +5690,9 @@ palette_full_width = Activer ou désactiver la lecture pleine largeur
 
 # draft
 palette_grid_fill = Activer ou désactiver le recadrage des vignettes
+
+# draft
+palette_grid_pack_folders = Activer ou désactiver les groupes de dossiers côte à côte
 
 # draft
 palette_history_menu = Précédent : historique…
@@ -8194,6 +8233,15 @@ settings_grid_fill_description = Recadrer chaque vignette de la grille en carré
 settings_grid_fill_description_more = Désactivé, chaque image s’affiche en entier.
 
 # draft
+settings_grid_pack_folders = Afficher côte à côte les petits groupes de dossiers
+
+# draft
+settings_grid_pack_folders_description = Quand la grille est groupée par dossier, mettre sur une même rangée les groupes voisins qui y tiennent.
+
+# draft
+settings_grid_pack_folders_more = Désactivé, chaque dossier commence une nouvelle rangée.
+
+# draft
 settings_hidden_look = Apparence des fichiers cachés
 
 # draft
@@ -10137,6 +10185,12 @@ usage_changed = modifié : { $when }
 usage_changed_within = Modifié il y a moins de
 
 # draft
+usage_clean_up_none = Rien à nettoyer ici
+
+# draft
+usage_clean_up_tip = Trouver sous le bloc sélectionné, ou le dossier mesuré, ce qui peut aller à la corbeille : vous l’examinez avant que rien ne bouge
+
+# draft
 usage_counted_so_far = déjà compté : { $said }
 
 # draft
@@ -10550,3 +10604,87 @@ commands_key_inspect_menus = Ouvrir un menu de ce qui est affiché
 
 # draft
 palette_inspect_menus = Aperçu : ouvrir un menu…
+
+# draft
+commands_forget_remembered = Oublier un mot de passe mémorisé
+
+# draft
+commands_forget_remembered_description = Le bouton Oublier de la liste des mots de passe mémorisés, cliqué deux fois : retirer du trousseau le mot de passe de l’enregistrement `id`. Réservé à l’utilisateur.
+
+# draft
+commands_remembered = Mots de passe mémorisés
+
+# draft
+commands_remembered_description = Les mots de passe que Skwir garde dans le trousseau parce que l’utilisateur lui a demandé de les mémoriser, sous les noms que le trousseau leur donne, groupés par ce qu’ils ouvrent ; jamais un mot de passe
+
+# draft
+commands_unlock_keyring = Déverrouiller le trousseau
+
+# draft
+commands_unlock_keyring_description = Déverrouiller le trousseau du bureau dans sa propre fenêtre, pour lister les mots de passe que Skwir y garde. Réservé à l’utilisateur.
+
+# draft
+records_forget = Oublier
+
+# draft
+records_forget_confirm = Cliquez encore pour oublier
+
+# draft
+remembered_column_detail = Remarque
+
+# draft
+remembered_column_name = Nom
+
+# draft
+remembered_description = Les mots de passe que Skwir garde dans votre trousseau parce que vous lui avez demandé de les mémoriser : ceux de disques et d’images disque chiffrés, de coffres-forts et de serveurs.
+
+# draft
+remembered_description_more = Oublier en retire un du trousseau, et Skwir ne peut pas le rendre : il vous sera demandé la prochaine fois qu’il servira. Quiconque peut ouvrir votre trousseau peut lire ce qu’il garde.
+
+# draft
+remembered_keyring = Trousseau
+
+# draft
+remembered_locked = Votre trousseau est verrouillé : déverrouillez-le pour voir les mots de passe que Skwir y garde.
+
+# draft
+remembered_not_forgotten = Le mot de passe n’a pas été oublié : { $error }
+
+# draft
+remembered_not_in_keyring = N’est plus dans votre trousseau
+
+# draft
+remembered_not_unlocked = Le trousseau n’a pas été déverrouillé : { $error }
+
+# draft
+remembered_note = Les agents peuvent demander d’en oublier un : vous répondez à chaque demande dans la fenêtre. Un mot de passe qu’un autre programme garde (un que Nautilus a mémorisé) n’est pas listé, et Skwir ne l’oublie jamais.
+
+# draft
+remembered_reading = Lecture de votre trousseau…
+
+# draft
+remembered_title = Mots de passe mémorisés
+
+# draft
+remembered_unlock = Déverrouiller le trousseau
+
+# draft
+remembered_unnamed = Sans nom
+
+# draft
+remembered_unread = Votre trousseau n’a pas répondu : { $error }
+
+# draft
+review_forget = Oublier
+
+# draft
+review_forget_asks = Rien n’est oublié tant que vous n’avez pas répondu.
+
+# draft
+review_forget_cancelled = Annulé : rien n’a été oublié
+
+# draft
+review_forget_hint = Entrée l’oublie, Échap annule
+
+# draft
+review_forget_stopped_waiting = L’attente a pris fin : rien n’a été oublié

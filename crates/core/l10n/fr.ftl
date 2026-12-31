@@ -950,6 +950,39 @@ command_unknown = commande inconnue `{ $command }`
 command_with_args = { $title } ({ $args })
 
 # draft
+convert_loss_cover = Son image de pochette a été omise : le format n’en garde aucune.
+
+# draft
+convert_loss_depth = Ses couleurs ont été ramenées à 8 bits par composante : le format n’en garde pas plus.
+
+# draft
+convert_loss_exif = Sa date, son appareil photo et ses autres données ont été omis : le format n’en garde aucune.
+
+# draft
+convert_loss_frames = Seule sa première image a été gardée : la copie n’est pas animée.
+
+# draft
+convert_loss_profile = Son profil de couleurs a été omis : le format n’en garde aucun.
+
+# draft
+convert_loss_profile_unfit = Son profil de couleurs a été omis : il ne convenait pas aux couleurs dans lesquelles la copie est écrite.
+
+# draft
+convert_loss_subtitles = Ses sous-titres ont été omis.
+
+# draft
+convert_loss_tracks = Seule sa première piste sonore a été gardée : le format n’en garde qu’une.
+
+# draft
+convert_loss_transparency = Ses parties transparentes ont été mises sur fond blanc : le format ne garde pas la transparence.
+
+# draft
+convert_loss_xmp = Ses données XMP ont été omises : le format n’en garde aucune.
+
+# draft
+convert_loss_xmp_location = Ses données XMP ont été omises avec sa position, qu’elles contenaient aussi.
+
+# draft
 encrypted_forget_previews = Oublier les aperçus d’un disque chiffré
 
 # draft
@@ -1373,6 +1406,26 @@ exec_undo_held_waiting = { $title } ne peut pas être annulé seul : { $other }
 
 # draft
 exec_undone_already = { $title } est déjà annulé
+
+# draft
+fields_matched_at = { $kind ->
+        [page] Page { $part }
+        [slide] Diapositive { $part }
+        [section] Section { $part }
+        [chapter] Chapitre { $part }
+        [sheet] Feuille { $part }
+       *[other] Partie { $part }
+    }
+
+# draft
+fields_matched_at_more = { $kind ->
+        [page] Page { $part } · { $more } de plus
+        [slide] Diapositive { $part } · { $more } de plus
+        [section] Section { $part } · { $more } de plus
+        [chapter] Chapitre { $part } · { $more } de plus
+        [sheet] Feuille { $part } · { $more } de plus
+       *[other] Partie { $part } · { $more } de plus
+    }
 
 # draft
 folders_not_private = { $path } n’appartient pas qu’à vous
@@ -2248,6 +2301,21 @@ op_went_missing_restored = { $name } a disparu aussitôt restauré
 op_would_stay_in_trash = { $name } resterait dans la corbeille
 
 # draft
+op_write_new_button = Coller
+
+# draft
+op_write_new_cancelled = Annulé : rien n’a été collé
+
+# draft
+op_write_new_no_content = ce qu’il devait contenir n’est plus connu
+
+# draft
+op_write_new_waiting = Rien n’est collé tant que vous n’avez pas choisi.
+
+# draft
+op_write_new_went_missing = { $name } a disparu dès sa création
+
+# draft
 op_write_out_stopped = l’écriture sur le disque s’est arrêtée
 
 # draft
@@ -2545,7 +2613,13 @@ reference_times = Ce qui précède, de 2 à 4 fois
 reference_word_char = Une lettre, un chiffre ou _
 
 # draft
+registry_clean_up = Nettoyer
+
+# draft
 registry_compress = Compresser
+
+# draft
+registry_convert_to = Convertir en
 
 # draft
 registry_find_similar = Trouver des fichiers similaires
@@ -2597,6 +2671,9 @@ roots_title = Dossiers
     .gender = masculine
     .definite = Dossiers
     .de = de Dossiers
+
+# draft
+secrets_unread = La phrase de passe n’a pas pu être relue dans la mémoire qui la garde : tapez-la à nouveau
 
 # draft
 settings_apart_own = { $file ->
@@ -3222,6 +3299,12 @@ sort_changes_last = Modifications en dernier
 sort_changes_last_phrase = modifications en dernier
 
 # draft
+sort_earliest_match = Premières pages
+
+# draft
+sort_earliest_match_first = premières pages d’abord
+
+# draft
 sort_highest = Mieux notés
 
 # draft
@@ -3232,6 +3315,12 @@ sort_largest = Plus grands
 
 # draft
 sort_largest_first = les plus grands d’abord
+
+# draft
+sort_latest_match = Dernières pages
+
+# draft
+sort_latest_match_first = dernières pages d’abord
 
 # draft
 sort_least_relevant = Moins pertinents
@@ -3292,6 +3381,9 @@ sort_phrase_folder = dossier
 
 # draft
 sort_phrase_kind = genre
+
+# draft
+sort_phrase_matched = emplacement de la correspondance
 
 # draft
 sort_phrase_modified = date de modification
@@ -3358,6 +3450,9 @@ sort_title_folder = Dossier
 
 # draft
 sort_title_kind = Genre
+
+# draft
+sort_title_matched = Correspondance
 
 # draft
 sort_title_modified = Modifié le
@@ -3612,7 +3707,7 @@ tabs_sleep = Libérer la mémoire des onglets en arrière-plan
 tabs_sleep_description = Un onglet que vous ne regardez pas libère sa liste de fichiers et la relit quand il est affiché.
 
 # draft
-tabs_sleep_description_more = Désactivez ceci pour garder chaque onglet listé et à jour, ce qui demande plus de mémoire et de travail en arrière-plan.
+tabs_sleep_description_more = Ce qu’une recherche ou la vue Occupation a trouvé est gardé dix minutes. Désactivez ceci pour garder chaque onglet listé et à jour, ce qui demande plus de mémoire et de travail en arrière-plan.
 
 # draft
 tabs_which_window = quelle fenêtre : `window` est nécessaire
@@ -3724,3 +3819,21 @@ op_trash_holds_another = la corbeille contient désormais un autre { $name }
 
 # draft
 op_trash_needs_access = Skwir a besoin de l’Accès complet au disque pour lire la corbeille : activez-le pour Skwir dans Réglages Système, puis rouvrez Skwir
+
+# draft
+remembered_a_volume = un disque ou une image disque chiffrés
+
+# draft
+remembered_agent_asks = Un agent demande d’oublier { $opens ->
+        [volume] la phrase de passe
+       *[other] le mot de passe
+    } que Skwir garde pour { $what }
+
+# draft
+remembered_forget_consequence = Ce secret est retiré de votre trousseau, et Skwir ne peut pas le rendre : il vous sera demandé de nouveau la prochaine fois qu’il servira.
+
+# draft
+remembered_forget_question = Oublier { $opens ->
+        [volume] la phrase de passe
+       *[other] le mot de passe
+    } que Skwir garde pour { $what } ?

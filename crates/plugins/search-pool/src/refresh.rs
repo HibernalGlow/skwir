@@ -511,5 +511,21 @@ mod tests {
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].page_num, 3);
         assert!(hits[0].member_path.ends_with("003.png"));
+
+        // The official match and the picture must describe the same page.
+        use skwir_core::entry::{Entry, EntryId, EntryKind, Value, keys};
+        use skwir_core::fields::{Matched, Part};
+        let mut entry = Entry::new(EntryId::UNKNOWN, "vol01.tar", EntryKind::File);
+        archive_index::attach_matched_cover(&app, &mut entry, &archive_path, &hits, &cancel);
+        let hit = Matched::of(&entry.metadata).unwrap();
+        assert_eq!((hit.part, hit.parts, hit.kind), (3, 1, Part::Page));
+        let Some(Value::List(picture)) = entry.metadata.value(keys::MATCHED_PICTURE) else {
+            panic!("missing matched picture");
+        };
+        assert_eq!(picture.len(), 4);
+        assert_eq!(
+            std::fs::read(picture[0].as_str().unwrap()).unwrap(),
+            b"img3"
+        );
     }
 }

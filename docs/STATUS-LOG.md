@@ -33534,3 +33534,546 @@ Before the release commit, on the code it holds:
   GB) above its memory's soft limit, held there with no error; given 12
   GB of swap, the limit unchanged, it went on (1 h 37 min).
 - The draft has 100 files, each checked against GitHub's copy.
+
+## 2026-12-22: remembered passwords seen and forgotten (ADR-172, 16)
+
+The user's choices of 2026-12-21, for the release after 0.11.0.
+
+- **Built.** Core's `remembered`: each owner (places, encryption,
+  remote) says what it keeps (`Registry::remembered`) and how it
+  forgets, and every Forget asks in words they share (`Asker::Forget`,
+  Cancel and a red Forget). An agent's call is asked in those words
+  (`Declared::asks_agents`, read by control's gate), a script never.
+  Settings › Privacy lists the passwords Skwir keeps, named by the
+  keyring (`secrets::names`, read on a worker, never the secret), Forget
+  clicked twice (`RecordSource::forgetting`); a locked keyring that hides
+  them is said so, with Unlock Keyring (`secrets::unlock`, the keyring's
+  own prompt). Forget Password on a vault's file, locked or open, beside
+  Unlock Vault; Forget Passphrase on a disk image's file, beside Open as
+  Volume, the image noted by a hash of its path once its passphrase is
+  kept (`places.remembered_images`). A Mac's Keychain items get a label
+  from now on; Windows' credentials are named by their comment.
+- **Checked.** Tests: the question waits for its answer and is
+  withdrawn when cancelled; each owner's list entry, forget and agent's
+  words (a name an agent gives is never shown); the menus offer Forget
+  only where a password is kept; the list names what the keyring names,
+  says one gone, and offers Unlock while locked; the control channel asks
+  an agent in the command's words; every plugin withdraws its entry
+  (`plugins_toggle`). Against a GNOME Keyring of its own
+  (`tools/test/locked-keyring.sh`): its items' labels are read while it
+  is locked, and Unlock Keyring opens its prompt. In a window on Xvfb,
+  that keyring locked with throwaway entries: the list said it was
+  locked while a note had no entry (fixed after: a keyring that shows
+  any entry locked hides none), Unlock Keyring brought GNOME's prompt,
+  and the list then showed the entries grouped, another program's left
+  out; Forget clicked twice removed a note whose entry was gone; the
+  image's menu asked about "backup.img" and Cancel kept it; the vault's
+  file asked about "photos-vault" and Forget removed its entry from the
+  keyring and its note. The question's detail was drawn in the code
+  font, as an agent's arguments are: now in the words' font.
+  Clippy and the tests of the crates changed, and their Windows and
+  macOS lint, pass; the six languages are drafted.
+- **Not checked.** A Mac's Keychain and Windows' credentials (compiled
+  only); KeePassXC's keyring, which may hide names while locked.
+
+## 2026-12-28: 0.12.0's small items (#62, #60, #61's wallets, #55, #58)
+
+The items planned that morning from the issues and pull requests open,
+each committed apart.
+
+- **A tab's sleep keeps a search and Usage** (#62, from #66; ADR-166 and
+  ADR-018 amended). A sleeping tab keeps its search as a search left for
+  Back, its walk going on, ten minutes unseen and within every pane's
+  bound; Usage keeps what it measured while its tab is hidden (ten
+  minutes where tabs sleep) and measures nothing anew shown again on the
+  same folder. Checked: `search_kept` (a sleeping tab keeps its search),
+  Usage's tests (kept while hidden; let go of after ten minutes), core's
+  tabs and windows tests, `plugins_toggle`; clippy. Not checked: a tab
+  hidden while the sleep setting is turned on keeps its Usage until
+  shown, accepted.
+- **The desktop's terminal** (#60). Linux asks `$TERMINAL`, the
+  default-terminal lists (`<desktop>-xdg-terminals.list`, then
+  `xdg-terminals.list`, in the configuration folders, then the data
+  folders' `xdg-terminal-exec`), the desktop's own setting (Cinnamon's
+  and MATE's GSettings with `exec-arg`, GNOME's older one, Plasma's
+  `TerminalApplication`, Xfce's preferred terminal), Debian's
+  `x-terminal-emulator`, then the terminals Skwir knows, more of them;
+  each must be installed. A command run in it keeps gnome-terminal's and
+  wezterm's ways to wait, else its source's flag, else `-e`: the plan
+  said the desktop's flag first, but gnome-terminal returns at once
+  without `--wait`. Velocitty's source (xapp-project) was read: its
+  program is `velocitty`, `-e` and `--` run a command, and as a GTK
+  application it hands one to the instance running and returns, so what
+  waits for a command run in it does not wait. Checked: the platform's
+  tests with fake settings and lists (seven); clippy. Not checked: a
+  real Mint session.
+- **More wallets kept from agents** (after #61). Sparrow (`~/.sparrow`,
+  or its XDG data folder, `%APPDATA%/Sparrow`), Wasabi, Electrum-LTC,
+  Electron Cash and Daedalus, each where its source writes it (the
+  entries' comments name the files); Windows' Daedalus folder is
+  unverified and marked so. Feather keeps its wallets in Monero's
+  folder, kept already; Atomic Wallet is left out, as nothing says where
+  its desktop application keeps them. Checked: the exclusions' tests, a
+  new one naming each folder on the system it runs on and two beside
+  them that are not.
+- **PR #55's leftovers.** The full workflow passed on its commit (the
+  runs of 12-24 and 12-25; the two failures since were the runners': the
+  cache's rate limit, a macOS job cancelled). The bytes read are a field
+  of the source alone, read through the pointer the reader owns. The
+  test's hand-written 7z stays: libarchive's writer lists the files with
+  data before the empty files and the folders (`_7z_close`), so no
+  archive `--create 7z` makes has its folders first, which the test
+  needs. Checked: the helper's tests (13) and clippy.
+- **Clean Up** (#58). A folder's menu has a Clean Up submenu (core's
+  `submenus::clean_up`) with Find Duplicates, Find Similar Pictures and
+  Find Empty Folders, the cleaners' commands with the folder as their
+  `root`: answered from memory by a menu source of the cleaners', for
+  the folder selected alone (never a link or a package) or the folder
+  shown with nothing selected, each only while what it tells files by is
+  read (the Index plugin's hashes and looks). Usage's toolbar has a Clean
+  Up button while a source fills the submenu (`MenuSource::fills`),
+  which asks those sources as it opens, for the block selected, else the
+  folder measured. Checked: a test of the source (the folder shown, one
+  selected, a file, a file with a folder named, several, a link, no
+  hashes; the item's own plan stays below its folder);
+  `plugins_toggle`; clippy on core, the cleaners and the UI; in a window
+  on Xvfb with Index on (in French, the drafts): the submenu on a
+  folder's background with its three items, Find Duplicates proposing
+  the copy for review and nothing moved; Usage's button opening its
+  popup under it, Find Empty Folders on a block selected proposing only
+  what is below it, and on a file selected what is below the folder
+  measured. Not checked: the keyboard in Usage's popup; macOS and
+  Windows (no code of a system's own; Usage is not yet on Windows).
+
+## 2026-12-28: secrets in memory (#65, ADR-176)
+
+- **What was read first.** memsafe 1.1.0's source, whole (1,717 lines,
+  MIT): each value on pages of its own, mapped, locked (an error where the
+  lock is refused, never ignored), left out of core dumps and wiped in a
+  forked child on Linux, sealed between reads, its source slot wiped as
+  it is copied in, wiped, unlocked and unmapped when dropped; a guard
+  that cannot seal its page again aborts rather than leave it open.
+- **What holds a secret now.** A drive's key (`sealed::Key`) is a
+  `secrets::Locked<32>`, readable: drawn and read from its hexadecimal
+  text where it is kept, its text written to the drive or the keyring
+  wiped. A passphrase or a password is a `secrets::Phrase` from the
+  window's field on (`SecretAnswer`, a step's `ask_secret`, the
+  platform's opening by passphrase, the archives', the encryption
+  plugin's, an edit's kept passphrase), its page sealed between reads;
+  the remote plugin's askers, the askpass socket's frames on both ends,
+  an archive helper's passphrase line and a form's values hand on copies
+  wiped as they go (`zeroize`). A page refused, or a passphrase over
+  1 KiB, is kept on the heap and wiped; the log says so once.
+- **Checked:** core's tests of it (a key filled where kept, read from
+  four threads; a passphrase with accents, an emoji and quotes given
+  back twice, cloned, one longer than a page, an empty one), both on
+  locked pages here; the workspace builds with every target; `just
+  deny`'s licences (memsafe's MIT, winapi's) and `just notices` (the
+  packages' notices name memsafe). Not checked: macOS and Windows,
+  compiled only (Wine's `VirtualLock` is tried by `test-windows` at the
+  release check); Apple silicon's 16 KiB pages. A third test lowers its
+  process's limit of locked memory to nothing (unix): a key and a
+  passphrase are kept on the heap and read back.
+
+## 2026-12-29: a pinch zooms (#59)
+
+- **gpui 0120.** A pinch's delta is now relative on Wayland and X11, as
+  on macOS and Windows and as `PinchEvent` documents it: gpui_linux
+  handed on the difference of two scales measured from the gesture's
+  start, so a pinch zoomed faster the further it went
+  (`pinch_delta`, tested by `a_pinch_s_deltas_multiply_to_its_scale`).
+- **Where a pinch zooms.** Over what Ctrl and the wheel zoom
+  (`elements::zoom_wheel`: a view's tiles or rows, a picture, a page, an
+  inspection's text), a step each time the fingers spread or close by a
+  quarter (`reader_scroll::PinchTurn`), no key held; the map and a 3D
+  model zoom around the fingers as far as they spread.
+- **Checked:** `a_pinch_steps_by_its_ratio` (steps from small events
+  adding up, one begun again starting over, a ratio that is no number
+  refused) and `a_pinch_sizes_the_tiles` (a pinch's events sent to a
+  headless window over the grid: 128 px tiles to 192 and back); lint and
+  every crate's tests; `just gpui-check`. Not checked: a real touchpad
+  (none here); the reporter and the user's other computers try it.
+
+## 2026-12-29: a folder shown by pictures from inside it (#67, ADR-177)
+
+- **What.** In the grid a folder's tile shows its cover: a picture of a
+  name the folder preview's list gives (`cover.jpg`, `folder.png`), else
+  its first picture by the collation, its first four as quarters where
+  the tiles ask large thumbnails, else its first folder's, one level
+  down; framed, the folder's icon small at its corner. A folder with an
+  icon of its own keeps it. Settings › Views › Thumbnails › Folders:
+  Pictures from inside (the default), Its cover only, Its icon.
+- **How.** A folder's picture is a thumbnail like a file's
+  (`Shell::thumb_or_cover`), typed `inode/directory;covers=N` by core
+  (`Thumbnails::folder_type`), `N` moved by a change of the setting or of
+  the names (`covers_changed`): an old cover is another key. The
+  thumbnails plugin's `covers` provider lists the folder once through
+  `fs::Dir`, types its names in the database (`mime::by_names`), keeps
+  the first few by the collation without sorting them all, and has their
+  pictures made by every provider (`Thumbnails::made_now`), which keep
+  them as any file's. The desktop's cache never takes a folder. The
+  names' matcher moved from the preview to core (`stand_ins`), its two
+  readers'.
+- **Checked:** the provider's tests (a cover first whatever its case, a
+  README passed over; the first picture, four as quarters, three as one;
+  hidden files and links passed over; folders alone one level down, a
+  file beside them or folders deeper giving none; Off taking no folder,
+  the desktop's cache refusing one, a change making another key); every
+  reached crate's tests (5,601 of 5,603, the two others pinned the
+  providers' order and were fixed); lint. A window on a display of its
+  own drew both looks of a single cover, `ui.grid_fill` off and on, and
+  four at 192 px, for the user's review.
+
+## 2026-12-29: a hit says where a search matched (#69, ADR-178)
+
+- **What.** A search for words in files (`content:`) says, for each
+  document it found, where: "Page 87", "Slide 3 · 2 more" (a PDF's or a
+  DjVu's pages, a presentation's slides, a Word or `OpenDocument`
+  document's sections, a book's chapters, a workbook's sheets), in a
+  Matched column the list shows next to Folder, a grid caption, and an
+  order and a grouping (At the start, Further in, Nowhere noted). A hit's
+  preview of a PDF, a DjVu or a presentation opens at that page.
+- **How.** The `content:` term, deciding on the text field (ADR-091,
+  parted by a form feed), notes the first part holding a match and how
+  many do in the evaluation's `Late` (`noting`), and `full_match` puts
+  it on the hit as `keys::MATCHED` (`fields::Matched`): no read of its
+  own, whether the walk, the index of contents or a change named the
+  file. What a part is the text's reader says (`FieldProvider::parts`,
+  `Fields::parts`). The search says it in its trail (`Trail::matches`),
+  which alone makes the window's detail apply; `SortKey::Matched` is
+  kept out of `SortKey::ALL`, as Score is, so no other place's menus or
+  palette offer it. The words are core's (`Matched::words`), drawn alike
+  in the column, the caption and wherever else. The preview takes the
+  page when a hit becomes its file (`sync_shown`); the providers clamp a
+  page past the end. A row read again (a hydration) evaluates nothing and
+  replaces what the listing held: the search keeps each hit's note
+  (`Results::note`, `noted`), as it keeps a score.
+- **Checked:** core's tests (the part and the count, read back from the
+  entry, a text of one part and a match across two noting nothing, the
+  words; the order, earliest part first, then the most parts); the
+  query plugin's (a hit in a paged document noting its part with a
+  phrase and a regex, beside a name term; nothing for a match by name, a
+  non-hit or a plain file; the trail saying it for content terms alone;
+  a hit's page told again with its row read again, which failed with
+  that telling taken out), 224 of 224; the crates it reaches (core, the
+  window, the readers' plugins, tags, trash, the binary's), 3,073 of
+  3,073; lint. Left (PLAN): the page's own picture as the thumbnail, a
+  member of an archive as a part.
+
+## 2026-12-29: Convert To, pictures (#57, ADR-179, stage 1)
+
+- **What.** A selection's menu has a Convert To submenu: PNG, JPEG,
+  WebP, TIFF, BMP and PDF, each offered where every selected file is a
+  picture Skwir reads (PNG, JPEG, GIF, WebP, BMP, TIFF, ICO, TGA,
+  Netpbm, QOI, SVG) of another format. Each file gets a copy beside it
+  with the format's ending, undone to the trash. JPEG asks its quality
+  (Best 95, High 90, Medium 80); the others convert at once. What a
+  copy could not keep is said after it, for its file. Settings ›
+  Privacy › Converted copies leaves the location out; an agent says
+  `location`.
+- **How.** A new plugin, `convert` (Tools), modelled on Reduce Size:
+  `convert.to` (a plan, for agents) and `convert.to_ask` (the menu's,
+  the user's alone), a step a file (`ConvertCopy`: made in the cache,
+  staged and placed, a name taken asked as a copy's is). The engine is
+  `skwir-shrink`'s `convert`, run by the print helper's new `--convert`
+  mode through `skwir_platform::convert_job`, isolated as `--shrink`
+  is. It decodes with the platform's `image` (a TGA, which has no
+  signature, by its type), draws an SVG with resvg at least 1024 px on
+  its longer side in the system's fonts, turns the pixels upright, keeps
+  16 bits a sample where the format holds them, drops an alpha that
+  holds only opaque pixels and puts one on white where the format has
+  none, and writes the profile (where it is for the copy's colours),
+  the EXIF (told the new size and orientation; its GPS directory emptied
+  in place, values overwritten, where the location is left out) and the
+  XMP (upright; left out, and said, where it holds a location to leave
+  out) the format holds. A JPEG goes in a PDF byte for byte, turned by
+  the matrix it is drawn with; any other picture compressed without
+  loss, its transparency a soft mask; the page at the picture's own
+  resolution (EXIF, JFIF, `pHYs`), 96 dpi without.
+- **Checked:** the engine's tests (11: a turned JPEG to an upright PNG
+  with its EXIF, profile and XMP; no coordinate left in PNG, JPEG and
+  WebP copies with the date and camera kept; transparency on white in a
+  JPEG and kept in the four others; 16 bits kept in TIFF, said lost in
+  WebP; what BMP and WebP cannot keep said; an animation's first frame;
+  an SVG drawn at 1024 px; a JPEG stored whole in a PDF page of the
+  upright size; a soft mask; the eight orientations' matrices; a PNG's
+  resolution); the plugin's; the binary's through the command path with
+  the helper required (a copy beside a file with its loss said at the
+  plan's end and undone to the trash; the location kept, left out by the
+  agent, by the setting, kept by the agent over the setting; a file of
+  the format and a text refused by name; Convert To's JPEG asking its
+  quality, WebP asking nothing); every plugin toggled; lint, words.
+  macOS and Windows compiled only. Left (PLAN): stages 2 to 4.
+
+## 2026-12-29: Convert To through ImageMagick (#57, ADR-179, stage 2)
+
+- **What.** Where ImageMagick is installed and runs isolated, Convert To
+  reaches what only it reads: a camera's raw file, a Photoshop or GIMP
+  image, HEIC or JPEG XL where its build reads them. And a raw file is
+  no longer offered as the TIFF the database says it is: stage 1, by
+  lineage, offered it and would have decoded its small preview.
+- **How.** ImageMagick reads the file isolated, under a policy written
+  for the run (that format read, PNG alone written, room for a hundred
+  megapixels at 16 bits, ten minutes), its first frame upright into a
+  PNG of its own depth with its profile, EXIF and XMP
+  (`Magick::converted`); the engine converts that PNG as any other, told
+  its pixels are upright already (`Job::upright`: whatever its EXIF
+  says, it is set to 1, never applied again). What it wrote is taken
+  only as a file of its own, never a link. A file goes to the engine
+  where its type is one it reads, or descends from one and not from
+  `image/x-dcraw` (`NOT_READS`), else to ImageMagick where it reads its
+  type, else is refused, named; a film (`video/x-mjpeg`, a JPEG to the
+  database) is none. The menu offers the engine's types, leaving out raw
+  files and films, until a worker finds ImageMagick and widens the same
+  items with the types it reads (`replace_owner`, refused once the
+  plugin is off).
+- **Measured.** ImageMagick 7.1.2 here writes the EXIF of a JPEG turned
+  by 6 in the PNG's `eXIf`, its orientation set to 1, the pixels 40 by
+  60 from 60 by 40.
+- **Checked:** the routing (a raw file ImageMagick's alone, never its
+  preview; a PSD to it; Netpbm's to the engine as their parent; a PNG to
+  the engine first; a film to none) and the menu's items (raw files and
+  films left out without ImageMagick, the same count widened with it);
+  the engine told a picture is upright (not turned again, its EXIF said
+  1); a PSD made by ImageMagick converted to PNG through the command
+  path, its gradient upright; every plugin toggled; ImageMagick's own
+  tests; clippy on the changed crates and the binary, and for Windows
+  and macOS; words.
+
+## 2026-12-29: Convert To, documents and pages (#57, ADR-179, stage 3)
+
+- **What.** Convert To reaches documents through the programs a desktop
+  has: LibreOffice turns an office document into a PDF and its family's
+  formats (DOCX, ODT; XLSX, ODS; PPTX, ODP); Pandoc turns markup
+  (Markdown, reStructuredText, Org, LaTeX, HTML, DocBook, notebooks,
+  FictionBook) and a word processor's document into DOCX, ODT, HTML or
+  Markdown, and markup into a PDF through an ODT LibreOffice prints; a
+  PDF's pages become pictures (PNG, JPEG, TIFF) in a folder by Poppler's
+  `pdftoppm`, a DjVu's TIFF pictures or one PDF by DjVuLibre's `ddjvu`.
+- **How.** One route a file and format, by order (ADR-179, 6): the menu
+  offers each format for the types a program found reaches (found on a
+  worker, the items widened), and a script asking what nothing here
+  reaches is told the program to install, or that the file cannot be
+  converted to that format. LibreOffice runs as the office previews do
+  (isolated, a fresh profile, macros off), Pandoc in its own sandbox,
+  the pagers as the previews run them. Pandoc's probe moved to the
+  platform (`skwir_platform::pandoc`, its version kept: a page holds its
+  pictures by `--embed-resources` from 2.19), which the documents'
+  reading mode now asks too. DjVu's TIFF is written without loss: its
+  JPEG-in-TIFF is what the `image` crate, and so Skwir's previews, does
+  not read.
+- **Checked:** the routes (an ODT to LibreOffice for PDF and DOCX, to
+  Pandoc for Markdown, to nothing for XLSX; Markdown to Pandoc, to a PDF
+  by both, to none without LibreOffice; a PDF to its pager for pictures
+  alone; a DjVu never ImageMagick's), what is said when a program is
+  missing, and the menus' types for each format (no type listed twice);
+  end to end through the command path with the real programs: a letter
+  (`.fodt`) to DOCX and PDF and refused to XLSX; Markdown to ODT, an
+  HTML page and a PDF; a hand-written two-page PDF to a folder of two
+  PNGs of 150 by 300 pixels; a DjVu made by `c44` to TIFF pages and a
+  PDF; every plugin toggled; documents' tests; clippy on the changed
+  crates and the binary, and for Windows and macOS; words.
+
+## 2026-12-29: Convert To, sound, films, books and newer pictures (#57, ADR-179, stage 4)
+
+- **What.** ffmpeg turns sound into MP3, Opus, FLAC, WAV or M4A and a
+  film into MP4 or WebM or its sound alone; ImageMagick writes AVIF,
+  HEIC and JPEG XL from the engine's PNG, and a Mac's `sips` HEIC;
+  calibre turns a book into EPUB, AZW3, PDF or DOCX; Pandoc writes
+  EPUB of markup (ADR-179, 7).
+- **How.** ffmpeg's encoders are asked once a program, and a format is
+  offered only where they are there; ffprobe says what a file holds,
+  and a stream the target holds is copied as it is; the progress is
+  ffmpeg's own `-progress` lines, read by a new
+  `process::run_saying_progress` whose reader tells a progress line,
+  one that says nothing (dropped, never kept as the answer: a long film
+  would fill it), and any other. Playlists and MIDI are no sound to
+  convert. `Magick` keeps what it writes beside what it reads (its
+  cache record `imagemagick.2`), and writes under a policy reading PNG
+  and that format alone. Windows' WIC is `not_yet`.
+- **Checked:** ffprobe's answer read (a cover is no film, 24 bits kept
+  in WAV), each target's arguments (an H.264 and AAC film copied into
+  MP4, encoded for WebM, a second sound track said lost for MP3, a
+  silent film refused for sound), ffmpeg's encoders listed without its
+  legend, its progress; the routes (sound and films to ffmpeg, a
+  playlist to none, a book to calibre, FictionBook to Pandoc without
+  it, markup to EPUB) and the menus' types; end to end through the
+  command path with the real programs: a second of an MKV with two
+  sound tracks to MP4 and to MP3 (its loss said), refused to WebM from
+  the MP3; a PNG to AVIF and JPEG XL, read back by ImageMagick at its
+  size; Markdown to EPUB; calibre's run with a shell script standing in
+  for `ebook-convert` (calibre is not installed here: its real run is
+  not tried); every plugin toggled; clippy on the changed crates and
+  the binary, and for Windows and macOS (the Mac's `sips` compiled
+  only); words.
+
+## 2026-12-29: Touchscreens (#59)
+
+- **What.** A touchscreen on Linux (Wayland and X11) and Windows: a tap
+  clicks, two open, a finger drawn along scrolls with momentum, and a
+  long press opens the menu a right click would.
+- **How.** gpui recognizes all of that from raw touches, but only iOS
+  and the web sent them. 0121 makes Linux's and Windows' backends send
+  them (`wl_touch`; XInput 2.2's touch events, selected where the
+  server has them; `WM_POINTER*` for a touch alone, so Windows promotes
+  it to no mouse message). 0122 makes a long press no element claims a
+  right click where it started, as Windows' press and hold and GTK's
+  long press are, so every context menu opens by touch with no code of
+  Skwir's.
+- **Checked:** gpui's 251 tests of `check.py gpui`, upstream's long press
+  and gesture tests among them, and
+  `unclaimed_long_press_is_a_secondary_click` (an unclaimed long press
+  is one right press where it started and no left click; a claimed one
+  neither); the smoke run on Xvfb with a debug build (the X11 window
+  opens with touch selected); gpui_windows built for Windows with
+  clippy. No touchscreen here: nothing was touched for real. Left: a
+  two-finger pinch on a touchscreen (gpui's recognizer has none),
+  dragging files by touch.
+
+## 2026-12-29: A film's frames as the decoder made them (#71, ADR-180)
+
+- **What.** On Linux, a film's frames cross from the media helper to the
+  window in NV12, as decoders make them, with the stream's matrix and
+  range; gpui converts them to RGB as it draws them. A hardware decoder
+  now saves the CPU what it should.
+- **Why.** The helper asked for BGRA, so GStreamer converted each frame
+  on the CPU, reading it out of the GPU where a hardware decoder made it,
+  and the window uploaded four bytes a pixel into a new atlas texture
+  each frame: three quarters of a core whatever decoded.
+- **How.** gpui 0123: a planar `RenderImage`, a primitive of its own,
+  two textures (R8, RG8) kept while it is drawn and reused for the next
+  frame of their size, a WGSL shader by matrix and range with the
+  content mask and rounded corners; wgpu only, Direct3D 11 and Metal
+  saying they draw none. Skwir: `media::Accepts` given to
+  `open_media` from `Window::draws_planar_images` (the shell's
+  `media_accepts`), the helper told at its start, its sink taking NV12
+  or BGRA (the converter picks: BGRA for a film with alpha), each
+  `Reply::Frame` saying its `layout`, `frame_image` making the planar
+  image, its buffer given back to the session as BGRA's are.
+- **Measured** (1080p30 H.264 High, release build, decoder forced by
+  ranks): the helper alone (`tools/media/check.py`) BGRA → NV12,
+  software 70 → 59 %, VA-API 64 % at 25 fps → 30 % at 30 fps, NVDEC
+  73 → 23 %; the whole app (`skwir view`, headless Sway on the Intel
+  GPU through Vulkan, 10 s), window and helper, software 25/46 →
+  12/48 %, VA-API 28/46 → 13/19 %, NVDEC 26/49 → 12/17 %. Screenshots
+  of the test picture's bars match BGRA's within a few units of 255.
+- **Checked:** `check.py gpui_wgpu` (72 tests, among them
+  `headless_renderer_draws_an_image_in_planes` and
+  `headless_renderer_keeps_planes_while_drawn_and_reuses_them`, on a
+  real adapter) and `check.py gpui` (251); the helper's 17 tests, among
+  them `a_frame_in_planes_is_handed_over_turned_with_its_colours`;
+  `tools/media/check.py --planar` (the whole playback check in planes,
+  the turned clip both ways); core's, the platform's and the UI's tests
+  (3,312 of 3,313: the one failing, a service entry's, names `rm` from
+  the shell's `PATH`, which in the session that ran it was a guard of
+  its own refusing the stand-in's glob, unrelated to this change);
+  clippy on the crates changed and the binary's tests, and
+  `check-cross`. Not tried: a Windows or a Mac window (BGRA, as
+  before), the user's machines and the reporter's, a film with alpha.
+  Left: planes on Direct3D 11 and Metal; true zero-copy, weighed and not
+  built (ADR-180, 4).
+
+## 2026-12-30: 0.12.0 reviewed, what was found fixed
+
+- **What.** Five reviews of 0.12.0's work, each by an agent that read
+  the code alone, one area each: folder covers (ADR-177), Convert To
+  (ADR-179), searches kept through a tab's sleep (ADR-166, #62),
+  secrets in memory and the desktop's terminal (ADR-176, #60), and
+  gpui's touch and planes (0121 to 0123). Each finding was read
+  against the code and fixed, or decided, here.
+- **Covers** (`014e05079`): the step one folder down read a mount
+  below it whatever its thumbnails' rule; it now stays on the folder's
+  volume, a cover that is a link off it unread. A cover never changed
+  while the folder above stayed shown (no watch tells a change inside a
+  folder it holds): a plan of Skwir's that works in a folder has its row
+  read again where it is listed (ADR-177, 5, amended). A cover's listing
+  is let go of with its tile; `.folder.png` is a cover.
+- **Convert To** (`da95fd23d`): a JPEG went into a PDF with its EXIF
+  and XMP, the place it was taken included, whatever was asked: it goes
+  in with what decodes it alone, its losses said. A film ffmpeg could
+  not end was placed as made: its exit is looked at. ffmpeg was taken
+  for stalled while it writes an MP4's index: every report counts, and
+  ten minutes of silence are allowed. A raw file was refused as "already
+  a TIFF". A film of odd sides failed in libx264: it is cropped to even.
+  Where nothing isolates a program, an installed one was said missing.
+- **Searches kept** (`1bbc721f0`): a window closed while its actions
+  finish without it kept its pane's search walking and Usage measuring;
+  the bound on what kept searches hold was held only when a pane with
+  something to keep was synced. A Matched order staying the pane's own,
+  as Folder and Deleted do, was kept.
+- **Secrets and terminals** (`abd9e1595`): the copy of a passphrase fed
+  to a program was wiped by a fill the compiler may leave out, and not
+  where the program failed to start: it is `Zeroizing`. A passphrase
+  whose locked page could not be read gave an empty one: `reveal` says
+  so. WezTerm through its desktop entry was given a second `start`: a
+  terminal whose way is known starts from its program alone
+  (xfce4-terminal and mate-terminal `-x`, ptyxis `--standalone`, kgx
+  `--`, tilix one quoted line). Xfce's `%B` is read. A disk image's
+  Forget is found whatever the letter case.
+- **gpui** (`a9719a31f`): where touch is not given as a pointer, a
+  finger could not drag a slider, a divider or the window: an element
+  may take a touch drag as its pointer drag (0124), and those do. A long
+  press on an element with a tooltip showed it, not the menu (0125).
+  A frame drawn between two of a film's let go of the spare planes:
+  they wait a second, two at most (0123).
+- **Checked:** each commit's own (its message); for the last,
+  `check.py gpui` (254) and `gpui_wgpu` (72, on a real adapter), the
+  series from before 0123 rebuilding every file it touches, the UI's
+  1,041 tests, clippy and `check-cross`.
+- **Left, the user's:** whether Convert To and Reduce Size work outside
+  the cache for a confidential volume's file (ADR-172, 2); kgx not
+  waiting where another runs, ptyxis tried by its documents only; by
+  touch, a band, files or tabs dragged, a window resized by its edge.
+
+## 2026-12-30: 0.12.0's release checks
+
+`just release-check` ran three times on main.
+- The first stopped at `deny`: zbus and zvariant had advisories
+  (RUSTSEC-2026-0740, 0741), fixed by an update (`6547e4966`).
+- The second stopped at `test-all`: a plan's change now reads its
+  folder's row again (the covers, ADR-177), so a filter's lens met that
+  folder twice in a pass and asked of it twice, its job never ending. A
+  lens asks of a folder once a pass (`886f94d47`).
+- The third passed every step through `check-cross`, then stopped at
+  `test-all` on
+  `service_entry::tests::installing_a_periodic_entry_enables_its_timer_and_takes_it_back_where_it_fails`.
+  Its stand-in `systemctl` runs the first `rm` on PATH, and the agent's
+  shell has a guard there that refuses the stand-in's pattern. That shell
+  cannot pass the test, which is left to run in the user's.
+- What followed was run step by step, that test left out:
+  - `test-all`: 5,818 passed;
+  - `poppler-check`, `mupdf-check`, `djvu-check` and `bench-check`
+    passed.
+- `test-windows` was killed for memory in one slot of the shared queue
+  (10.3 GB peak), and ran with both. Two tests added for 0.12.0 failed
+  there, the tests' own faults (`4ab9c3ecf`):
+  - a Windows path written with a `/`;
+  - a folder opened as a file to set its times.
+
+  Run again, skwir-core's 1,152 and skwir's 154 tests passed. Five,
+  among them, stalled together once for nextest's 900 s and passed on
+  retry in under 2 s.
+- No stamp was made: `release-check` is the user's to run whole once.
+
+## 2026-12-30: a picture or a text pasted as a file (ADR-062, 10)
+
+- **Built.** Paste, by its key or its menu item, makes a new file where
+  the clipboard names no file: its text, else its picture, named by what
+  it is and when. The window reads the clipboard off its thread (gpui
+  0126: Wayland, X11, Windows) and hands what it read to
+  `clipboard_paste_content` as a typed value, never in its arguments.
+  Core's `write_new` stages the file and places it whole, never over
+  another; undone to the trash, or by `unwrite` where none is kept.
+- **Checked.** Tests: the step (made whole, a name taken kept, its bytes
+  in no data nor debug form, a phone refused before it runs, its undo
+  where no trash is kept); the command (its names, its plan, undone;
+  refused on the shelf and in the trash, and to agents and scripts); the
+  text taken before the picture; gpui's two. In a window of its own, on
+  Wayland (a headless compositor) and on X11 (Xwayland): a text in
+  Arabic, a picture of 6 MB byte for byte, by the key and, on Wayland,
+  from the menu; undo and redo; an empty clipboard; files copied, pasted
+  as before; a file since gone, said so. The log held none of what was
+  pasted. Clippy on the crates changed, and compiled for Windows. The six
+  languages are drafted.
+- **Not checked.** On Windows and on a Mac, neither run; an X server
+  other than Xwayland; a remote's folder.

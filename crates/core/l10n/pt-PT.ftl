@@ -1,4 +1,36 @@
 ## draft
+# draft
+convert_loss_depth = As suas cores foram reduzidas a 8 bits por amostra: o formato não guarda mais do que isso.
+
+# draft
+convert_loss_exif = A data, a câmara e outros detalhes foram deixados de fora: o formato não guarda nenhum.
+
+# draft
+convert_loss_frames = Só a primeira imagem foi mantida: a cópia não é animada.
+
+# draft
+convert_loss_profile_unfit = O perfil de cor foi deixado de fora: não servia para as cores em que a cópia é escrita.
+
+# draft
+fields_matched_at = { $kind ->
+        [page] Página { $part }
+        [slide] Diapositivo { $part }
+        [section] Secção { $part }
+        [chapter] Capítulo { $part }
+        [sheet] Folha { $part }
+       *[other] Parte { $part }
+    }
+
+# draft
+fields_matched_at_more = { $kind ->
+        [page] Página { $part } · mais { $more }
+        [slide] Diapositivo { $part } · mais { $more }
+        [section] Secção { $part } · mais { $more }
+        [chapter] Capítulo { $part } · mais { $more }
+        [sheet] Folha { $part } · mais { $more }
+       *[other] Parte { $part } · mais { $more }
+    }
+
 op_end_move_unread = { $name } foi colado antes de o Skwir o ler como estava ao ser cortado: fica onde está
 
  Catálogo de português (Portugal) de core, sobre o de português (Brasil): só o que Portugal diz de outro modo (tools/words/regions, ADR-139), rascunhado por um modelo; cada mensagem é um rascunho até ser revista.
@@ -799,6 +831,15 @@ op_trash_unread_context = não foi possível ler o Lixo
 op_would_stay_in_trash = { $name } ficaria no Lixo
 
 # draft
+op_write_new_no_content = o que devia conter já não é conhecido
+
+# draft
+op_write_new_waiting = Nada é colado até escolher.
+
+# draft
+op_write_new_went_missing = { $name } desapareceu enquanto era criado
+
+# draft
 orders_dialog_order_state = A ordem em que as janelas que respondem aos diálogos de outros programas listam ficheiros, a última deixada (ADR-145): { $fields }
 
 # draft
@@ -911,6 +952,9 @@ registry_group_skwir_tabs = Separadores do Skwir
 
 # draft
 registry_group_tabs = Separadores
+
+# draft
+secrets_unread = Não foi possível ler de novo a frase-passe da memória que a guarda: escreva-a outra vez
 
 # draft
 settings_apart_own = { $file ->
@@ -1325,7 +1369,7 @@ tabs_sleep = Libertar a memória dos separadores ocultos
 tabs_sleep_description = Um separador que não está a ver larga a sua lista de ficheiros e lista-a de novo quando mostrado.
 
 # draft
-tabs_sleep_description_more = Desligue isto para manter todos os separadores listados e atualizados, o que usa mais memória e trabalho em segundo plano.
+tabs_sleep_description_more = O que uma pesquisa ou a vista Uso encontrou é guardado durante dez minutos. Desligue isto para manter todos os separadores listados e atualizados, o que usa mais memória e trabalho em segundo plano.
 
 # draft
 tabs_which_window = que janela: `window` é necessário
@@ -1386,3 +1430,21 @@ op_end_move_left = { $count ->
 
 # draft
 settings_section_hidden = Ficheiros ocultos
+
+# draft
+remembered_a_volume = um disco ou uma imagem de disco encriptados
+
+# draft
+remembered_agent_asks = Um agente pede para esquecer { $opens ->
+        [volume] a frase-passe
+       *[other] a palavra-passe
+    } que o Skwir guarda para { $what }
+
+# draft
+remembered_forget_consequence = É removida do seu porta-chaves, e o Skwir não a pode recuperar: ser-lhe-á pedida de novo da próxima vez que for necessária.
+
+# draft
+remembered_forget_question = Esquecer { $opens ->
+        [volume] a frase-passe
+       *[other] a palavra-passe
+    } que o Skwir guarda para { $what }?

@@ -333,6 +333,9 @@ address_caption_folder = Se cada bloco diz a pasta embaixo do nome
 address_caption_kind = Se cada bloco diz a categoria embaixo do nome
 
 # draft
+address_caption_matched = Se cada miniatura diz sob o nome onde as palavras de uma pesquisa foram encontradas nela
+
+# draft
 address_caption_modified = Se cada bloco diz, embaixo do nome, quando foi modificado
 
 # draft
@@ -399,6 +402,12 @@ address_default_size = Tamanho padrão
 address_direction = Direção
 
 # draft
+address_earliest_pages = primeiras páginas
+
+# draft
+address_earliest_pages_first = Primeiras páginas primeiro
+
+# draft
 address_edit_search = Editar esta pesquisa
 
 # draft
@@ -416,6 +425,12 @@ address_folders_first = Pastas primeiro
 
 # draft
 address_folders_first_tip = Listar as pastas antes dos arquivos: nesta pasta, se ela lembra sua ordem, senão em todas as pastas; desligado, ordenar tudo junto
+
+# draft
+address_grid_pack_folders = Mostrar lado a lado os grupos pequenos de pastas
+
+# draft
+address_grid_pack_folders_tip = Deixar grupos pequenos dividirem uma linha ao agrupar por pasta
 
 # draft
 address_hidden_go_tip = Onde os arquivos e pastas ocultos são listados, qualquer que seja a ordenação: nesta pasta, se ela lembra sua ordem, senão em todas as pastas
@@ -477,6 +492,12 @@ address_largest = maior
 
 # draft
 address_largest_first = Maior primeiro
+
+# draft
+address_latest_pages = últimas páginas
+
+# draft
+address_latest_pages_first = Últimas páginas primeiro
 
 # draft
 address_layout_member = Arquivo dentro de um compactado
@@ -1457,6 +1478,12 @@ commands_grid_fill = Alternar miniaturas preenchidas
 
 # draft
 commands_grid_fill_description = Recortar as miniaturas da grade para preencher a caixa
+
+# draft
+commands_grid_pack_folders = Alternar grupos de pastas lado a lado
+
+# draft
+commands_grid_pack_folders_description = Deixar grupos pequenos de pastas dividirem uma linha da grade
 
 # draft
 commands_history_menu = Voltar: histórico…
@@ -4002,6 +4029,12 @@ grid_caption_kind_description = Sob cada nome na grade, que categoria de arquivo
 grid_caption_kind_title = Categoria sob os nomes
 
 # draft
+grid_caption_matched_description = Sob cada nome na grade, numa pesquisa de palavras em arquivos, onde foram encontradas no documento: a primeira página, slide ou capítulo que as contém.
+
+# draft
+grid_caption_matched_title = Correspondência sob os nomes
+
+# draft
 grid_caption_modified_description = Sob cada nome na grade, quando ele mudou pela última vez.
 
 # draft
@@ -4958,6 +4991,9 @@ list_column_folder_more = É a última coluna a ceder.
 list_column_kind_description = Mostrar que tipo de arquivo cada um é, como Imagem ou Documento.
 
 # draft
+list_column_matched_description = Numa pesquisa de palavras em arquivos, mostrar onde foram encontradas em cada documento: a primeira página, slide ou capítulo que as contém, e em quantos outros estão.
+
+# draft
 list_column_modified_description = Mostrar quando cada item mudou por último.
 
 # draft
@@ -5667,6 +5703,9 @@ palette_full_width = Alternar leitura em largura total
 
 # draft
 palette_grid_fill = Alternar miniaturas preenchidas
+
+# draft
+palette_grid_pack_folders = Alternar grupos de pastas lado a lado
 
 # draft
 palette_history_menu = Voltar: histórico…
@@ -8209,6 +8248,15 @@ settings_grid_fill_description = Recortar cada miniatura na grade em um quadrado
 settings_grid_fill_description_more = Desligado mostra cada imagem inteira.
 
 # draft
+settings_grid_pack_folders = Mostrar lado a lado os grupos pequenos de pastas
+
+# draft
+settings_grid_pack_folders_description = Ao agrupar a grade por pasta, colocar numa mesma linha os grupos vizinhos que couberem.
+
+# draft
+settings_grid_pack_folders_more = Desligado, cada pasta começa numa nova linha.
+
+# draft
 settings_hidden_look = Aparência dos arquivos ocultos
 
 # draft
@@ -10152,6 +10200,12 @@ usage_changed = alterado { $when }
 usage_changed_within = Alterado em
 
 # draft
+usage_clean_up_none = Nada para limpar aqui
+
+# draft
+usage_clean_up_tip = Encontrar sob o bloco selecionado, ou a pasta medida, o que pode ir para a lixeira: você revisa antes de qualquer coisa se mover
+
+# draft
 usage_counted_so_far = contado até agora: { $said }
 
 # draft
@@ -10563,3 +10617,87 @@ commands_key_inspect_menus = Abrir um menu do que é mostrado
 
 # draft
 palette_inspect_menus = Pré-visualização: abrir um menu…
+
+# draft
+commands_forget_remembered = Esquecer uma senha lembrada
+
+# draft
+commands_forget_remembered_description = O botão Esquecer da lista de senhas lembradas, clicado duas vezes: remover do chaveiro a senha do registro `id`. Só o usuário pode usá-lo.
+
+# draft
+commands_remembered = Senhas lembradas
+
+# draft
+commands_remembered_description = As senhas que o Skwir guarda no chaveiro porque o usuário pediu que as lembrasse, pelos nomes que o chaveiro lhes dá, agrupadas pelo que abrem; nunca uma senha
+
+# draft
+commands_unlock_keyring = Desbloquear o chaveiro
+
+# draft
+commands_unlock_keyring_description = Desbloquear o chaveiro do ambiente de trabalho na janela dele, para listar as senhas que o Skwir guarda nele. Só o usuário pode usá-lo.
+
+# draft
+records_forget = Esquecer
+
+# draft
+records_forget_confirm = Clique de novo para esquecer
+
+# draft
+remembered_column_detail = Observação
+
+# draft
+remembered_column_name = Nome
+
+# draft
+remembered_description = As senhas que o Skwir guarda no seu chaveiro porque você pediu que as lembrasse: de discos e imagens de disco criptografados, cofres e servidores.
+
+# draft
+remembered_description_more = Esquecer remove uma do chaveiro, e o Skwir não pode recuperá-la: ela será pedida na próxima vez que for necessária. Quem puder abrir o seu chaveiro pode ler o que ele guarda.
+
+# draft
+remembered_keyring = Chaveiro
+
+# draft
+remembered_locked = O seu chaveiro está bloqueado: desbloqueie-o para ver as senhas que o Skwir guarda nele.
+
+# draft
+remembered_not_forgotten = A senha não foi esquecida: { $error }
+
+# draft
+remembered_not_in_keyring = Não está mais no seu chaveiro
+
+# draft
+remembered_not_unlocked = O chaveiro não foi desbloqueado: { $error }
+
+# draft
+remembered_note = Agentes podem pedir para esquecer uma: você responde a cada pedido na janela. Uma senha que outro programa guarda (uma que o Nautilus lembrou) não é listada, e o Skwir nunca a esquece.
+
+# draft
+remembered_reading = Lendo o seu chaveiro…
+
+# draft
+remembered_title = Senhas lembradas
+
+# draft
+remembered_unlock = Desbloquear o chaveiro
+
+# draft
+remembered_unnamed = Sem nome
+
+# draft
+remembered_unread = O seu chaveiro não respondeu: { $error }
+
+# draft
+review_forget = Esquecer
+
+# draft
+review_forget_asks = Nada é esquecido até você responder.
+
+# draft
+review_forget_cancelled = Cancelado: nada foi esquecido
+
+# draft
+review_forget_hint = Enter a esquece, Esc cancela
+
+# draft
+review_forget_stopped_waiting = Parou de esperar: nada foi esquecido

@@ -9,10 +9,11 @@
 //! Settings: `thumbnails.write_cache` (bool, default true; where the
 //! desktop shares its cache, Linux's: on a Mac and Windows what Skwir
 //! draws is kept in its own cache, always), `thumbnails.budget_mb`
-//! (integer, default 64) and `thumbnails.imagemagick` (bool, default
-//! true).
+//! (integer, default 64), `thumbnails.imagemagick` (bool, default
+//! true) and `thumbnails.folder_covers` (what a folder is shown by:
+//! `inside`, the default, `cover` or `off`; ADR-177, [`covers`]).
 
-mod folder_covers;
+mod covers;
 
 #[cfg(target_os = "linux")]
 use std::sync::PoisonError;
@@ -401,6 +402,15 @@ impl ThumbnailsPlugin {
         // confidential volume's go to Skwir's, sealed (ADR-172).
         let cache = cache.sealing_in(&app.cache.namespace(ID));
         app.thumbnails.register(ID, Arc::new(cache.clone()));
+        // A folder's cover, made of what the others make (ADR-177).
+        app.thumbnails.register(
+            ID,
+            Arc::new(covers::Covers {
+                mode: covers::Mode::of(app.settings.get::<String>(covers::KEY).as_deref()),
+                names: skwir_core::stand_ins::StandIns::of_settings(&app.settings),
+                thumbnails: Arc::downgrade(&app.thumbnails),
+            }),
+        );
         app.thumbnails.register(ID, Arc::new(ImageDecoder));
         // The system's own (Quick Look, the Windows shell; ADR-041), where
         // a Linux desktop's thumbnailers are.
@@ -484,6 +494,18 @@ impl Plugin for ThumbnailsPlugin {
         if keys.iter().any(|k| k == WRITE_CACHE || k == IMAGEMAGICK) {
             self.providers(app);
         }
+        // What covers are made of: each made again (ADR-177).
+        if keys
+            .iter()
+            .any(|k| k == covers::KEY || k == skwir_core::stand_ins::KEY)
+        {
+            self.providers(app);
+            app.thumbnails.covers_changed();
+        }
+    }
+
+    fn follows_settings(&self) -> &'static [&'static str] {
+        &[skwir_core::stand_ins::KEY]
     }
 
     fn capabilities(&self) -> skwir_core::permissions::Capabilities {
@@ -542,19 +564,49 @@ impl Plugin for ThumbnailsPlugin {
             .section(skwir_core::settings::section::THUMBNAILS),
         );
         app.settings.declare(
-            SettingSpec::toggle(
-                folder_covers::SETTING,
-                skwir_core::words::Words::as_written("Folder covers"),
-                skwir_core::words::Words::as_written(
-                    "Show a representative image from inside each folder as its cover in the grid view.",
+            SettingSpec::choice_words(
+                covers::KEY,
+                words!(
+                    thumbnails_folder_covers = "Folders",
+                    note = "A setting's title, among the thumbnails': what a folder is shown by in the grid."
                 ),
-                true,
+                (
+                    words!(
+                        thumbnails_folder_covers_description = "In the grid, show a folder by pictures from inside it."
+                    ),
+                    words!(
+                        thumbnails_folder_covers_description_more = "Its cover first, a file of a name the folder preview looks for (cover.jpg, folder.png); else its first picture, or its first four where the tiles are large; else its first folder's. A folder with an icon of its own keeps it.",
+                        note = "What a setting's description says after its first sentence, in its tooltip. The folder preview: the setting naming the files a folder's preview shows."
+                    ),
+                ),
+                covers::INSIDE,
+                vec![
+                    (
+                        covers::INSIDE,
+                        words!(
+                            thumbnails_folder_covers_inside = "Pictures from inside",
+                            note = "A choice of what a folder is shown by in the grid: its cover, else pictures it holds."
+                        ),
+                    ),
+                    (
+                        covers::COVER,
+                        words!(
+                            thumbnails_folder_covers_cover = "Its cover only",
+                            note = "A choice of what a folder is shown by in the grid: only a file named as its cover (cover.jpg, folder.png)."
+                        ),
+                    ),
+                    (
+                        covers::OFF,
+                        words!(
+                            thumbnails_folder_covers_off = "Its icon",
+                            note = "A choice of what a folder is shown by in the grid: the folder's icon, no picture."
+                        ),
+                    ),
+                ],
             )
             .page(skwir_core::settings::page::VIEWS)
             .section(skwir_core::settings::section::THUMBNAILS),
         );
-        app.metadata
-            .register(ID, Arc::new(folder_covers::Provider::new(app.weak())));
         budget(app);
         self.providers(app);
         #[cfg(target_os = "linux")]
@@ -717,11 +769,11 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let app = App::new(AppConfig::ephemeral(tmp.path())).unwrap();
         app.plugins.add(Arc::new(ThumbnailsPlugin::default()), &app);
-        assert!(
-            app.thumbnails
-                .provider_ids()
-                .starts_with(&["freedesktop-cache", "image-decoder"])
-        );
+        assert!(app.thumbnails.provider_ids().starts_with(&[
+            "freedesktop-cache",
+            "folder-covers",
+            "image-decoder"
+        ]));
 
         let src = skwir_core::os_path::canonical(images.join("img-00042.png")).unwrap();
         let req = ThumbRequest {

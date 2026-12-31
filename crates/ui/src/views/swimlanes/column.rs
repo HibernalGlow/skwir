@@ -132,11 +132,6 @@ pub(super) fn column(
     let captions = view.captions.clone();
     let pane = shell.pane;
     let scroll = view.scrolls.get(&c.location).cloned().unwrap_or_default();
-    let covers = view
-        .col_covers
-        .get(&c.location)
-        .cloned()
-        .unwrap_or_else(|| Rc::new(RefCell::new(VisibleCovers::default())));
     let ids = Arc::clone(&c.ids);
     let shown = Arc::clone(&c.shown);
     let (rows, arriving) = view
@@ -181,8 +176,6 @@ pub(super) fn column(
                 let theme = cx.global::<Theme>().clone();
                 let held = rows.entries_in(range.clone());
                 let slice = &ids[held.clone()];
-                let mut covers = covers.borrow_mut();
-                covers.sync(this, slice);
                 let mut cards = card::read_cards(this, slice, metrics, captions.as_deref());
                 for card in &mut cards {
                     card.row.look.tags.retain(|(tag, _)| {
@@ -210,7 +203,6 @@ pub(super) fn column(
                                     };
                                     card::card_element(
                                         this,
-                                        &covers,
                                         &card,
                                         seat,
                                         captions.as_deref(),

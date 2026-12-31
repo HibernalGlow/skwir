@@ -143,6 +143,7 @@ skwir-plugin-checksums = { path = "crates/plugins/checksums" }
 skwir-plugin-encryption = { path = "crates/plugins/encryption" }
 skwir-plugin-print = { path = "crates/plugins/print" }
 skwir-plugin-shrink = { path = "crates/plugins/shrink" }
+skwir-plugin-convert = { path = "crates/plugins/convert" }
 skwir-plugin-updates = { path = "crates/plugins/updates" }
 skwir-plugin-skwird = { path = "crates/plugins/skwird" }
 skwir-plugin-index = { path = "crates/plugins/index" }
@@ -228,6 +229,10 @@ blake3 = "1"
 # What the cache keeps of an encrypted volume, sealed (ADR-172); the TLS
 # of the platform's HTTP client brings it already.
 ring = "0.17"
+# Secrets in memory (ADR-176): a drive's key and the passphrases locked out
+# of swap and core dumps, wiped when let go of; zeroize wipes their copies.
+memsafe = { version = "1.1", features = ["type-state"] }
+zeroize = "1"
 trash = "5"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

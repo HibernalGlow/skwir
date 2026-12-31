@@ -943,6 +943,39 @@ command_unknown = 未知命令 `{ $command }`
 command_with_args = { $title }（{ $args }）
 
 # draft
+convert_loss_cover = 封面图片已略去：该格式不保存封面。
+
+# draft
+convert_loss_depth = 其颜色已降为每个采样 8 位：该格式不保存更多。
+
+# draft
+convert_loss_exif = 其日期、相机等信息已略去：该格式不保存这些信息。
+
+# draft
+convert_loss_frames = 只保留了第一帧：副本不是动画。
+
+# draft
+convert_loss_profile = 其颜色配置文件已略去：该格式不保存。
+
+# draft
+convert_loss_profile_unfit = 其颜色配置文件已略去：它不适用于副本所用的颜色。
+
+# draft
+convert_loss_subtitles = 字幕已略去。
+
+# draft
+convert_loss_tracks = 只保留了第一条音轨：该格式只保存一条。
+
+# draft
+convert_loss_transparency = 其透明部分已填为白色：该格式不保存透明度。
+
+# draft
+convert_loss_xmp = 其 XMP 信息已略去：该格式不保存。
+
+# draft
+convert_loss_xmp_location = 其 XMP 信息因同样含有位置，已随位置一并略去。
+
+# draft
 encrypted_forget_previews = 忘记加密驱动器的预览
 
 # draft
@@ -1358,6 +1391,26 @@ exec_undo_held_waiting = 无法单独撤销{ $title }：在它之后请求、正
 
 # draft
 exec_undone_already = { $title }已撤销
+
+# draft
+fields_matched_at = { $kind ->
+        [page] 第 { $part } 页
+        [slide] 第 { $part } 张幻灯片
+        [section] 第 { $part } 节
+        [chapter] 第 { $part } 章
+        [sheet] 第 { $part } 个工作表
+       *[other] 第 { $part } 部分
+    }
+
+# draft
+fields_matched_at_more = { $kind ->
+        [page] 第 { $part } 页 · 另有 { $more } 处
+        [slide] 第 { $part } 张幻灯片 · 另有 { $more } 处
+        [section] 第 { $part } 节 · 另有 { $more } 处
+        [chapter] 第 { $part } 章 · 另有 { $more } 处
+        [sheet] 第 { $part } 个工作表 · 另有 { $more } 处
+       *[other] 第 { $part } 部分 · 另有 { $more } 处
+    }
 
 # draft
 folders_not_private = { $path } 并非仅归该用户所有
@@ -2193,6 +2246,21 @@ op_went_missing_restored = { $name }在恢复时就消失了
 op_would_stay_in_trash = { $name }会仍留在回收站中
 
 # draft
+op_write_new_button = 粘贴
+
+# draft
+op_write_new_cancelled = 已取消：未粘贴任何内容
+
+# draft
+op_write_new_no_content = 它原本应包含的内容已无从得知
+
+# draft
+op_write_new_waiting = 在你选择之前不会粘贴任何内容。
+
+# draft
+op_write_new_went_missing = { $name }在生成时丢失
+
+# draft
 op_write_out_stopped = 写入驱动器已停止
 
 # draft
@@ -2490,7 +2558,13 @@ reference_times = 前面的内容，2 到 4 次
 reference_word_char = 字母、数字或 _
 
 # draft
+registry_clean_up = 清理
+
+# draft
 registry_compress = 压缩
+
+# draft
+registry_convert_to = 转换为
 
 # draft
 registry_find_similar = 查找相似项
@@ -2539,6 +2613,9 @@ registry_tags = 标签
 
 # draft
 roots_title = 文件夹
+
+# draft
+secrets_unread = 无法从保存密码短语的内存中读回它：请重新输入
 
 # draft
 settings_apart_own = { $file ->
@@ -3167,6 +3244,12 @@ sort_changes_last = 已更改的在后
 sort_changes_last_phrase = 已更改的在后
 
 # draft
+sort_earliest_match = 靠前的页
+
+# draft
+sort_earliest_match_first = 靠前的页优先
+
+# draft
 sort_highest = 从高到低
 
 # draft
@@ -3177,6 +3260,12 @@ sort_largest = 从大到小
 
 # draft
 sort_largest_first = 从大到小
+
+# draft
+sort_latest_match = 靠后的页
+
+# draft
+sort_latest_match_first = 靠后的页优先
 
 # draft
 sort_least_relevant = 从低到高
@@ -3237,6 +3326,9 @@ sort_phrase_folder = 文件夹
 
 # draft
 sort_phrase_kind = 种类
+
+# draft
+sort_phrase_matched = 匹配位置
 
 # draft
 sort_phrase_modified = 修改时间
@@ -3303,6 +3395,9 @@ sort_title_folder = 文件夹
 
 # draft
 sort_title_kind = 种类
+
+# draft
+sort_title_matched = 匹配位置
 
 # draft
 sort_title_modified = 修改时间
@@ -3557,7 +3652,7 @@ tabs_sleep = 释放隐藏标签页的内存
 tabs_sleep_description = 您未在查看的标签页会释放其文件列表，再次显示时重新列出。
 
 # draft
-tabs_sleep_description_more = 关闭此项可让每个标签页始终保持列出且为最新，但会占用更多内存和后台工作。
+tabs_sleep_description_more = 搜索或“磁盘占用”视图找到的内容会保留十分钟。关闭此项可让每个标签页始终保持列出且为最新，但会占用更多内存和后台工作。
 
 # draft
 tabs_search_open_in_tab = 搜索中打开默认以新标签页打开
@@ -3678,3 +3773,21 @@ op_trash_holds_another = 回收站中现在是另一个{ $name }
 
 # draft
 op_trash_needs_access = Skwir 需要“完全磁盘访问权限”才能读取回收站：请在“系统设置”中为 Skwir 打开它，然后重新打开 Skwir
+
+# draft
+remembered_a_volume = 某个加密驱动器或磁盘映像
+
+# draft
+remembered_agent_asks = 某个智能体请求忘记 Skwir 为{ $what }保存的{ $opens ->
+        [volume] 密码短语
+       *[other] 密码
+    }
+
+# draft
+remembered_forget_consequence = 它会从您的密钥环中移除，Skwir 无法恢复：下次需要时会再次向您询问。
+
+# draft
+remembered_forget_question = 要忘记 Skwir 为{ $what }保存的{ $opens ->
+        [volume] 密码短语
+       *[other] 密码
+    }吗？

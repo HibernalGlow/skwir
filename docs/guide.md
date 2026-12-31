@@ -282,6 +282,10 @@ names and details have a text size of their own, from 80 to 200 %
 (Settings › Appearance › Files text size, or "Files text: larger" and
 "smaller" in the palette), and rows and labels grow with it.
 
+On a touchscreen (Linux and Windows), a tap clicks and two open, a
+finger drawn along scrolls, and a long press opens the menu a right
+click would.
+
 In a folder kept in a Git repository, each file's picture is marked, on
 its top-right corner, with what Git says of it: a dot for a file changed
 since it was staged or committed, a check for one staged, a plus for one
@@ -299,7 +303,12 @@ configuration names is run, and nothing is written to it.
   shelf, Recent), the Folder column shows where each one is, and Show in
   Folder (`Ctrl+Alt+O`) goes there.
 - **Grid.** Thumbnails and names; View › Fill thumbnails crops pictures
-  to their tiles.
+  to their tiles. A folder shows pictures from inside it: its cover
+  (`cover.jpg`, `folder.png`, any name Settings › Views › Previews lists),
+  else its first picture, or its first four as quarters where the tiles
+  are large, else its first folder's; a folder with an icon of its own
+  keeps it. Settings › Views › Thumbnails › Folders shows covers only, or
+  icons alone.
 - **Columns.** The folders above, side by side, and what the folder under
   the cursor holds after them. `→` goes into it, `←` back up (on a
   group's heading, they open and fold it); a click on a folder shows what
@@ -533,8 +542,9 @@ configuration names is run, and nothing is written to it.
   middle-click to open it in a new tab. A locked one asks for its
   passphrase, and Remember in the keyring keeps it there for the next time
   (anyone who can open your keyring can then unlock the drive); Forget
-  Passphrase in its menu removes it. A passphrase Nautilus remembered is
-  used too. On Windows, a drive BitLocker locked opens Windows' own
+  Passphrase in its menu removes it, once you answer Forget (Skwir cannot
+  bring it back). A passphrase Nautilus remembered is used too, never
+  removed. On Windows, a drive BitLocker locked opens Windows' own
   dialog, whose "Automatically unlock on this PC" is Windows' to keep. A
   drive mounted for you has an eject button, which writes out what is
   pending and unmounts it; while a copy of Skwir's is still under way
@@ -608,7 +618,8 @@ configuration names is run, and nothing is written to it.
   (Unlock Vault), its password asked; Remember in the keyring keeps it
   there, and the vault then opens without asking while your keyring is
   open, for any program of your session too. Forget Password, in the open
-  vault's menu, removes it. A vault moved elsewhere is asked again. It
+  vault's menu or beside Unlock Vault in its file's, removes it, once you
+  answer Forget. A vault moved elsewhere is asked again. It
   shows among the devices, and
   its eject button locks it again (refused while a program uses it).
   A Cryptomator vault (`vault.cryptomator`) opens in Cryptomator.
@@ -619,8 +630,10 @@ configuration names is run, and nothing is written to it.
   `.vhd` and `.vhdx` on Windows. On Linux it is udisks that does, its
   passphrase asked where it is LUKS; on a Mac `hdiutil`; on Windows,
   Explorer's own. Remember in the keyring keeps an image's passphrase as
-  a drive's, for copies of that image too; on a Mac, remove it in
-  Keychain Access, as Skwir cannot forget it there yet. A plain
+  a drive's, for copies of that image too; Forget Passphrase, in the
+  image's menu beside Open as Volume, removes it. One an earlier Skwir
+  remembered is forgotten from the open image's menu, or from Settings ›
+  Privacy. A plain
   image is opened read only on Linux and a Mac, as opening it otherwise
   changes the file; an encrypted one can be written in. An image of a
   whole disk, with its partitions, is not opened yet. A VeraCrypt file (`.hc`, `.tc`) opens in
@@ -661,8 +674,17 @@ it knows is remote.
 - **Passwords** are asked in the window, and so is ssh's question about a
   server it has never seen. **Remember** keeps a password in your
   desktop's keyring, and a password Nautilus remembered is used too;
-  Forget Password in the server's menu removes it. On KDE's desktop, KIO
+  Forget Password in the server's menu removes it, once you answer
+  Forget. On KDE's desktop, KIO
   asks with KDE's own dialogs and uses the passwords KDE keeps.
+- **Remembered passwords**, in Settings › Privacy, lists every password
+  Skwir keeps in your keyring because you asked it to: of drives and disk
+  images, vaults and servers, each named as your keyring names it. Forget
+  removes one: click it twice, as Skwir cannot bring it back. While your
+  keyring is locked the list says so, and Unlock Keyring opens your
+  keyring's own window; Skwir never sees that password. A password
+  another program keeps is not listed. An agent may ask to forget one,
+  and you answer each in the window.
 - **The Network section** of the sidebar lists the servers: those
   mounted, rclone's remotes, GVfs's and KDE's, and those you added.
   **Add Server…** (the section's menu, or Settings › Network) adds any
@@ -728,7 +750,7 @@ it, **+ Filter** adds one, and the text can be typed as is:
 | `taken:2023-04`, `taken:2023-04-15..2023-04-17`, `taken>=last-year` | pictures and videos by when they were taken, as the camera's clock says |
 | `#print`, `tag:Places/France`, `-#draft` | with a tag, or without (`"#3"` is a name) |
 | `rating>=3`, `comment:holiday` | by rating or comment |
-| `content:"it's here"`, `content:/re+gex/i` | files containing text or a regex |
+| `content:"it's here"`, `content:/re+gex/i` | files containing text or a regex; in a document, the Matched column says on which page (slide, chapter) first and on how many others, and its preview opens there |
 | `about:"summer holidays"` | files whose names (and texts, when Settings › Index keeps what they say) mean something near, in any language, best first; in the folders the index of meaning keeps |
 | `like:"notes/plan.txt"` | files nearest that one in meaning, best first, never the file itself |
 | `near:45.0,6.0~5km` | files made near a point (a picture's position) |
@@ -1075,6 +1097,38 @@ still closes them.
   PDF protected by a password or signed is left as it is; Skwir says
   so. From a script:
   `skwir cmd --apply shrink.reduce '{"entries": ["/path/to/scan.pdf"], "quality": "small"}'`.
+- **Convert To** (the menu of pictures and documents) makes a copy of each file in
+  another format beside it, named after it with the format's ending
+  (`photo.webp` → `photo.png`), the file itself untouched (Undo puts the
+  copy in the trash). It reads PNG, JPEG, GIF, WebP, BMP, TIFF, ICO,
+  TGA, the Netpbm formats, QOI and SVG, and writes PNG, JPEG, WebP
+  (without loss), TIFF, BMP or a PDF of one page. JPEG asks its quality
+  (Best, High, Medium); the others convert at once. The copy is upright
+  as the picture is shown and keeps all its format can: its colour
+  profile, its date, camera and location, its depth and transparency.
+  What it cannot keep is said after: transparency put on white in a
+  JPEG, only an animation's first frame, details a format has no room
+  for. Where ImageMagick is installed, it reads what Skwir does not (a
+  camera's raw file, a Photoshop or GIMP image, HEIC where it reads it)
+  for Skwir to convert. **Leave out where pictures were taken**
+  (Settings › Privacy) keeps the location out of every copy. Documents
+  are converted by the programs installed: LibreOffice turns an office
+  document into a PDF or another format of its kind (a letter into DOCX
+  or ODT, a spreadsheet into XLSX or ODS, slides into PPTX or ODP);
+  Pandoc turns Markdown, reStructuredText, Org, LaTeX, HTML, DocBook, a
+  notebook or a word processor's document into DOCX, ODT, a page (HTML,
+  its pictures in it) or Markdown, and into a PDF where LibreOffice is
+  too. A PDF's or a DjVu's pages become pictures in a folder named after
+  it, a page each (Poppler, DjVuLibre), and a DjVu a PDF. Sound and
+  films are converted by ffmpeg: a song to MP3, Opus, FLAC, WAV or M4A
+  (its cover kept where the format keeps one), a film to MP4 or WebM
+  or its sound alone, what the new format holds as it is copied rather
+  than encoded again. Pictures become AVIF, HEIC or JPEG XL where
+  ImageMagick writes them (a Mac writes HEIC itself), and books EPUB,
+  AZW3, PDF or DOCX where calibre is installed. A format
+  nothing installed reaches is not offered; asked by a script, the
+  program to install is said. From a script:
+  `skwir cmd --apply convert.to '{"entries": ["/path/to/photo.webp"], "to": "png", "location": false}'`.
 
 [Previews](previews.md) lists every kind of file with its tools, keys
 and requirements.

@@ -13,7 +13,6 @@ impl SwimlanesView {
         style: SwimlanesCardStyle,
         cx: &mut Context<Shell>,
     ) -> AnyElement {
-        self.col_covers.clear();
         self.mode = DrawnMode::FlatGrid;
         let pane = shell.pane;
         let list = &shell.ui().list;
@@ -53,7 +52,6 @@ impl SwimlanesView {
             self.flat_grid.scroll_to_item(rows.tile_of(ix));
         }
 
-        let covers = Rc::clone(&self.flat_covers);
         let drawn_rows = rows.clone();
         let render = cx.processor(
             move |this: &mut Shell, (range, _cols): (Range<usize>, usize), _, cx| {
@@ -61,8 +59,6 @@ impl SwimlanesView {
                     let theme = cx.global::<Theme>().clone();
                     let held = drawn_rows.entries_in_tiles(range.clone());
                     let ids = &sorted[held.clone()];
-                    let mut covers = covers.borrow_mut();
-                    covers.sync(this, ids);
                     let mut cards = card::read_cards(this, ids, metrics, captions.as_deref())
                         .into_iter()
                         .peekable();
@@ -78,7 +74,6 @@ impl SwimlanesView {
                                         };
                                         card::card_element(
                                             this,
-                                            &covers,
                                             &card,
                                             seat,
                                             captions.as_deref(),

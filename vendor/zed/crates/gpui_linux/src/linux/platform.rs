@@ -1208,6 +1208,12 @@ impl Platform for LinuxPlatform {
         self.connection.borrow().read_from_clipboard()
     }
 
+    fn read_from_clipboard_async(
+        &self,
+    ) -> Task<std::result::Result<Option<ClipboardItem>, gpui::ClipboardReadError>> {
+        self.connection.borrow().read_from_clipboard_async()
+    }
+
     fn write_files_to_clipboard(&self, files: gpui::ClipboardFiles, text: String) {
         self.connection
             .borrow()
@@ -1998,6 +2004,36 @@ async fn await_idle_sleep_prevention(
         futures::future::Either::Right(_) => Err(anyhow!(
             "Idle sleep prevention acquisition timed out after 10 seconds"
         )),
+    }
+}
+
+/// What a pinch's scale moving from `previous` to `now` (both measured
+/// from the gesture's start, as Wayland and XInput tell it) is as a
+/// `PinchEvent`'s delta: the ratio less one, 0.1 for a tenth larger,
+/// as macOS's magnification and Windows' Direct Manipulation give it.
+#[cfg(any(feature = "wayland", feature = "x11"))]
+pub(crate) fn pinch_delta(previous: f32, now: f32) -> f32 {
+    if previous > 0. && now.is_finite() {
+        now / previous - 1.
+    } else {
+        0.
+    }
+}
+
+#[cfg(test)]
+mod pinch_tests {
+    /// A pinch to twice the size, told in steps, adds up to twice, whatever
+    /// the steps: each delta is relative to the scale before it.
+    #[cfg(any(feature = "wayland", feature = "x11"))]
+    #[test]
+    fn a_pinch_s_deltas_multiply_to_its_scale() {
+        let steps = [1.0_f32, 1.25, 1.5, 1.75, 2.0];
+        let total: f32 = steps
+            .windows(2)
+            .map(|pair| 1. + super::pinch_delta(pair[0], pair[1]))
+            .product();
+        assert!((total - 2.).abs() < 1e-5, "{total}");
+        assert_eq!(super::pinch_delta(0., 1.), 0.);
     }
 }
 

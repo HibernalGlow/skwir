@@ -37,7 +37,6 @@ use crate::elements::zoom_wheel::{self, Zoomed};
 use crate::shell::Shell;
 use crate::theme::Theme;
 use crate::view::{Nav, PaneView};
-use crate::views::grid::covers::VisibleCovers;
 use crate::views::list::Detail;
 
 pub use card::{CardMetrics, DEFAULT_SWIMLANES_ZOOM, SWIMLANES_ZOOMS, SwimlanesCardStyle};
@@ -240,8 +239,6 @@ pub struct SwimlanesView {
     arriving_for: Option<(usize, usize, usize)>,
     flat_grid: UniformGridScrollHandle,
     flat_rows: crate::views::groups::RowMap,
-    flat_covers: Rc<RefCell<VisibleCovers>>,
-    col_covers: HashMap<Location, Rc<RefCell<VisibleCovers>>>,
 }
 
 impl SwimlanesView {
@@ -736,7 +733,6 @@ impl PaneView for SwimlanesView {
         }
 
         if self.mode == DrawnMode::FlatGrid {
-            self.flat_covers = Rc::default();
             self.flat_rows = Default::default();
         }
         self.mode = DrawnMode::Columns;
@@ -800,17 +796,11 @@ impl PaneView for SwimlanesView {
             let shown: HashSet<&Location> = columns.iter().map(|c| &c.location).collect();
             self.scrolls.retain(|location, _| shown.contains(location));
             self.kept.retain(|location, _| shown.contains(location));
-            let collapsed = self.collapsed.borrow();
-            self.col_covers
-                .retain(|location, _| shown.contains(location) && !collapsed.contains(location));
         }
         self.order = Arc::clone(&shell.ui().list.sorted);
         for c in &columns {
             self.scrolls.entry(c.location.clone()).or_default();
             self.kept.entry(c.location.clone()).or_default();
-            if !self.collapsed.borrow().contains(&c.location) {
-                self.col_covers.entry(c.location.clone()).or_default();
-            }
         }
         let placed = shell.ui().list.rows.key();
         if !same || self.arriving_for != Some(placed) {

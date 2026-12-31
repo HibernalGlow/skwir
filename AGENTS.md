@@ -11,6 +11,12 @@ Venire and Wulfperl both consume this fork directly. Never reintroduce
 a downstream patch series in either consumer. Publish this branch before
 updating the Wulfperl gitlink and Venire's `tools/skwir/fork.lock`.
 Record changed paths and symbols in both OpenSpec trees.
+Keep all general-purpose features and fixes on `venire` aligned with the
+upstream Skwir rules below (clippy.toml disallowed APIs, `sizes::TextSizes`,
+`theme.rs` tokens, whole `words!` + `tools/words/extract.py --check`,
+`#[allow(..., reason = "...")]`, synthetic fixtures, and macOS/Linux/Windows
+parity via `os_path::as_compared` and `location::escape`) so changes can be
+upstreamed cleanly without rework.
 
 Skwir is an experimental file manager in Rust with a GPU-accelerated UI
 (gpui): a small core, everything else a plugin, driven alike by people,

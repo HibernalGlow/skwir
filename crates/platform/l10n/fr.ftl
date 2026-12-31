@@ -148,6 +148,75 @@ ark_not_yet = Extraire ce qui est glissé hors d’Ark n’est pas encore dispon
 askpass_unsupported = la demande d’un mot de passe par ssh n’est pas encore disponible sur ce système
 
 # draft
+convert_calibre_empty = calibre a fait une copie vide
+
+# draft
+convert_calibre_none = calibre n’a fait aucune copie (le livre est peut-être protégé)
+
+# draft
+convert_copy_unread = la copie du programme auxiliaire n’a pas pu être lue
+
+# draft
+convert_empty_copy = le programme auxiliaire a écrit une copie vide
+
+# draft
+convert_failed = Aucune copie n’a pu être faite dans ce format ({ $status }) : { $said }
+
+# draft
+convert_install = Installez { $program } pour convertir des fichiers
+
+# draft
+convert_media_empty = ffmpeg a fait une copie vide
+
+# draft
+convert_media_failed = ffmpeg n’a pas pu faire la copie ({ $status }) : { $said }
+
+# draft
+convert_media_none = ffmpeg n’a fait aucune copie
+
+# draft
+convert_media_unread = ffmpeg n’a pas pu le lire
+
+# draft
+convert_no_copy = le programme auxiliaire n’a écrit aucune copie
+
+# draft
+convert_no_pages = Aucune page n’a été dessinée
+
+# draft
+convert_no_sound = Il n’a pas de son
+
+# draft
+convert_office_empty = LibreOffice a fait une copie vide
+
+# draft
+convert_office_none = LibreOffice n’a fait aucune copie (le fichier est peut-être protégé par un mot de passe, ou endommagé)
+
+# draft
+convert_pages_empty = La copie faite est vide
+
+# draft
+convert_pages_none = Aucune copie n’a été faite
+
+# draft
+convert_pandoc_empty = Pandoc a fait une copie vide
+
+# draft
+convert_pandoc_none = Pandoc n’a fait aucune copie
+
+# draft
+convert_silent = le programme auxiliaire de conversion n’a rien dit
+
+# draft
+convert_system_none = Le système n’a fait aucune copie
+
+# draft
+convert_system_not_yet = Écrire { $format } par le système n’est pas encore disponible sur { $system }
+
+# draft
+convert_unwritten = { $path } n’a pas pu être écrit
+
+# draft
 desktop_dock_percent = { $percent } %
 
 # draft

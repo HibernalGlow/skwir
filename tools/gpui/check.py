@@ -45,6 +45,10 @@ RUNS = [
         # and the first layout (0040), and an inferred list as tall as its
         # items where they are drawn (0052).
         "elements::list", "elements::div::scroll_axis_tests",
+        # A long press nobody claims is a secondary click (0122), its menu
+        # before a tooltip (0125), beside upstream's long press and gesture
+        # tests; a touch drag an element claims is its pointer drag (0124).
+        "long_press", "gestures::", "touch_drag",
         # An element styled when hovered, without an id, draws its view
         # again as the pointer enters and leaves it (0117).
         "hover_without_an_id",
@@ -114,7 +118,8 @@ RUNS = [
         "window::tests::promised_files",
     ]),
     # All of them: the atlas (an upload to a removed texture), the context,
-    # the renderer and the text system (a variable face's weights, 0045).
+    # the renderer and the text system (a variable face's weights, 0045),
+    # images in planes (0123).
     ("gpui_wgpu", [], []),
     # The text system again, faces chosen by font-kit as Skwir builds it.
     ("gpui_wgpu", ["--features", "font-kit"], ["cosmic_text_system"]),
@@ -125,11 +130,13 @@ RUNS = [
     # Fontconfig's index of the fonts read as they are needed (0104).
     # What is sent through a pipe never holds the loop (0112), a drop
     # finished only once an action was chosen (0114), failed draws backed
-    # off (0118) and sizes in whole pixels (0119).
+    # off (0118), sizes in whole pixels (0119), a pinch's delta relative
+    # (0120), and the clipboard's text or picture read off the main thread
+    # (0126).
     ("gpui_linux", [], ["clipboard", "the_space_bar_with_shift", "a_shortcut_is_named",
                         "a_us_position_is", "ark_s_drag_enters", "fontconfig_lists",
                         "a_drop_is_finished", "a_large_payload",
-                        "presentation_state_tests"]),
+                        "presentation_state_tests", "a_pinch_s_deltas_multiply"]),
 ]
 if sys.platform == "darwin":
     # Files on a Mac's pasteboard (0100), and how long 100,000 take to be

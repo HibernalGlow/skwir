@@ -154,6 +154,9 @@ address_default_size = Tamanho predefinido
 address_folders_first_tip = Listar as pastas antes dos ficheiros: nesta pasta, se ela se lembra da sua ordem, senão em todas as pastas; desligado, ordenar tudo junto
 
 # draft
+address_grid_pack_folders_tip = Deixar grupos pequenos partilharem uma linha ao agrupar por pasta
+
+# draft
 address_hidden_go_tip = Onde os ficheiros e pastas ocultos são listados, seja qual for a ordenação: nesta pasta, se ela se lembra da sua ordem, senão em todas as pastas
 
 # draft
@@ -535,6 +538,9 @@ commands_grid_caption_description = Dizer uma legenda por baixo de cada nome na 
 
 # draft
 commands_grid_fill_description = Cortar as miniaturas da grelha para preencherem a caixa
+
+# draft
+commands_grid_pack_folders_description = Deixar grupos pequenos de pastas partilharem uma linha da grelha
 
 # draft
 commands_inspect_description = Fazer algo numa pré-visualização estruturada (`action`: search, copy, outline, source, hex…)
@@ -1487,6 +1493,9 @@ grid_caption_folder_description = Sob cada nome na grelha, a pasta em que está,
 grid_caption_kind_description = Sob cada nome na grelha, que categoria de ficheiro é, como Imagem ou Documento.
 
 # draft
+grid_caption_matched_description = Sob cada nome na grelha, numa pesquisa de palavras em ficheiros, onde foram encontradas no documento: a primeira página, diapositivo ou capítulo que as contém.
+
+# draft
 grid_caption_modified_description = Sob cada nome na grelha, quando mudou pela última vez.
 
 # draft
@@ -1809,6 +1818,9 @@ list_column_folder_description = Mostrar a pasta em que cada ficheiro está, ond
 
 # draft
 list_column_kind_description = Mostrar que categoria de ficheiro cada um é, como Imagem ou Documento.
+
+# draft
+list_column_matched_description = Numa pesquisa de palavras em ficheiros, mostrar onde foram encontradas em cada documento: a primeira página, diapositivo ou capítulo que as contém, e em quantos outros estão.
 
 # draft
 list_column_rating_description = Mostrar as estrelas dadas a cada ficheiro, onde as suas anotações são guardadas.
@@ -3036,6 +3048,9 @@ settings_grammar_not_saved = A gramática escolhida não foi guardada: { $error 
 settings_grid_fill_description = Recortar cada miniatura na grelha num quadrado, para que uma pasta de imagens se leia como uma galeria.
 
 # draft
+settings_grid_pack_folders_description = Ao agrupar a grelha por pasta, pôr numa mesma linha os grupos vizinhos que couberem.
+
+# draft
 settings_icon_theme_description = Os ícones com que o Skwir desenha ficheiros, pastas e locais.
 
 # draft
@@ -3833,6 +3848,12 @@ ui_menu_bar_view = Visualização
 usage_calculating = A calcular tamanhos…
 
 # draft
+usage_clean_up_none = Nada a limpar aqui
+
+# draft
+usage_clean_up_tip = Encontrar sob o bloco selecionado, ou a pasta medida, o que pode ir para o Lixo: revê-o antes de alguma coisa sair do lugar
+
+# draft
 usage_counting = a contar…
 
 # draft
@@ -4016,3 +4037,66 @@ preview_save_diagram = Guardar o diagrama
 
 # draft
 inspector_picture_open = Abrir isoladamente
+
+# draft
+commands_forget_remembered = Esquecer uma palavra-passe lembrada
+
+# draft
+commands_forget_remembered_description = O botão Esquecer da lista de palavras-passe lembradas, clicado duas vezes: remover do porta-chaves a palavra-passe do registo `id`. Só o utilizador o pode usar.
+
+# draft
+commands_remembered = Palavras-passe lembradas
+
+# draft
+commands_remembered_description = As palavras-passe que o Skwir guarda no porta-chaves porque o utilizador pediu que as lembrasse, pelos nomes que o porta-chaves lhes dá, agrupadas pelo que abrem; nunca uma palavra-passe
+
+# draft
+commands_unlock_keyring = Desbloquear o porta-chaves
+
+# draft
+commands_unlock_keyring_description = Desbloquear o porta-chaves do ambiente de trabalho na janela dele, para listar as palavras-passe que o Skwir lá guarda. Só o utilizador o pode usar.
+
+# draft
+remembered_description = As palavras-passe que o Skwir guarda no seu porta-chaves porque pediu que as lembrasse: de discos e imagens de disco encriptados, cofres e servidores.
+
+# draft
+remembered_description_more = Esquecer remove uma do porta-chaves, e o Skwir não a pode recuperar: ser-lhe-á pedida da próxima vez que for necessária. Quem puder abrir o seu porta-chaves pode ler o que ele guarda.
+
+# draft
+remembered_keyring = Porta-chaves
+
+# draft
+remembered_locked = O seu porta-chaves está bloqueado: desbloqueie-o para ver as palavras-passe que o Skwir lá guarda.
+
+# draft
+remembered_not_forgotten = A palavra-passe não foi esquecida: { $error }
+
+# draft
+remembered_not_in_keyring = Já não está no seu porta-chaves
+
+# draft
+remembered_not_unlocked = O porta-chaves não foi desbloqueado: { $error }
+
+# draft
+remembered_note = Os agentes podem pedir para esquecer uma: responde a cada pedido na janela. Uma palavra-passe que outro programa guarda (uma que o Nautilus lembrou) não é listada, e o Skwir nunca a esquece.
+
+# draft
+remembered_reading = A ler o seu porta-chaves…
+
+# draft
+remembered_title = Palavras-passe lembradas
+
+# draft
+remembered_unlock = Desbloquear o porta-chaves
+
+# draft
+remembered_unread = O seu porta-chaves não respondeu: { $error }
+
+# draft
+review_forget_asks = Nada é esquecido até responder.
+
+# draft
+review_forget_hint = Enter esquece-a, Esc cancela
+
+# draft
+review_forget_stopped_waiting = Deixou de esperar: nada foi esquecido

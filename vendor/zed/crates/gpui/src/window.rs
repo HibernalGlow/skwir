@@ -1309,8 +1309,13 @@ pub struct Window {
     last_input_modality: InputModality,
     touch_gestures: TouchGestureRecognizer,
     touch_prediction_enabled: bool,
+    /// SKWIR: whether a long press nobody claims is a secondary click.
+    long_press_secondary_click: bool,
     long_press_timer: Option<Task<()>>,
     long_press_capture: Option<EntityId>,
+    /// SKWIR: the touch drag under way is a pointer drag
+    /// ([`Window::claim_touch_drag_as_pointer`]).
+    touch_drag_as_pointer: bool,
     pub(crate) refreshing: bool,
     pub(crate) activation_observers: SingleSubscriberSet<AnyObserver>,
     pub(crate) focus: Option<FocusId>,
@@ -2291,8 +2296,16 @@ impl Window {
                     .map_or_else(GestureTuning::default, |gestures| gestures.tuning()),
             ),
             touch_prediction_enabled: true,
+            // As a touchscreen's long press is on these systems' desktops
+            // (Windows' press and hold, GTK's long press): a context menu.
+            long_press_secondary_click: cfg!(any(
+                target_os = "linux",
+                target_os = "freebsd",
+                target_os = "windows"
+            )),
             long_press_timer: None,
             long_press_capture: None,
+            touch_drag_as_pointer: false,
             refreshing: false,
             activation_observers: SingleSubscriberSet::new(),
             focus: None,
@@ -5441,6 +5454,30 @@ impl Window {
             return Ok(());
         }
 
+        // SKWIR: an image in planes is its own primitive, its textures the
+        // renderer's (0123).
+        if data.planes().is_some() {
+            anyhow::ensure!(
+                self.draws_planar_images(),
+                "this window draws no image in planes"
+            );
+            let content_mask = self.snapped_content_mask();
+            let bounds_mask = self.snap_bounds(bounds);
+            let content_mask = ContentMask {
+                bounds: content_mask.bounds.intersect(&bounds_mask),
+                ..content_mask
+            };
+            let scale_factor = self.scale_factor();
+            self.next_frame.scene.insert_primitive(crate::PaintPlanar {
+                order: 0,
+                bounds: self.snap_bounds(image_bounds),
+                content_mask,
+                corner_radii: corner_radii.scale(scale_factor),
+                image: data,
+            });
+            return Ok(());
+        }
+
         // SKWIR: a frame larger than a texture may be is drawn in pieces.
         let pieces = crate::assets::image_pieces(
             data.size(frame_index),
@@ -5591,6 +5628,14 @@ impl Window {
     /// Whether this window draws meshes ([`Window::paint_mesh`]).
     pub fn draws_meshes(&self) -> bool {
         self.platform_window.draws_meshes()
+    }
+
+    /// SKWIR: whether this window draws images in planes
+    /// ([`RenderImage::planar`], 0123), converting them to RGB on the GPU.
+    /// Where it does not, [`Window::paint_image`] refuses them: give such a
+    /// window BGRA.
+    pub fn draws_planar_images(&self) -> bool {
+        self.platform_window.draws_planar_images()
     }
 
     /// Paint a surface into the scene for the next frame at the current z-index.
@@ -6471,6 +6516,32 @@ impl Window {
         self.touch_prediction_enabled = enabled;
     }
 
+    /// SKWIR: sets whether a long press no element claims is a secondary
+    /// click where it started (the right button pressed and released),
+    /// after which its touch makes no tap or pan. On by default where a
+    /// desktop has it so: Linux, FreeBSD and Windows.
+    pub fn set_long_press_secondary_click(&mut self, enabled: bool) {
+        self.long_press_secondary_click = enabled;
+    }
+
+    /// SKWIR: claims the touch drag being offered (its `Started`
+    /// [`TouchDragEvent`]) as a pointer drag: the window gives the elements
+    /// a left button pressed where it began, moved with it held, released
+    /// where it ends, as a mouse's, and the touch makes no pan. What
+    /// [`InteractiveElement::touch_drags`] asks of its element.
+    pub fn claim_touch_drag_as_pointer(&mut self) {
+        self.prevent_default();
+        self.touch_drag_as_pointer = true;
+    }
+
+    /// SKWIR: whether a long press no element claims is a secondary click
+    /// ([`Window::set_long_press_secondary_click`]): a tooltip then leaves
+    /// it alone, so the menu a right click opens is what a long press
+    /// shows, on an element with a tooltip too.
+    pub fn long_press_is_secondary_click(&self) -> bool {
+        self.long_press_secondary_click
+    }
+
     /// Runs the portable gesture recognizer over a raw touch event and
     /// dispatches whatever it resolves (scroll steps, synthesized taps)
     /// through the ordinary mouse-event path.
@@ -6528,14 +6599,21 @@ impl Window {
                 self.dispatch_mouse_event(&up, cx);
             }
             RecognizedTouchGesture::TouchDrag(touch_drag) => {
+                let started = touch_drag.phase == crate::TouchPhase::Started;
+                if started {
+                    self.touch_drag_as_pointer = false;
+                }
                 self.mouse_position = touch_drag.start_position;
                 cx.propagate_event = true;
                 self.default_prevented = false;
-                let started = touch_drag.phase == crate::TouchPhase::Started;
                 self.dispatch_mouse_event(&touch_drag, cx);
                 if started {
-                    self.touch_gestures
-                        .resolve_touch_drag(self.default_prevented);
+                    let claimed = self.default_prevented;
+                    self.touch_gestures.resolve_touch_drag(claimed);
+                    self.touch_drag_as_pointer &= claimed;
+                }
+                if self.touch_drag_as_pointer {
+                    self.touch_drag_pointer_event(&touch_drag, cx);
                 }
             }
             RecognizedTouchGesture::LongPress(long_press) => {
@@ -6558,10 +6636,83 @@ impl Window {
                     if !claimed {
                         self.long_press_capture = None;
                     }
+                    if !claimed && self.long_press_secondary_click {
+                        self.touch_gestures.end_long_press();
+                        let position = long_press.start_position;
+                        let modifiers = self.modifiers;
+                        cx.propagate_event = true;
+                        self.dispatch_mouse_event(
+                            &crate::MouseDownEvent {
+                                button: MouseButton::Right,
+                                position,
+                                modifiers,
+                                click_count: 1,
+                                first_mouse: false,
+                            },
+                            cx,
+                        );
+                        cx.propagate_event = true;
+                        self.dispatch_mouse_event(
+                            &crate::MouseUpEvent {
+                                button: MouseButton::Right,
+                                position,
+                                modifiers,
+                                click_count: 1,
+                            },
+                            cx,
+                        );
+                    }
                 }
                 if ended {
                     self.long_press_capture = None;
                 }
+            }
+        }
+    }
+
+    /// SKWIR: a touch drag claimed as a pointer drag, as the mouse events
+    /// it stands for: the left button pressed where it began, moved with it
+    /// held, released where it ended (cancelled too, as a mouse let go).
+    fn touch_drag_pointer_event(&mut self, touch_drag: &crate::TouchDragEvent, cx: &mut App) {
+        let modifiers = self.modifiers;
+        cx.propagate_event = true;
+        match touch_drag.phase {
+            crate::TouchPhase::Started => {
+                self.mouse_position = touch_drag.start_position;
+                self.dispatch_mouse_event(
+                    &crate::MouseDownEvent {
+                        button: MouseButton::Left,
+                        position: touch_drag.start_position,
+                        modifiers,
+                        click_count: 1,
+                        first_mouse: false,
+                    },
+                    cx,
+                );
+            }
+            crate::TouchPhase::Moved => {
+                self.mouse_position = touch_drag.position;
+                self.dispatch_mouse_event(
+                    &crate::MouseMoveEvent {
+                        position: touch_drag.position,
+                        pressed_button: Some(MouseButton::Left),
+                        modifiers,
+                    },
+                    cx,
+                );
+            }
+            crate::TouchPhase::Ended | crate::TouchPhase::Cancelled => {
+                self.touch_drag_as_pointer = false;
+                self.mouse_position = touch_drag.position;
+                self.dispatch_mouse_event(
+                    &crate::MouseUpEvent {
+                        button: MouseButton::Left,
+                        position: touch_drag.position,
+                        modifiers,
+                        click_count: 1,
+                    },
+                    cx,
+                );
             }
         }
     }
@@ -10548,6 +10699,138 @@ mod tests {
                 );
             } else {
                 assert_eq!(phases.as_slice(), [TouchPhase::Started]);
+            }
+        }
+    }
+
+    /// SKWIR: what a test of secondary clicks hears: every button pressed,
+    /// and where; a long press claimed where `claims`.
+    struct Presses {
+        presses: Rc<RefCell<Vec<(MouseButton, Point<Pixels>)>>>,
+        claims: bool,
+    }
+
+    impl Render for Presses {
+        fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let entity = cx.entity();
+            let presses = self.presses.clone();
+            let claims = self.claims;
+            canvas(
+                |_, _, _| {},
+                move |_, _, window, _| {
+                    window.on_mouse_event(move |event: &MouseDownEvent, phase, _, _| {
+                        if phase == DispatchPhase::Bubble {
+                            presses.borrow_mut().push((event.button, event.position));
+                        }
+                    });
+                    window.on_mouse_event(move |_: &LongPressEvent, phase, window, _| {
+                        if claims && phase == DispatchPhase::Bubble {
+                            window.capture_long_press(&entity);
+                            window.prevent_default();
+                        }
+                    });
+                },
+            )
+        }
+    }
+
+    /// SKWIR: a long press nobody claims is a right click where it
+    /// started, and its touch's end no left click; a claimed one is not.
+    #[gpui::test]
+    fn unclaimed_long_press_is_a_secondary_click(cx: &mut TestAppContext) {
+        for claims in [false, true] {
+            let presses = Rc::new(RefCell::new(Vec::new()));
+            let window = cx.add_window({
+                let presses = presses.clone();
+                move |_, _| Presses { presses, claims }
+            });
+            window
+                .update(cx, |_, window, _| {
+                    window.set_long_press_secondary_click(true)
+                })
+                .unwrap();
+            dispatch_touch(window, cx, TouchId(1), TouchPhase::Started, 3.);
+            cx.executor().advance_clock(Duration::from_millis(501));
+            cx.executor().run_until_parked();
+            dispatch_touch(window, cx, TouchId(1), TouchPhase::Moved, 4.);
+            dispatch_touch(window, cx, TouchId(1), TouchPhase::Ended, 4.);
+            let presses = presses.borrow();
+            if claims {
+                assert!(presses.is_empty(), "{presses:?}");
+            } else {
+                assert_eq!(
+                    presses.as_slice(),
+                    [(MouseButton::Right, point(px(3.), px(0.)))]
+                );
+            }
+        }
+    }
+
+    /// SKWIR: what an element that may drag by touch hears of the mouse.
+    struct Dragged {
+        heard: Rc<RefCell<Vec<(&'static str, Option<MouseButton>, f32)>>>,
+        touch_drags: bool,
+    }
+
+    impl Render for Dragged {
+        fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+            let (down, moved, up) = (self.heard.clone(), self.heard.clone(), self.heard.clone());
+            let element = div()
+                .size_full()
+                .on_mouse_down(MouseButton::Left, move |event, _, _| {
+                    down.borrow_mut()
+                        .push(("down", Some(event.button), event.position.x.0));
+                })
+                .on_mouse_move(move |event: &MouseMoveEvent, _, _| {
+                    moved
+                        .borrow_mut()
+                        .push(("move", event.pressed_button, event.position.x.0));
+                })
+                .on_mouse_up(MouseButton::Left, move |event, _, _| {
+                    up.borrow_mut()
+                        .push(("up", Some(event.button), event.position.x.0));
+                });
+            if self.touch_drags {
+                element.touch_drags()
+            } else {
+                element
+            }
+        }
+    }
+
+    /// SKWIR: a finger dragged on an element that drags by touch is its
+    /// pointer drag, the left button held as it moves; on another, a pan,
+    /// of which it hears no press.
+    #[gpui::test]
+    fn a_touch_drag_claimed_as_pointer_is_a_left_button_drag(cx: &mut TestAppContext) {
+        for touch_drags in [true, false] {
+            let heard = Rc::new(RefCell::new(Vec::new()));
+            let window = cx.add_window({
+                let heard = heard.clone();
+                move |_, _| Dragged { heard, touch_drags }
+            });
+            cx.run_until_parked();
+            dispatch_touch(window, cx, TouchId(1), TouchPhase::Started, 3.);
+            dispatch_touch(window, cx, TouchId(1), TouchPhase::Moved, 40.);
+            dispatch_touch(window, cx, TouchId(1), TouchPhase::Ended, 41.);
+            let heard = heard.borrow();
+            let pressed: Vec<_> = heard
+                .iter()
+                .filter(|(_, button, _)| button.is_some())
+                .cloned()
+                .collect();
+            if touch_drags {
+                assert_eq!(
+                    pressed,
+                    [
+                        ("down", Some(MouseButton::Left), 3.),
+                        ("move", Some(MouseButton::Left), 40.),
+                        ("up", Some(MouseButton::Left), 41.),
+                    ],
+                    "{heard:?}"
+                );
+            } else {
+                assert!(pressed.is_empty(), "{heard:?}");
             }
         }
     }

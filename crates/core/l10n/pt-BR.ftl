@@ -943,6 +943,39 @@ command_unknown = comando desconhecido `{ $command }`
 command_with_args = { $title } ({ $args })
 
 # draft
+convert_loss_cover = A imagem de capa foi omitida: o formato não guarda nenhuma.
+
+# draft
+convert_loss_depth = Suas cores foram reduzidas a 8 bits por amostra: o formato não guarda mais que isso.
+
+# draft
+convert_loss_exif = A data, a câmera e outros detalhes foram deixados de fora: o formato não guarda nenhum.
+
+# draft
+convert_loss_frames = Só o primeiro quadro foi mantido: a cópia não é animada.
+
+# draft
+convert_loss_profile = O perfil de cor foi deixado de fora: o formato não guarda nenhum.
+
+# draft
+convert_loss_profile_unfit = O perfil de cor foi deixado de fora: ele não servia para as cores em que a cópia é gravada.
+
+# draft
+convert_loss_subtitles = As legendas foram omitidas.
+
+# draft
+convert_loss_tracks = Só a primeira faixa de som foi mantida: o formato guarda uma.
+
+# draft
+convert_loss_transparency = As partes transparentes foram postas sobre branco: o formato não guarda transparência.
+
+# draft
+convert_loss_xmp = Os detalhes XMP foram deixados de fora: o formato não guarda nenhum.
+
+# draft
+convert_loss_xmp_location = Os detalhes XMP foram deixados de fora com a localização, que eles também continham.
+
+# draft
 encrypted_forget_previews = Esquecer as pré-visualizações de uma unidade criptografada
 
 # draft
@@ -1364,6 +1397,26 @@ exec_undo_held_waiting = { $title } não pode ser desfeita sozinha: { $other }, 
 
 # draft
 exec_undone_already = { $title } já está desfeita
+
+# draft
+fields_matched_at = { $kind ->
+        [page] Página { $part }
+        [slide] Slide { $part }
+        [section] Seção { $part }
+        [chapter] Capítulo { $part }
+        [sheet] Planilha { $part }
+       *[other] Parte { $part }
+    }
+
+# draft
+fields_matched_at_more = { $kind ->
+        [page] Página { $part } · mais { $more }
+        [slide] Slide { $part } · mais { $more }
+        [section] Seção { $part } · mais { $more }
+        [chapter] Capítulo { $part } · mais { $more }
+        [sheet] Planilha { $part } · mais { $more }
+       *[other] Parte { $part } · mais { $more }
+    }
 
 # draft
 folders_not_private = { $path } não é só do usuário
@@ -2231,6 +2284,21 @@ op_went_missing_restored = { $name } sumiu assim que foi restaurado
 op_would_stay_in_trash = { $name } ficaria na Lixeira
 
 # draft
+op_write_new_button = Colar
+
+# draft
+op_write_new_cancelled = Cancelado: nada foi colado
+
+# draft
+op_write_new_no_content = o que ele deveria conter não é mais conhecido
+
+# draft
+op_write_new_waiting = Nada é colado até você escolher.
+
+# draft
+op_write_new_went_missing = { $name } sumiu enquanto era criado
+
+# draft
 op_write_out_stopped = a gravação parou
 
 # draft
@@ -2528,7 +2596,13 @@ reference_times = O que está antes dele, de 2 a 4 vezes
 reference_word_char = Uma letra, um dígito ou _
 
 # draft
+registry_clean_up = Limpar
+
+# draft
 registry_compress = Compactar
+
+# draft
+registry_convert_to = Converter para
 
 # draft
 registry_find_similar = Encontrar semelhantes
@@ -2581,6 +2655,9 @@ roots_title = Pastas
     .definite = as Pastas
     .de = das Pastas
     .em = nas Pastas
+
+# draft
+secrets_unread = Não foi possível ler de volta a senha da memória que a guarda: digite-a de novo
 
 # draft
 settings_apart_own = { $file ->
@@ -3206,6 +3283,12 @@ sort_changes_last = Alterações por último
 sort_changes_last_phrase = alterações por último
 
 # draft
+sort_earliest_match = Primeiras páginas
+
+# draft
+sort_earliest_match_first = primeiras páginas primeiro
+
+# draft
 sort_highest = Maior
 
 # draft
@@ -3216,6 +3299,12 @@ sort_largest = Maior
 
 # draft
 sort_largest_first = maior primeiro
+
+# draft
+sort_latest_match = Últimas páginas
+
+# draft
+sort_latest_match_first = últimas páginas primeiro
 
 # draft
 sort_least_relevant = Menos relevantes
@@ -3276,6 +3365,9 @@ sort_phrase_folder = pasta
 
 # draft
 sort_phrase_kind = categoria
+
+# draft
+sort_phrase_matched = onde correspondeu
 
 # draft
 sort_phrase_modified = data de modificação
@@ -3342,6 +3434,9 @@ sort_title_folder = Pasta
 
 # draft
 sort_title_kind = Categoria
+
+# draft
+sort_title_matched = Correspondência
 
 # draft
 sort_title_modified = Modificado
@@ -3596,7 +3691,7 @@ tabs_sleep = Liberar a memória das abas ocultas
 tabs_sleep_description = Uma aba que você não está olhando solta sua lista de arquivos e a lista de novo quando mostrada.
 
 # draft
-tabs_sleep_description_more = Desligue isto para manter toda aba listada e atualizada, o que usa mais memória e trabalho em segundo plano.
+tabs_sleep_description_more = O que uma busca ou a visualização Uso encontrou é guardado por dez minutos. Desligue isto para manter toda aba listada e atualizada, o que usa mais memória e trabalho em segundo plano.
 
 # draft
 tabs_which_window = qual janela: `window` é necessário
@@ -3708,3 +3803,15 @@ op_trash_holds_another = a Lixeira agora tem outro { $name }
 
 # draft
 op_trash_needs_access = O Skwir precisa do Acesso Total ao Disco para ler a Lixeira: ative-o para o Skwir nos Ajustes do Sistema e abra o Skwir de novo
+
+# draft
+remembered_a_volume = um disco ou uma imagem de disco criptografados
+
+# draft
+remembered_agent_asks = Um agente pede para esquecer a senha que o Skwir guarda para { $what }
+
+# draft
+remembered_forget_consequence = Ela é removida do seu chaveiro, e o Skwir não pode recuperá-la: ela será pedida de novo na próxima vez que for necessária.
+
+# draft
+remembered_forget_question = Esquecer a senha que o Skwir guarda para { $what }?

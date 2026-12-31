@@ -148,6 +148,75 @@ ark_not_yet = Распаковка файлов, перетащенных из A
 askpass_unsupported = запрос пароля через ssh пока недоступен в этой системе
 
 # draft
+convert_calibre_empty = calibre создал пустую копию
+
+# draft
+convert_calibre_none = calibre не создал копию (книга может быть защищена)
+
+# draft
+convert_copy_unread = не удалось прочитать копию вспомогательной программы
+
+# draft
+convert_empty_copy = вспомогательная программа записала пустую копию
+
+# draft
+convert_failed = Не удалось создать копию в этом формате ({ $status }): { $said }
+
+# draft
+convert_install = Чтобы преобразовывать файлы, установите { $program }
+
+# draft
+convert_media_empty = ffmpeg создал пустую копию
+
+# draft
+convert_media_failed = ffmpeg не смог создать копию ({ $status }): { $said }
+
+# draft
+convert_media_none = ffmpeg не создал копию
+
+# draft
+convert_media_unread = ffmpeg не смог его прочитать
+
+# draft
+convert_no_copy = вспомогательная программа не создала копию
+
+# draft
+convert_no_pages = Ни одна страница не отрисована
+
+# draft
+convert_no_sound = В нём нет звука
+
+# draft
+convert_office_empty = LibreOffice создал пустую копию
+
+# draft
+convert_office_none = LibreOffice не создал копию (файл может быть защищён паролем или повреждён)
+
+# draft
+convert_pages_empty = Созданная копия пуста
+
+# draft
+convert_pages_none = Копия не создана
+
+# draft
+convert_pandoc_empty = Pandoc создал пустую копию
+
+# draft
+convert_pandoc_none = Pandoc не создал копию
+
+# draft
+convert_silent = программа преобразования ничего не ответила
+
+# draft
+convert_system_none = Система не создала копию
+
+# draft
+convert_system_not_yet = Запись { $format } средствами системы пока недоступна в { $system }
+
+# draft
+convert_unwritten = Не удалось записать { $path }
+
+# draft
 desktop_dock_percent = { $percent }%
 
 # draft

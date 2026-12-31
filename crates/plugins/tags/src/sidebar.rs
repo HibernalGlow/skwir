@@ -39,7 +39,10 @@ struct Row {
     color: String,
     /// Pinned by the user, else suggested.
     pinned: bool,
-    preview: Option<String>,
+    /// How many files under the home folder have it, and how many tags
+    /// within it have some: what its tooltip says (#68).
+    files: usize,
+    within: usize,
 }
 
 /// What the sidebar was last given.
@@ -326,46 +329,27 @@ pub fn publish(app: &App, index: &Arc<TagIndex>, vocabulary: &Vocabulary, shown:
     // news) must not land after one from the pins as they are.
     let mut last = shown.0.lock();
     let colors = Colors::of(app);
+    // Every tag of the home folder, with how many files have it: what the
+    // suggestions are taken from, and what each pill's tooltip counts.
     let top = index.top(usize::MAX, &home);
     let counts: std::collections::HashMap<String, usize> = top
         .iter()
-        .map(|(tag, count)| (tag.to_lowercase(), *count))
+        .map(|(tag, n)| (tag.to_lowercase(), *n))
         .collect();
-    let preview_of = |tag: &str| -> Option<String> {
-        let count = counts.get(&tag.to_lowercase()).copied().unwrap_or(0);
-        let mut candidates = index.candidates_with(tag, &home);
-        candidates.sort_unstable();
-        let mut samples: Vec<String> = Vec::new();
-        for path in candidates {
-            if let Some(name) = path.file_name() {
-                let name = name.to_string_lossy().into_owned();
-                if !samples.contains(&name) {
-                    samples.push(name);
-                    if samples.len() >= 4 {
-                        break;
-                    }
-                }
-            }
-        }
-        if count == 0 && samples.is_empty() {
-            None
-        } else if samples.is_empty() {
-            Some(format!("{count} 项"))
-        } else {
-            let suffix = if count > samples.len() { "…" } else { "" };
-            Some(format!("{count} 项 · {}{suffix}", samples.join("、")))
-        }
-    };
+    let within = within_counts(&top);
     let row = |tag: String, pinned: bool| {
         let location = location(&tag);
         let color = colors.of_tag(vocabulary, &tag);
-        let preview = preview_of(&tag);
+        let key = tag.to_lowercase();
+        let files = counts.get(&key).copied().unwrap_or(0);
+        let within = within.get(&key).copied().unwrap_or(0);
         Some(Row {
             tag,
             location,
             color,
             pinned,
-            preview,
+            files,
+            within,
         })
     };
     let pins = pinned(app);
@@ -410,7 +394,7 @@ pub fn publish(app: &App, index: &Arc<TagIndex>, vocabulary: &Vocabulary, shown:
                 before: serde_json::json!(&r.tag),
             }),
             suggested: !r.pinned,
-            preview: r.preview,
+            tip: Some(files_said(r.files, r.within)),
             rename: Some(rename(&r.tag)),
             color: Some(r.color),
             // The tag it is, as data: its pill's name and the sentences
@@ -460,6 +444,49 @@ pub fn publish(app: &App, index: &Arc<TagIndex>, vocabulary: &Vocabulary, shown:
     }
 }
 
+/// For each category of `top` (every tag, with how many files have it),
+/// how many tags within it have files: one pass up each tag's lineage,
+/// keyed by the category in lower case.
+fn within_counts(top: &[(String, usize)]) -> std::collections::HashMap<String, usize> {
+    let mut within = std::collections::HashMap::new();
+    for (tag, _) in top {
+        for above in tag_lineage(tag).skip(1) {
+            *within.entry(above.to_lowercase()).or_default() += 1;
+        }
+    }
+    within
+}
+
+/// What a tag's tooltip says under its name (#68): how many files have
+/// it, and for a category, how many tags within it have files.
+fn files_said(files: usize, within: usize) -> Words {
+    if within == 0 {
+        words!(
+            tags_place_files = "{ $files ->
+                [0] No file in the home folder has it yet
+                [one] { $files } file in the home folder has it
+               *[other] { $files } files in the home folder have it
+            }",
+            files = files,
+            note = "A line of a tag's tooltip in the sidebar, under its name: how many files under the home folder have this tag."
+        )
+    } else {
+        words!(
+            tags_place_files_within = "{ $files ->
+                [0] No file in the home folder has it itself
+                [one] { $files } file in the home folder has it itself
+               *[other] { $files } files in the home folder have it itself
+            }; { $tags ->
+                [one] { $tags } tag within it has files
+               *[other] { $tags } tags within it have files
+            }",
+            files = files,
+            tags = within,
+            note = "A line of the tooltip of a category of tags in the sidebar, under its name: how many files under the home folder have the category itself, then how many of the tags within it (Places/France within Places) are on files."
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::Pin;
@@ -498,5 +525,31 @@ mod tests {
         assert!(!pin(&["b"], Some("b")).apply(&mut pins));
         assert!(!pin(&["b"], Some("a")).apply(&mut pins));
         assert!(!Pin::Unpin { tags: list(&["z"]) }.apply(&mut pins));
+    }
+
+    /// A pill's tooltip counts its files under the home folder (#68), and
+    /// a category's the tags within it that have files, each once
+    /// whatever its depth or case.
+    #[test]
+    fn a_tag_says_how_many_files_have_it() {
+        let top = [
+            ("Places".to_owned(), 2),
+            ("Places/France".to_owned(), 3),
+            ("places/France/Paris".to_owned(), 1),
+            ("Places/Italy".to_owned(), 1),
+            ("work".to_owned(), 5),
+        ];
+        let within = super::within_counts(&top);
+        assert_eq!(within.get("places"), Some(&3));
+        assert_eq!(within.get("places/france"), Some(&1));
+        assert_eq!(within.get("work"), None);
+        let said = |files, within| super::files_said(files, within).say();
+        assert_eq!(said(5, 0), "5 files in the home folder have it");
+        assert_eq!(said(1, 0), "1 file in the home folder has it");
+        assert_eq!(said(0, 0), "No file in the home folder has it yet");
+        assert_eq!(
+            said(0, 2),
+            "No file in the home folder has it itself; 2 tags within it have files"
+        );
     }
 }

@@ -320,6 +320,9 @@ address_caption_folder = Whether each tile says its folder under its name
 
 address_caption_kind = Whether each tile says its kind under its name
 
+# The tooltip of a row of the grid's Under names, in a search for words in files: whether tiles say the page (or slide, chapter) where they were found.
+address_caption_matched = Whether each tile says under its name where a search's words were found in it
+
 # The tooltip of a row of the grid's Under names: whether tiles say when the file was modified.
 address_caption_modified = Whether each tile says under its name when it was modified
 
@@ -375,6 +378,12 @@ address_default_size = Default size
 # A row of the View menu's Sort by and Group by: the two directions (A to Z, Z to A).
 address_direction = Direction
 
+# A sort's direction after its criterion, in the View menu's row: Matched, earliest pages.
+address_earliest_pages = earliest pages
+
+# A sort by where a search for words found them in each document: the files where they are nearest the start first.
+address_earliest_pages_first = Earliest pages first
+
 # The tooltip of the magnifier at the address's end over a search.
 address_edit_search = Edit this search
 
@@ -397,8 +406,10 @@ address_grid_fill = Fill thumbnails
 
 address_grid_fill_tip = Crop thumbnails in the grid to fill their box
 
+# A switch of the View menu, in the grid grouped by folder: groups of a few files side by side on one row, each under its own heading.
 address_grid_pack_folders = Show small folder groups side by side
 
+# Pointing at a switch of the View menu, in the grid grouped by folder: small groups side by side on one row, each under its own heading.
 address_grid_pack_folders_tip = Let small groups share a row when grouping by folder
 
 # The tooltip of a criterion of the View menu's Group by; key: the criterion inside a sentence (name, date modified).
@@ -442,6 +453,12 @@ address_larger = Larger (or Ctrl and the wheel)
 address_largest = largest
 
 address_largest_first = Largest first
+
+# A sort's direction after its criterion, in the View menu's row: Matched, latest pages.
+address_latest_pages = latest pages
+
+# A sort by where a search for words found them in each document: the files where they are furthest in first.
+address_latest_pages_first = Latest pages first
 
 # A row of the More menu: where a file of an archive is previewed beside its files.
 address_layout_member = File in an archive
@@ -563,13 +580,13 @@ address_remove_kept = Remove from sidebar
 # The tooltip of the magnifier at the address's end over a folder.
 address_search_folder = Search this folder and its subfolders
 
-# The tooltip of the magnifier at the address's end over a place words can search (a tag, Recent); place: its name.
-address_search_place = Search { $place }
-
 # A switch of the View menu: open folders and places from search results in a new tab instead of replacing the search.
 address_search_open_in_tab = Open search results in a new tab
 
 address_search_open_in_tab_tip = Open folders and places from search results in a new tab instead of replacing the search
+
+# The tooltip of the magnifier at the address's end over a place words can search (a tag, Recent); place: its name.
+address_search_place = Search { $place }
 
 address_settings = Settings…
 
@@ -590,6 +607,11 @@ address_side_by_side = Side by side
 
 # The tooltip of the button that shows or hides the sidebar.
 address_sidebar = Sidebar
+
+# A switch of the View menu: open files and folders with a single click.
+address_single_click = Single-click to open
+
+address_single_click_tip = Open files and folders with a single click
 
 # The View menu's row of how large the files are drawn.
 address_size = Size
@@ -946,7 +968,7 @@ clashes_title = { $count ->
 
 clipboard_all_gone = The copied items no longer exist
 
-# Said after a paste where the clipboard holds no files.
+# Said after a paste where the clipboard holds no files, no picture and no text.
 clipboard_nothing_to_paste = Nothing to paste
 
 # What another application put on the clipboard names files that are not there; count: how many.
@@ -1285,6 +1307,11 @@ commands_focus_timeline_description = Give the keyboard to the timeline, opened 
 # An item of the menu of a root of the Folders pane (Home, a drive, a server): stop showing it in that tree (ADR-154).
 commands_folders_hide = Hide from Folders
 
+commands_forget_remembered = Forget a remembered password
+
+# Read in F1's list of actions. What is in backquotes is written as it is: the command's argument.
+commands_forget_remembered_description = The list of remembered passwords' Forget, clicked twice: remove the password of the record `id` from the keyring. The user's alone.
+
 commands_form_complete = Complete the folder
 
 commands_form_complete_description = Complete the folder typed in a dialog's Save as: the folder highlighted in its list, else the start the folders completing it share, else the first of them, the name kept
@@ -1327,8 +1354,10 @@ commands_grid_fill = Toggle filled thumbnails
 
 commands_grid_fill_description = Crop thumbnails in the grid to fill their box
 
+# A window command's title: turns on or off small folder groups side by side in the grid grouped by folder.
 commands_grid_pack_folders = Toggle side-by-side folder groups
 
+# What the command Toggle side-by-side folder groups does, in F1's list of actions.
 commands_grid_pack_folders_description = Let small folder groups share a grid row
 
 # A window command's title: Back is the button; this lists the history behind it.
@@ -1991,6 +2020,11 @@ commands_reader_search = Document: search
 
 commands_reader_search_description = Search a document for what the find field holds
 
+commands_remembered = Remembered passwords
+
+# Read by agents and in F1's list of actions.
+commands_remembered_description = The passwords Skwir keeps in the keyring because the user asked it to remember them, by the names the keyring gives them, grouped by what they open; never a password
+
 commands_rename_bulk_case = Change case
 
 # Read by agents and in F1's list of actions. What is in backquotes is written as it is: the command's argument.
@@ -2120,6 +2154,11 @@ commands_sidebar_section = Arrange a sidebar group
 
 commands_sidebar_section_description = Move, show, hide or reset the sidebar's groups
 
+# A window command's title: open files and folders with a single click or a double click.
+commands_single_click = Toggle single-click to open
+
+commands_single_click_description = Toggle single-click or double-click to open files and folders
+
 commands_slideshow = Preview: slideshow
 
 commands_slideshow_description = Play the pane's pictures one after another on the whole screen, from the one shown, or pause
@@ -2131,6 +2170,11 @@ commands_slideshow_pace_description = How long a slideshow shows each picture, i
 commands_split = Split pane
 
 commands_split_description = Split the window in two panes, or join them
+
+# A window command's title: ephemerally stack similar filenames in the current folder.
+commands_stack_toggle = Toggle filename stacking
+
+commands_stack_toggle_description = Stack similar filenames and image variants in the current folder (view-only, never writes sidecars)
 
 # A window command's title: the folders inside one of the trail's, listed.
 commands_subfolder_menu = Folders inside…
@@ -2306,6 +2350,11 @@ commands_type_end_description = Let go of what was typed in the file list to rea
 commands_undo_history = Undo history
 
 commands_undo_history_description = Open or close the history of what Undo can take back, above the footer's Undo. Each action there has its own Undo, an undone one its own Redo, which takes it back alone when nothing done after it touched what it did; else the history names the action that did, and offers to undo it with those after it (ADR-079, 13)
+
+commands_unlock_keyring = Unlock Keyring
+
+# Read in F1's list of actions.
+commands_unlock_keyring_description = Unlock the desktop's keyring in its own window, to list the passwords Skwir keeps there. The user's alone.
 
 commands_up_button = Show the Up button
 
@@ -3498,6 +3547,12 @@ grid_caption_kind_description = Under each name in the grid, what kind of file i
 grid_caption_kind_title = Kind under names
 
 # A setting's description: whether each tile of the grid says this under its name.
+grid_caption_matched_description = Under each name in the grid, in a search for words in files, where in the document they were found: its first page, slide or chapter that holds them.
+
+# A setting's name: whether each tile of the grid says under its name where a search for words found them in it (Page 87).
+grid_caption_matched_title = Where it matched under names
+
+# A setting's description: whether each tile of the grid says this under its name.
 grid_caption_modified_description = Under each name in the grid, when it last changed.
 
 # A setting's name: whether each tile of the grid says this under its name.
@@ -4439,6 +4494,9 @@ list_column_folder_more = It is the last column to give way.
 # A setting's description: whether the list has the Kind column.
 list_column_kind_description = Show what kind of file each is, such as Image or Document.
 
+# A setting's description: whether the list has the Matched column.
+list_column_matched_description = In a search for words in files, show where in each document they were found: its first page, slide or chapter that holds them, and how many others do.
+
 # A setting's description: whether the list has the Modified column.
 list_column_modified_description = Show when each item last changed.
 
@@ -5121,6 +5179,7 @@ palette_full_width = Toggle full-width reading
 
 palette_grid_fill = Toggle filled thumbnails
 
+# A row of the command palette: turns on or off small folder groups side by side in the grid grouped by folder.
 palette_grid_pack_folders = Toggle side-by-side folder groups
 
 palette_history_menu = Back: history…
@@ -5911,8 +5970,14 @@ properties_accessed_tip = When it was last read, as far as the system notes it: 
 # A link after the file's tags or comment in Properties, where it has none: give some.
 properties_add = Add…
 
+# A row's label in Properties: AI aesthetic percentile score.
+properties_aesthetic = Aesthetic
+
 # A link after the stores whose notes say otherwise: write the same notes in all.
 properties_agree = Make them agree
+
+# A row's label in Properties: AI-generated tags separated from manual tags.
+properties_ai_tags = AI Tags
 
 # A row's label in Properties: the album a track is of, as its tags say it.
 properties_album = Album
@@ -6366,6 +6431,9 @@ properties_value_list = { $items }
 # The value of a field of a file that is yes or no, in Properties' More.
 properties_yes = Yes
 
+# A heading of the Quick filters bar, before aesthetic score threshold pills.
+quick_filters_aesthetic = Aesthetic
+
 # Quick filters have nothing to offer: nothing tells the files apart.
 quick_filters_alike = { $count ->
        *[other] all { $count } files are alike
@@ -6433,6 +6501,12 @@ quick_filters_all_text = text and code
 
 # Inside a sentence, what several files all are: all 12 files are images.
 quick_filters_all_video = videos
+
+# A heading of the Quick filters bar, before the tag categories the files have.
+quick_filters_category = Category
+
+# A heading of the Quick filters bar, before ephemeral dominant color filter pills.
+quick_filters_color = Color
 
 # The Quick filters bar, while it counts what it can offer.
 quick_filters_counting = Counting the files…
@@ -6572,6 +6646,12 @@ records_filter = Filter
 # What a screen reader calls a long list's filter in the settings.
 records_filter_label = Filter the list
 
+# A button of a record in a list of the settings where removing it forgets it (a password Skwir keeps in the keyring).
+records_forget = Forget
+
+# A record's Forget, once clicked (a password Skwir keeps in the keyring): click it again to forget it. What forgetting does is said under the record meanwhile.
+records_forget_confirm = Click again to forget
+
 # How many records a long list's filter in the settings kept (found), of all it holds (count).
 records_found_of = { $found } of { $count }
 
@@ -6631,6 +6711,51 @@ reference_tip = What it takes
 
 # The tooltip of a field's ? button, which lists what the field takes; keys: its shortcut.
 reference_tip_keys = What it takes · { $keys }
+
+# A column of the list of passwords Skwir remembers: what is said of one (no longer in the keyring).
+remembered_column_detail = Note
+
+# A column of the list of passwords Skwir remembers: what the keyring calls each.
+remembered_column_name = Name
+
+# The description of the list of passwords Skwir remembers, in Settings, Privacy.
+remembered_description = The passwords Skwir keeps in your keyring because you asked it to remember them: of encrypted drives and disk images, vaults and servers.
+
+# More of the description of the list of passwords Skwir remembers.
+remembered_description_more = Forget removes one from the keyring, and Skwir cannot bring it back: you are asked for it the next time it is needed. Anyone who can open your keyring can read what it keeps.
+
+# A line of the list of passwords Skwir remembers, in Settings, Privacy, saying how the desktop's keyring stands (locked, not answering, being read).
+remembered_keyring = Keyring
+
+# In the list of passwords Skwir remembers, in Settings, Privacy, while the desktop's keyring is locked.
+remembered_locked = Your keyring is locked: unlock it to see the passwords Skwir keeps there.
+
+# The error: why the keyring did not forget a password Skwir kept, from the list in Settings, Privacy.
+remembered_not_forgotten = The password was not forgotten: { $error }
+
+# Under a password in the list of those Skwir remembers, in Settings, Privacy: Skwir noted it, but the keyring no longer has it (removed in the keyring's own window).
+remembered_not_in_keyring = No longer in your keyring
+
+# The error: why the desktop's keyring was not unlocked, from the list of passwords Skwir remembers.
+remembered_not_unlocked = The keyring was not unlocked: { $error }
+
+# Under the list of passwords Skwir remembers, in Settings, Privacy. Nautilus is a program's name.
+remembered_note = Agents may ask to forget one: you answer each in the window. A password another program keeps (one Nautilus remembered) is not listed, and Skwir never forgets it.
+
+# In the list of passwords Skwir remembers, in Settings, Privacy, while the desktop's keyring is read.
+remembered_reading = Reading your keyring…
+
+# A list's title in Settings, Privacy: the passwords Skwir keeps in the desktop's keyring because the user asked it to remember them.
+remembered_title = Remembered passwords
+
+# A button in the list of passwords Skwir remembers: unlock the desktop's keyring, in its own window, to list them.
+remembered_unlock = Unlock Keyring
+
+# In the list of passwords Skwir remembers, in Settings, Privacy: one the keyring gives no name, and Skwir knows none for.
+remembered_unnamed = Without a name
+
+# In the list of passwords Skwir remembers, in Settings, Privacy: the desktop's keyring could not be read. error: why, as the keyring said.
+remembered_unread = Your keyring did not answer: { $error }
 
 # A button: close the bulk rename, renaming nothing.
 renamebulk_cancel = Cancel
@@ -6798,6 +6923,21 @@ review_discard = Discard
 
 # title: the plan proposed, by its title (rename 3 items).
 review_discarded = Discarded proposal: { $title }
+
+# A button: have Skwir remove from the keyring the password it keeps, which it cannot bring back.
+review_forget = Forget
+
+# Under the question before Skwir forgets a password it keeps in the keyring.
+review_forget_asks = Nothing is forgotten until you answer.
+
+# Skwir asked whether to forget a password it keeps in the keyring, and the user cancelled.
+review_forget_cancelled = Cancelled: nothing was forgotten
+
+# The keys of the question before Skwir forgets a password it keeps in the keyring.
+review_forget_hint = Enter forgets it, Escape cancels
+
+# Skwir asked whether to forget a password it keeps in the keyring, and stopped waiting for the answer.
+review_forget_stopped_waiting = It stopped waiting: nothing was forgotten
 
 review_has_conflicts = This proposal has conflicts; discard it or fix them
 
@@ -7510,10 +7650,13 @@ settings_grid_fill_description = Crop each thumbnail in the grid to a square, so
 # What a setting's description says after its first sentence, in its tooltip.
 settings_grid_fill_description_more = Off shows every picture whole.
 
+# A setting's title, in the grid's section: groups of a few files side by side on one row when grouped by folder.
 settings_grid_pack_folders = Show small folder groups side by side
 
+# A setting's description, its first sentence: what Show small folder groups side by side does.
 settings_grid_pack_folders_description = When grouping the grid by folder, put adjacent groups on one row if they fit.
 
+# What a setting's description says after its first sentence, in its tooltip.
 settings_grid_pack_folders_more = Off starts each folder on a new row.
 
 # A setting's title: how hidden files and folders are drawn when they are shown.
@@ -7930,6 +8073,12 @@ settings_search = Search settings
 
 # The title of the settings while their search shows what it found.
 settings_search_results = Search results
+
+settings_single_click = Single-click to open
+
+settings_single_click_description = Open files and folders with a single click instead of a double click.
+
+settings_single_click_description_more = Hold Ctrl/Cmd or Shift to select without opening, or drag to move files; hold Alt to enter a folder directly.
 
 settings_single_tab = Show a lone tab
 
@@ -9480,6 +9629,12 @@ usage_changed = changed { $when }
 
 # Usage's legend, before the colors of a day, a week, a month, a year, longer.
 usage_changed_within = Changed within
+
+# The only row of Usage's Clean Up popup where no cleaner looks below what is selected.
+usage_clean_up_none = Nothing to clean up here
+
+# Pointing at Usage's Clean Up button, which opens the cleaners (duplicates, similar pictures, empty folders).
+usage_clean_up_tip = Find below the block selected, or the folder measured, what may go to the Trash: you review it before anything moves
 
 # Usage, pointing at a block still counted: what it holds so far (3 files, 480 MB).
 usage_counted_so_far = counted so far: { $said }

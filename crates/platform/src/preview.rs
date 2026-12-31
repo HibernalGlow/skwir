@@ -215,18 +215,19 @@ impl PreviewProvider for MediaPreviews {
     fn open_media(
         &self,
         req: &PreviewRequest,
+        accepts: skwir_core::media::Accepts,
         lifetime: &CancelToken,
         wake: skwir_core::location::Waker,
     ) -> anyhow::Result<Option<std::sync::Arc<dyn skwir_core::media::MediaSession>>> {
         if self.backend == "stills" {
             return Ok(None);
         }
-        let session = crate::media::WorkerSession::open_tuned(
-            req.entry.resolve()?,
-            *self.tuning.lock(),
-            lifetime,
-            wake,
-        )?;
+        let tuning = crate::media::Tuning {
+            accepts,
+            ..*self.tuning.lock()
+        };
+        let session =
+            crate::media::WorkerSession::open_tuned(req.entry.resolve()?, tuning, lifetime, wake)?;
         if session.is_none() && self.backend != "auto" {
             // In the words of the Video page: audio has no still to fall
             // back to.
@@ -461,6 +462,7 @@ impl DocumentPreviews {
                 &held.path_for_program(cancel)?,
                 scratch,
                 "pdf",
+                CONVERT_TIMEOUT,
                 cancel,
             )?;
             let bytes = read_artifact(&pdf).context(words!(
@@ -553,6 +555,12 @@ pub enum PlaylistFormat {
 /// Lists of recordings, by type: their types say `audio/` or `video/`
 /// (an `.m3u`, a `.pls`), yet they are no recording, so the player never
 /// takes one; the playlist preview reads those it parses.
+/// The playlists' types, one name a type: lists of recordings, no sound
+/// of their own, which a menu of what sound becomes leaves out.
+pub fn playlist_types() -> impl Iterator<Item = &'static str> {
+    PLAYLISTS.iter().map(|&(name, _)| name)
+}
+
 const PLAYLISTS: [(&str, PlaylistFormat); 7] = [
     ("audio/x-mpegurl", PlaylistFormat::M3u),
     ("application/vnd.apple.mpegurl", PlaylistFormat::M3u),
@@ -629,6 +637,20 @@ static OFFICE: crate::mime::Types = crate::mime::Types::new(&[
 /// MIME database is loaded.
 pub fn is_office(path: &Path, mime: Option<&str>) -> bool {
     OFFICE.holds(path, mime)
+}
+
+/// The office documents' types, one name a type: what a menu offering
+/// them lists (Convert To, ADR-179).
+pub fn office_types() -> &'static [&'static str] {
+    OFFICE.names()
+}
+
+/// `LibreOffice`, where it is installed and the converters' sandbox is
+/// there to run it in. Looks on `PATH`: call from a worker.
+pub fn office() -> Option<PathBuf> {
+    sandbox::available()
+        .then(|| process::required("libreoffice").ok())
+        .flatten()
 }
 
 /// Whether `path` is shown as `LibreOffice` prints it here: an office
@@ -1070,12 +1092,14 @@ pub(crate) fn render_pdf_page(
 
 /// Conversion is isolated from the user's `LibreOffice` session and files
 /// (`sandbox`): a fresh profile in the working directory, macros and link
-/// updates off, no display.
-fn convert_office(
+/// updates off, no display. It writes `document.<output_format>` in
+/// `work`, as the sandbox names its input `document`.
+pub(crate) fn convert_office(
     office: &Path,
     input: &Path,
     work: &Path,
     output_format: &str,
+    timeout: Duration,
     cancel: &CancelToken,
 ) -> anyhow::Result<()> {
     let profile = work.join("profile/user");
@@ -1111,7 +1135,7 @@ fn convert_office(
         ])
         .arg(&run.work)
         .arg(&run.input);
-    process::run(&mut run.command, cancel, CONVERT_TIMEOUT)?;
+    process::run(&mut run.command, cancel, timeout)?;
     Ok(())
 }
 
@@ -1949,7 +1973,8 @@ mod tests {
 <office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" office:version="1.2" office:mimetype="application/vnd.oasis.opendocument.{mimetype}"><office:body>{body}</office:body></office:document>"#)).unwrap();
             for output in outputs {
                 let work = tempfile::tempdir().unwrap();
-                convert_office(&office, &path, work.path(), output, &token).unwrap();
+                convert_office(&office, &path, work.path(), output, CONVERT_TIMEOUT, &token)
+                    .unwrap();
                 let converted = work.path().join(format!("document.{output}"));
                 assert!(
                     converted.exists(),

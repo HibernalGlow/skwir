@@ -148,6 +148,75 @@ ark_not_yet = Estrarre ciò che si trascina fuori da Ark non è ancora disponibi
 askpass_unsupported = la richiesta di una password tramite ssh non è ancora disponibile su questo sistema
 
 # draft
+convert_calibre_empty = calibre ha creato una copia vuota
+
+# draft
+convert_calibre_none = calibre non ha creato alcuna copia (il libro potrebbe essere protetto)
+
+# draft
+convert_copy_unread = impossibile leggere la copia dell’assistente
+
+# draft
+convert_empty_copy = l’assistente ha scritto una copia vuota
+
+# draft
+convert_failed = Impossibile creare una copia in quel formato ({ $status }): { $said }
+
+# draft
+convert_install = Installa { $program } per convertire i file
+
+# draft
+convert_media_empty = ffmpeg ha creato una copia vuota
+
+# draft
+convert_media_failed = ffmpeg non è riuscito a creare la copia ({ $status }): { $said }
+
+# draft
+convert_media_none = ffmpeg non ha creato alcuna copia
+
+# draft
+convert_media_unread = ffmpeg non è riuscito a leggerlo
+
+# draft
+convert_no_copy = l’assistente non ha scritto alcuna copia
+
+# draft
+convert_no_pages = Non è stata disegnata alcuna pagina
+
+# draft
+convert_no_sound = Non ha audio
+
+# draft
+convert_office_empty = LibreOffice ha creato una copia vuota
+
+# draft
+convert_office_none = LibreOffice non ha creato alcuna copia (il file potrebbe essere protetto da password o danneggiato)
+
+# draft
+convert_pages_empty = La copia creata è vuota
+
+# draft
+convert_pages_none = Non è stata creata alcuna copia
+
+# draft
+convert_pandoc_empty = Pandoc ha creato una copia vuota
+
+# draft
+convert_pandoc_none = Pandoc non ha creato alcuna copia
+
+# draft
+convert_silent = l’assistente di conversione non ha detto nulla
+
+# draft
+convert_system_none = Il sistema non ha creato alcuna copia
+
+# draft
+convert_system_not_yet = Scrivere { $format } tramite il sistema non è ancora disponibile su { $system }
+
+# draft
+convert_unwritten = Impossibile scrivere { $path }
+
+# draft
 desktop_dock_percent = { $percent }%
 
 # draft

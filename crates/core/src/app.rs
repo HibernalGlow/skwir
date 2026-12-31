@@ -164,6 +164,9 @@ pub enum Asker {
     /// seen, a certificate not trusted), or one an agent asked for
     /// (ADR-077): Cancel, or connect.
     Connection,
+    /// Forgetting a password Skwir keeps in the keyring, which it cannot
+    /// bring back (`remembered::ask_to_forget`): Cancel, or forget.
+    Forget,
 }
 
 /// The names a plan found taken where it copies or moves (ADR-054), asked
@@ -197,9 +200,9 @@ pub struct SecretQuestion {
 }
 
 /// What the user answered a [`SecretQuestion`]. No `Debug`: it holds the
-/// secret.
+/// secret, on a sealed page from the field on (ADR-176).
 pub struct SecretAnswer {
-    pub text: String,
+    pub text: crate::secrets::Phrase,
     /// The user asked for it to be kept (offered alone).
     pub remember: bool,
 }
@@ -213,7 +216,7 @@ pub const LETTING_GO: std::time::Duration = std::time::Duration::from_secs(10);
 impl From<String> for SecretAnswer {
     fn from(text: String) -> Self {
         SecretAnswer {
-            text,
+            text: text.into(),
             remember: false,
         }
     }
@@ -2397,6 +2400,8 @@ impl App {
         let follows_hidden = self
             .provider(&location.scheme)
             .is_some_and(|provider| provider.follows_hidden(&location));
+        // What its tab keeps while it sleeps (ADR-166, 4, amended).
+        let searching = self.is_search_result_location(&location);
         // The order it asks where nothing remembers one (a search by
         // meaning's), asked of its provider with no lock held.
         let located = self
@@ -2453,6 +2458,7 @@ impl App {
         } else {
             p.replace_open(open, listing, lensed);
         }
+        p.set_shows_search(searching);
         match (order, located) {
             // Never remembered: a sort chosen there goes with it.
             (None, Some(located)) => p.show_located(located),
@@ -2529,12 +2535,12 @@ impl App {
             .into_iter()
             .flatten()
             .rev()
-            .find(|step| self.is_search(step));
+            .find(|step| self.is_search_result_location(step));
         let after = history
             .get(pos + 1..)
             .into_iter()
             .flatten()
-            .find(|step| self.is_search(step));
+            .find(|step| self.is_search_result_location(step));
         before.into_iter().chain(after).cloned().collect()
     }
 

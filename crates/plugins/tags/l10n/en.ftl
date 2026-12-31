@@ -529,6 +529,23 @@ tags_pins_not_saved = the pinned tags were not saved
 
 tags_pins_not_saved_said = The pinned tags were not saved: { $error }
 
+# A line of a tag's tooltip in the sidebar, under its name: how many files under the home folder have this tag.
+tags_place_files = { $files ->
+        [0] No file in the home folder has it yet
+        [one] { $files } file in the home folder has it
+       *[other] { $files } files in the home folder have it
+    }
+
+# A line of the tooltip of a category of tags in the sidebar, under its name: how many files under the home folder have the category itself, then how many of the tags within it (Places/France within Places) are on files.
+tags_place_files_within = { $files ->
+        [0] No file in the home folder has it itself
+        [one] { $files } file in the home folder has it itself
+       *[other] { $files } files in the home folder have it itself
+    }; { $tags ->
+        [one] { $tags } tag within it has files
+       *[other] { $tags } tags within it have files
+    }
+
 tags_place_menu = Tags' menu
 
 tags_place_menu_description = The context menu's items for the tags selected in a tag location. Answers from memory
@@ -564,8 +581,34 @@ tags_plugin_off = the Tags plugin is off
 
 tags_plugin_title = Tags
 
+tags_promote = Promote AI tags
+
+tags_promote_description = Promote AI tags to manual tags on the entries given, or the selection (plan)
+
+# Context menu action on an AI tag chip: converts it into a manual tag.
+tags_promote_item = Promote to Manual Tag
+
+# A plan's title when promoting AI tags to manual tags.
+tags_promote_plan = promote { $count ->
+        [1] tag
+       *[other] tags
+    } { $tags }
+
 # The name of the files' menu's row of stars.
 tags_rating_choice = Rating
+
+tags_reject_ai = Reject AI tags
+
+tags_reject_ai_description = Reject AI tags and add them to rejectedAiTags on the entries given, or the selection (plan)
+
+# Context menu action on an AI tag chip: removes it and records it in rejectedAiTags.
+tags_reject_ai_item = Reject AI Tag
+
+# A plan's title when rejecting AI tags.
+tags_reject_ai_plan = reject { $count ->
+        [1] AI tag
+       *[other] AI tags
+    } { $tags }
 
 tags_remove = Remove tags
 

@@ -159,6 +159,49 @@ impl ClipboardArg {
     pub const FIELD: &'static str = "clipboard";
 }
 
+/// What the system's clipboard holds where it names no file: what a paste
+/// makes a new file of (ADR-062, 10).
+pub enum ClipboardContent {
+    /// A text.
+    Text(String),
+    /// A picture, as the file it would be: its bytes, and the extension of
+    /// its type (`png`).
+    Picture {
+        bytes: Vec<u8>,
+        extension: &'static str,
+    },
+}
+
+impl std::fmt::Debug for ClipboardContent {
+    /// Its kind and size, never what it says: the clipboard is the user's.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Text(text) => write!(f, "Text({} bytes)", text.len()),
+            Self::Picture { bytes, extension } => {
+                write!(f, "Picture({} bytes, {extension})", bytes.len())
+            }
+        }
+    }
+}
+
+/// The arguments of `clipboard_paste_content`, which the window passes as
+/// they are (`App::dispatch_args`): what it read of the system's clipboard
+/// is in none of their data, so no log, script or agent holds it.
+#[derive(Debug, Default, Serialize, Deserialize, JsonSchema)]
+pub struct ClipboardContentArg {
+    /// The pane to paste into; the active pane when omitted.
+    #[serde(default)]
+    pub pane: Option<crate::workspace::PaneId>,
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub content: Option<ClipboardContent>,
+}
+
+impl ClipboardContentArg {
+    /// The command that takes them.
+    pub const COMMAND: &'static str = "clipboard_paste_content";
+}
+
 /// The files Skwir cut that another application pasted by copying them,
 /// asking for the originals to go (Windows' delete-on-paste, ADR-062, 8):
 /// the arguments of `clipboard_cut_pasted` (Windows alone), which Skwir
@@ -263,6 +306,11 @@ pub type EffectBy = fn(&serde_json::Value) -> Option<Effect>;
 /// Why a command refuses an agent's arguments whatever the user would
 /// answer (`Declared::refuses_first`).
 pub type RefusesFirst = fn(&serde_json::Value, &App) -> anyhow::Result<()>;
+
+/// The question an agent's call with these arguments is asked as, in
+/// place of the command's title and arguments: its title and what it
+/// says under it (`Declared::asks_agents`). `None`: the usual one.
+pub type AsksAgents = fn(&serde_json::Value, &App) -> Option<(Words, Words)>;
 
 /// What a command is about, as a person looks for it: F1 lists the keys
 /// that work here under these, in this order (`Topic::ALL`). Every command
@@ -833,6 +881,9 @@ pub struct CommandSpec {
     /// (`Declared::refuses_first`).
     #[serde(skip)]
     pub refuses_first: Option<RefusesFirst>,
+    /// What an agent's call is asked as (`Declared::asks_agents`).
+    #[serde(skip)]
+    pub asks_agents: Option<AsksAgents>,
     /// The arguments that make it one thing to do, each with its title:
     /// what every list of actions calls it (`CommandSpec::title_for`).
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -1148,6 +1199,14 @@ impl Declared<'_> {
     /// command refuses it all the same when it runs.
     pub fn refuses_first(&self, rule: RefusesFirst) {
         self.update(|spec| spec.refuses_first = Some(rule));
+    }
+
+    /// What an agent's call is asked as: what `question` makes of its
+    /// arguments, said in the user's words where the usual question
+    /// names the command and shows its arguments (a password forgotten,
+    /// by the name of what it opens).
+    pub fn asks_agents(&self, question: AsksAgents) {
+        self.update(|spec| spec.asks_agents = Some(question));
     }
 
     /// Say what it does.
@@ -1485,6 +1544,7 @@ impl CommandRegistry {
             effect_by: None,
             agents_where: None,
             refuses_first: None,
+            asks_agents: None,
             forms: Vec::new(),
             keeps_a_key: false,
             data: false,

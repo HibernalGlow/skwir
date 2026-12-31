@@ -9,18 +9,12 @@ use std::time::SystemTime;
 
 use skwir_core::app::App;
 use skwir_core::cancel::CancelToken;
-use skwir_core::entry::{Provenance, Value};
+use skwir_core::entry::{Provenance, Value, keys};
 use skwir_core::metadata::tag_within;
 use skwir_platform::archive;
 use skwir_platform::inspection::limits::Bounds;
 
 use crate::store::{ArchiveHit, ArchiveMember, SearchPreset};
-
-/// Ephemeral plugin metadata key attached to archive entries in `pool:` views
-/// when one or more internal pages matched the active search preset.
-///
-/// Format: `Value::List([Text(cover_path), UInt(dev), UInt(ino), Time(mtime), UInt(page_num), UInt(hit_count)])`
-pub const MATCHED_COVER_KEY: &str = "search_pool.matched_cover";
 
 /// Archive extensions scanned for internal image members.
 const ARCHIVE_EXTS: [&str; 8] = ["zip", "cbz", "rar", "cbr", "7z", "cb7", "tar", "tgz"];
@@ -465,8 +459,8 @@ pub fn ensure_matched_cover_file(
     Some(out_path)
 }
 
-/// Build the `"search_pool.matched_cover"` metadata `Value` for a cached cover file.
-pub fn matched_cover_value(cover_path: &Path, page_num: u32, hit_count: u32) -> Option<Value> {
+/// The thumbnail reference for a cached page, independent of its match count.
+fn matched_cover_value(cover_path: &Path) -> Option<Value> {
     let meta = std::fs::symlink_metadata(cover_path).ok()?;
     let file_id = skwir_core::fs::stat::identity(cover_path, &meta)?;
     let mtime = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
@@ -475,12 +469,10 @@ pub fn matched_cover_value(cover_path: &Path, page_num: u32, hit_count: u32) -> 
         Value::UInt(file_id.dev),
         Value::UInt(file_id.ino),
         Value::Time(mtime),
-        Value::UInt(u64::from(page_num)),
-        Value::UInt(u64::from(hit_count)),
     ]))
 }
 
-/// Attach `"search_pool.matched_cover"` metadata onto `entry` when `hits` is non-empty.
+/// Record where the search matched, and a picture of that page if available.
 pub fn attach_matched_cover(
     app: &App,
     entry: &mut skwir_core::entry::Entry,
@@ -491,13 +483,25 @@ pub fn attach_matched_cover(
     let Some(first) = hits.first() else {
         return;
     };
+    // ADR-178 owns the page and count even if no thumbnail can be made.
+    let matched = skwir_core::fields::Matched {
+        part: first.page_num,
+        parts: u32::try_from(hits.len()).unwrap_or(u32::MAX),
+        kind: skwir_core::fields::Part::Page,
+    };
+    entry.metadata.set(
+        keys::MATCHED,
+        matched.value(),
+        Provenance::Plugin {
+            name: Arc::from(crate::ID),
+        },
+    );
     let Some(cover_path) = ensure_matched_cover_file(app, archive_path, first, cancel) else {
         return;
     };
-    let hit_count = u32::try_from(hits.len()).unwrap_or(u32::MAX);
-    if let Some(val) = matched_cover_value(&cover_path, first.page_num, hit_count) {
+    if let Some(val) = matched_cover_value(&cover_path) {
         entry.metadata.set(
-            MATCHED_COVER_KEY,
+            keys::MATCHED_PICTURE,
             val,
             Provenance::Plugin {
                 name: Arc::from(crate::ID),
@@ -509,6 +513,28 @@ pub fn attach_matched_cover(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_match_keeps_its_page_even_without_a_cover() {
+        use skwir_core::app::AppConfig;
+        use skwir_core::entry::{Entry, EntryId, EntryKind};
+        use skwir_core::fields::{Matched, Part};
+
+        let dir = tempfile::tempdir().unwrap();
+        let app = App::new(AppConfig::ephemeral(dir.path().join("state"))).unwrap();
+        let path = dir.path().join("missing.cbz");
+        let mut entry = Entry::new(EntryId::UNKNOWN, "missing.cbz", EntryKind::File);
+        let hits = [7, 11].map(|page| ArchiveHit {
+            archive_path: path.clone(),
+            member_index: u64::from(page - 1),
+            member_path: format!("{page}.png"),
+            page_num: page,
+        });
+        attach_matched_cover(&app, &mut entry, &path, &hits, &CancelToken::new());
+        let hit = Matched::of(&entry.metadata).unwrap();
+        assert_eq!((hit.part, hit.parts, hit.kind), (7, 2, Part::Page));
+        assert!(entry.metadata.value(keys::MATCHED_PICTURE).is_none());
+    }
 
     #[test]
     fn parses_tagspaces_json_and_inline_bracket_tags() {

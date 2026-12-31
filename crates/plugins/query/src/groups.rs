@@ -91,6 +91,7 @@ fn keyer(
         SortKey::Duration => (by_duration(), None),
         SortKey::Vcs => (by_vcs(), None),
         SortKey::Score => (by_score(), None),
+        SortKey::Matched => (by_matched(), None),
     }
 }
 
@@ -109,15 +110,25 @@ fn by_folder() -> Keyer {
         .say(),
     ));
     Arc::new(move |e: &Of<'_>| match e.folder {
-        Some(folder) => made.get(folder.to_path_buf(), || Group {
-            rank: 1,
-            key: Arc::from(skwir_core::collate::sort_key(folder.as_os_str())),
+        Some(folder) => made.get(folder.to_path_buf(), || {
             // Its heading drawn alone, its controls shown (ADR-139, 5), the
             // path as a person reads it on this system (`~\…` on Windows).
-            label: Arc::from(skwir_core::os_path::from_home(folder).controls_shown()),
-            folders: false,
-            term: None,
-            tags: false,
+            let label = skwir_core::os_path::from_home(folder).controls_shown();
+            // Where it shares a line (#70), its own name; the home folder
+            // and a root say all they say already (`~`, `/`, `C:\`).
+            let short = folder
+                .file_name()
+                .map(|name| skwir_core::words::shown_controls(&name.to_string_lossy()).into_owned())
+                .filter(|name| *name != label && label != "~");
+            Group {
+                rank: 1,
+                key: Arc::from(skwir_core::collate::sort_key(folder.as_os_str())),
+                label: Arc::from(label),
+                folders: false,
+                term: None,
+                tags: false,
+                short: short.map(Arc::from),
+            }
         }),
         None => Arc::clone(&none),
     })
@@ -189,6 +200,7 @@ fn by_name_in(collation: &'static skwir_core::collate::Collation) -> Keyer {
                     folders: false,
                     term: None,
                     tags: false,
+                    short: None,
                 })
             }
             Initial::Unheaded => made.get(initial, || {
@@ -843,6 +855,42 @@ fn by_score() -> Keyer {
             Arc::clone(&not)
         }
     })
+}
+
+/// By where a search matched in a document (`keys::MATCHED`, ADR-178):
+/// in its first part, further in, or where nothing was noted.
+fn by_matched() -> Keyer {
+    let not = Arc::new(Group::ranked(
+        0,
+        &words!(
+            query_group_not_matched = "Nowhere noted",
+            note = "A group's heading, grouped by where a search for words found them: files where no page was noted (a plain text file, a match by name)."
+        )
+        .say(),
+    ));
+    let start = Arc::new(Group::ranked(
+        1,
+        &words!(
+            query_group_matched_start = "At the start",
+            note = "A group's heading, grouped by where a search for words found them: on a document's first page (or slide, section, chapter)."
+        )
+        .say(),
+    ));
+    let further = Arc::new(Group::ranked(
+        2,
+        &words!(
+            query_group_matched_further = "Further in",
+            note = "A group's heading, grouped by where a search for words found them: past a document's first page (or slide, section, chapter)."
+        )
+        .say(),
+    ));
+    Arc::new(
+        move |e: &Of<'_>| match skwir_core::fields::Matched::of(&e.metadata) {
+            None => Arc::clone(&not),
+            Some(matched) if matched.part == 1 => Arc::clone(&start),
+            Some(_) => Arc::clone(&further),
+        },
+    )
 }
 
 /// By the whole set of tags a file has (`draft, print`), so no file is
@@ -1700,6 +1748,13 @@ mod tests {
         // A folder's heading shows its controls, never obeys them.
         let spoof = home.join("a\u{202e}b");
         assert_eq!(&*of(Some(&spoof)).label, format!("~{sep}a⟨RLO⟩b"));
+        // Sharing a line (#70), a folder says its own name, its controls
+        // shown too; the home folder says `~` as it does whole.
+        assert_eq!(&*of(Some(&maps)).short_heading(), "maps");
+        assert_eq!(&*of(Some(&spoof)).short_heading(), "a⟨RLO⟩b");
+        assert_eq!(of(Some(&home)).short, None);
+        assert_eq!(&*of(Some(&home)).short_heading(), "~");
+        assert_eq!(&*of(None).short_heading(), "No folder");
     }
 
     /// A sort by name, by size or by a date needs no keys of its own; by

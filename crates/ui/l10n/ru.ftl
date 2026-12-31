@@ -319,6 +319,9 @@ address_caption_folder = Показывать на каждой плитке п�
 address_caption_kind = Показывать на каждой плитке под именем вид файла
 
 # draft
+address_caption_matched = Показывает ли каждая плитка под именем, где в ней найдены слова поиска
+
+# draft
 address_caption_modified = Показывать на каждой плитке под именем дату изменения
 
 # draft
@@ -385,6 +388,12 @@ address_default_size = Размер по умолчанию
 address_direction = Направление
 
 # draft
+address_earliest_pages = первые страницы
+
+# draft
+address_earliest_pages_first = Сначала первые страницы
+
+# draft
 address_edit_search = Изменить этот поиск
 
 # draft
@@ -407,6 +416,12 @@ address_grid_fill = Миниатюры на всю плитку
 
 # draft
 address_grid_fill_tip = Обрезать миниатюры в сетке, чтобы они заполняли плитку целиком
+
+# draft
+address_grid_pack_folders = Показывать небольшие группы папок рядом
+
+# draft
+address_grid_pack_folders_tip = Позволить небольшим группам занимать один ряд при группировке по папкам
 
 # draft
 address_group_by = Группировать по { $key }
@@ -454,6 +469,12 @@ address_largest = сначала большие
 
 # draft
 address_largest_first = Сначала большие
+
+# draft
+address_latest_pages = последние страницы
+
+# draft
+address_latest_pages_first = Сначала последние страницы
 
 # draft
 address_layout_member = Файл из архива
@@ -1449,6 +1470,12 @@ commands_grid_fill = Включить или выключить миниатюр
 
 # draft
 commands_grid_fill_description = Обрезать миниатюры в сетке, чтобы они заполняли плитку целиком
+
+# draft
+commands_grid_pack_folders = Включить или выключить группы папок рядом
+
+# draft
+commands_grid_pack_folders_description = Позволить небольшим группам папок занимать один ряд сетки
 
 # draft
 commands_history_menu = Назад: история…
@@ -3988,6 +4015,12 @@ grid_caption_kind_description = Показывать в сетке под каж
 grid_caption_kind_title = Вид под именами
 
 # draft
+grid_caption_matched_description = Под каждым именем в сетке, при поиске слов в файлах, где они найдены в документе: первую страницу, слайд или главу, где они есть.
+
+# draft
+grid_caption_matched_title = Место совпадения под именами
+
+# draft
 grid_caption_modified_description = Показывать в сетке под каждым именем, когда элемент был изменён в последний раз.
 
 # draft
@@ -4961,6 +4994,9 @@ list_column_folder_more = Этот столбец уступает место п
 list_column_kind_description = Показывать вид каждого файла, например «Изображение» или «Документ».
 
 # draft
+list_column_matched_description = При поиске слов в файлах показывать, где они найдены в каждом документе: первую страницу, слайд или главу, где они есть, и в скольких ещё.
+
+# draft
 list_column_modified_description = Показывать, когда каждый элемент был изменён в последний раз.
 
 # draft
@@ -5679,6 +5715,9 @@ palette_full_width = Включить или выключить чтение в�
 
 # draft
 palette_grid_fill = Включить или выключить миниатюры на всю плитку
+
+# draft
+palette_grid_pack_folders = Включить или выключить группы папок рядом
 
 # draft
 palette_history_menu = Назад: история…
@@ -8290,6 +8329,15 @@ settings_grid_fill_description = Обрезать каждую миниатюр�
 settings_grid_fill_description_more = Если выключено, каждое изображение показывается целиком.
 
 # draft
+settings_grid_pack_folders = Показывать небольшие группы папок рядом
+
+# draft
+settings_grid_pack_folders_description = При группировке сетки по папкам соседние группы, которые помещаются, ставятся в один ряд.
+
+# draft
+settings_grid_pack_folders_more = Если выключено, каждая папка начинается с нового ряда.
+
+# draft
 settings_hidden_look = Вид скрытых файлов
 
 # draft
@@ -10337,6 +10385,12 @@ usage_changed = изменено: { $when }
 usage_changed_within = Изменено за
 
 # draft
+usage_clean_up_none = Здесь нечего очищать
+
+# draft
+usage_clean_up_tip = Найти в выбранном блоке или измеренной папке то, что можно отправить в корзину: вы просмотрите это до того, как что-либо будет перемещено
+
+# draft
 usage_counted_so_far = подсчитано на данный момент: { $said }
 
 # draft
@@ -10726,3 +10780,87 @@ work_why_actions = { $count ->
 
 # draft
 work_why_under_way = Выполняются операции
+
+# draft
+commands_forget_remembered = Забыть сохранённый пароль
+
+# draft
+commands_forget_remembered_description = Кнопка «Забыть» в списке сохранённых паролей, нажатая дважды: удалить из связки ключей пароль записи `id`. Только для пользователя.
+
+# draft
+commands_remembered = Сохранённые пароли
+
+# draft
+commands_remembered_description = Пароли, которые Skwir хранит в связке ключей, потому что пользователь попросил их запомнить, под именами, которые им даёт связка ключей, сгруппированные по тому, что они открывают; сами пароли — никогда
+
+# draft
+commands_unlock_keyring = Разблокировать связку ключей
+
+# draft
+commands_unlock_keyring_description = Разблокировать связку ключей рабочего стола в её собственном окне, чтобы перечислить пароли, которые там хранит Skwir. Только для пользователя.
+
+# draft
+records_forget = Забыть
+
+# draft
+records_forget_confirm = Нажмите ещё раз, чтобы забыть
+
+# draft
+remembered_column_detail = Примечание
+
+# draft
+remembered_column_name = Имя
+
+# draft
+remembered_description = Пароли, которые Skwir хранит в вашей связке ключей, потому что вы попросили их запомнить: от зашифрованных дисков и образов дисков, хранилищ и серверов.
+
+# draft
+remembered_description_more = «Забыть» удаляет пароль из связки ключей, и Skwir не сможет его вернуть: его спросят у вас, когда он понадобится в следующий раз. Любой, кто может открыть вашу связку ключей, может прочитать то, что в ней хранится.
+
+# draft
+remembered_keyring = Связка ключей
+
+# draft
+remembered_locked = Ваша связка ключей заблокирована: разблокируйте её, чтобы увидеть пароли, которые там хранит Skwir.
+
+# draft
+remembered_not_forgotten = Пароль не забыт: { $error }
+
+# draft
+remembered_not_in_keyring = Больше нет в связке ключей
+
+# draft
+remembered_not_unlocked = Связка ключей не разблокирована: { $error }
+
+# draft
+remembered_note = Агенты могут попросить забыть пароль: вы отвечаете на каждую просьбу в окне. Пароль, который хранит другая программа (например, запомненный Nautilus), не показывается, и Skwir никогда его не забывает.
+
+# draft
+remembered_reading = Чтение связки ключей…
+
+# draft
+remembered_title = Сохранённые пароли
+
+# draft
+remembered_unlock = Разблокировать связку ключей
+
+# draft
+remembered_unnamed = Без имени
+
+# draft
+remembered_unread = Связка ключей не ответила: { $error }
+
+# draft
+review_forget = Забыть
+
+# draft
+review_forget_asks = Ничего не будет забыто, пока вы не ответите.
+
+# draft
+review_forget_cancelled = Отменено: ничего не забыто
+
+# draft
+review_forget_hint = Enter — забыть, Escape — отмена
+
+# draft
+review_forget_stopped_waiting = Ожидание прекращено: ничего не забыто

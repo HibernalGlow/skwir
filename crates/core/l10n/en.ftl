@@ -849,6 +849,39 @@ command_unknown = unknown command `{ $command }`
 # A command named with the arguments it runs with, where none of its forms names them (Sort (key name)). args: the arguments as a script writes them, never translated.
 command_with_args = { $title } ({ $args })
 
+# Said of a song converted, after its name.
+convert_loss_cover = Its cover picture was left out: the format keeps none.
+
+# Said of a picture of 16 bits a sample converted, after its name.
+convert_loss_depth = Its colours were made 8 bits a sample: the format keeps no more.
+
+# Said of a picture converted, after its name: its EXIF metadata.
+convert_loss_exif = Its date, camera and other details were left out: the format keeps none.
+
+# Said of an animated picture (GIF, WebP, PNG) converted, after its name.
+convert_loss_frames = Only its first frame was kept: the copy is not animated.
+
+# Said of a picture converted, after its name.
+convert_loss_profile = Its colour profile was left out: the format keeps none.
+
+# Said of a picture converted, after its name: a CMYK picture's profile, its copy written in RGB.
+convert_loss_profile_unfit = Its colour profile was left out: it was not for the colours the copy is written in.
+
+# Said of a film converted, after its name.
+convert_loss_subtitles = Its subtitles were left out.
+
+# Said of a film or a sound file converted to sound alone, after its name: it had several sound tracks (languages, commentary).
+convert_loss_tracks = Only its first sound track was kept: the format keeps one.
+
+# Said of a picture converted, after its name: JPEG has no transparency.
+convert_loss_transparency = Its transparent parts were put on white: the format keeps no transparency.
+
+# Said of a picture converted, after its name: XMP is a kind of metadata, as written.
+convert_loss_xmp = Its XMP details were left out: the format keeps none.
+
+# Said of a picture converted with its location left out, after its name: XMP is a kind of metadata, as written.
+convert_loss_xmp_location = Its XMP details were left out with its location, which they also held.
+
 encrypted_forget_previews = Forget an encrypted drive's previews
 
 encrypted_forget_previews_description = Delete the thumbnails and previews Skwir keeps of an encrypted drive or vault that is open, and the key that protects them, on the drive or in the keyring
@@ -1268,6 +1301,26 @@ exec_undo_held_waiting = { $title } cannot be undone alone: { $other }, asked af
 # Why an undo asked of an action does nothing: it was undone before. title: the action's title.
 exec_undone_already = { $title } is undone already
 
+# Where a search for words found them in a document, beside the file found: its page (or slide, section, chapter, sheet, part).
+fields_matched_at = { $kind ->
+        [page] Page { $part }
+        [slide] Slide { $part }
+        [section] Section { $part }
+        [chapter] Chapter { $part }
+        [sheet] Sheet { $part }
+       *[other] Part { $part }
+    }
+
+# Where a search for words found them in a document, beside the file found: the first page (or slide, section, chapter, sheet, part) where they are, and in how many others they are too.
+fields_matched_at_more = { $kind ->
+        [page] Page { $part } · { $more } more
+        [slide] Slide { $part } · { $more } more
+        [section] Section { $part } · { $more } more
+        [chapter] Chapter { $part } · { $more } more
+        [sheet] Sheet { $part } · { $more } more
+       *[other] Part { $part } · { $more } more
+    }
+
 # Why Skwir will not keep its session's files (its sockets, its mounts) in a folder: someone else owns it. The folder's path.
 folders_not_private = { $path } is not the user's alone
 
@@ -1514,6 +1567,13 @@ notes_kept_nowhere = { $path }: its volume keeps no notes, and no store is set t
 notes_no_folder = { $path } has no folder
 
 notes_no_stores = no notes stores to write with
+
+# A step of a plan: promote AI tags to manual tags on a file. Begins in lower case.
+notes_promote_tags = confirm { $tags } on { $name }
+
+notes_promoted_tags = confirmed { $tags } on { $name }
+
+notes_promoted_tags_already = { $tags } on { $name } already confirmed
 
 # A step of a plan that undoes an edit of a file's notes. Begins in lower case.
 notes_put_back = put back the notes of { $name }
@@ -2101,6 +2161,21 @@ op_went_missing_restored = { $name } went missing as it was restored
 # Why a file of a trashed folder is not restored: where it would go is in the trash.
 op_would_stay_in_trash = { $name } would stay in the trash
 
+# A button: makes the file pasted from the clipboard (a picture, a text), its name found taken.
+op_write_new_button = Paste
+
+# A file pasted from the clipboard found its name taken, asked what becomes of it, and the user cancelled it.
+op_write_new_cancelled = Cancelled: nothing was pasted
+
+# Why a file pasted from the clipboard (a picture, a text) is not made: the action was read back from its record, which never keeps what the clipboard held. Begins in lower case: said after other words.
+op_write_new_no_content = what it was to hold is no longer known
+
+# Under the title of the question asking what becomes of the name a file pasted from the clipboard finds taken.
+op_write_new_waiting = Nothing is pasted until you choose.
+
+# Why a file was not pasted from the clipboard: it was gone as soon as it was made.
+op_write_new_went_missing = { $name } went missing as it was made
+
 # Why a copy to a removable drive failed: handing the drive what was written stopped unexpectedly.
 op_write_out_stopped = the write-out stopped
 
@@ -2371,8 +2446,14 @@ reference_times = What is before it, 2 to 4 times
 # What a sign of a regular expression matches: \w. _ is the underscore.
 reference_word_char = A letter, a digit or _
 
+# A submenu of a folder's menu and a button of Usage: what finds below the folder files that may go to the Trash (duplicates, similar pictures, empty folders), each reviewed before anything moves.
+registry_clean_up = Clean Up
+
 # A submenu of a file's menu: the ways to compress it (archives' formats, a smaller copy).
 registry_compress = Compress
+
+# A submenu of a file's menu: the formats a copy of it can be made in (PNG, JPEG, PDF…).
+registry_convert_to = Convert To
 
 # A submenu of a file's menu: searches for files like the one selected (same kind, size, date, tags, meaning).
 registry_find_similar = Find Similar
@@ -2419,9 +2500,30 @@ registry_reopen_not_below = { $path } names no folder inside the one opened agai
 # A submenu of a file's menu: its tags, each a check, and the tags editor.
 registry_tags = Tags
 
+# Said in a question in place of the name of a drive or disk image Skwir does not know the name of: Forget the passphrase Skwir keeps for an encrypted drive or disk image?
+remembered_a_volume = an encrypted drive or disk image
+
+# A question in the window: may an AI agent have Skwir remove a password it remembered from the desktop's keyring? what: the drive's, disk image's, vault's or server's name, or words for one without. opens: volume (a drive or disk image: its passphrase), vault, server.
+remembered_agent_asks = An agent asks to forget the { $opens ->
+        [volume] passphrase
+       *[other] password
+    } Skwir keeps for { $what }
+
+# Under the question before Skwir forgets a password it remembered.
+remembered_forget_consequence = It is removed from your keyring, and Skwir cannot bring it back: you are asked for it again the next time it is needed.
+
+# A question in the window before Skwir removes a password it remembered from the desktop's keyring. what: the drive's, disk image's, vault's or server's name, or words for one without. opens: volume (a drive or disk image: its passphrase), vault, server.
+remembered_forget_question = Forget the { $opens ->
+        [volume] passphrase
+       *[other] password
+    } Skwir keeps for { $what }?
+
 # The Folders pane's own place (ADR-154): Home, the drives and the servers, each a tree of its folders.
 # noun
 roots_title = Folders
+
+# An error, rare: the system refused to let Skwir read the locked memory where it kept a passphrase typed.
+secrets_unread = The passphrase could not be read back from the memory that keeps it: type it again
 
 # A settings file's key that Skwir keeps in a file of its own, which holds it already.
 settings_apart_own = { $file ->
@@ -3001,6 +3103,12 @@ sort_changes_last = Changes last
 # A sort's direction inside a sentence: Sort by Git state, changes last.
 sort_changes_last_phrase = changes last
 
+# A sort's direction by where a search matched, on a button: the files whose words were found nearest their start first.
+sort_earliest_match = Earliest pages
+
+# A sort's direction inside a sentence: Sort by where it matched, earliest pages first.
+sort_earliest_match_first = earliest pages first
+
 # A sort's direction, on a button: highest rating first.
 sort_highest = Highest
 
@@ -3012,6 +3120,12 @@ sort_largest = Largest
 
 # A sort's direction inside a sentence: Sort by size, largest first.
 sort_largest_first = largest first
+
+# A sort's direction by where a search matched, on a button: the files whose words were found furthest in first.
+sort_latest_match = Latest pages
+
+# A sort's direction inside a sentence: Sort by where it matched, latest pages first.
+sort_latest_match_first = latest pages first
 
 # A sort's direction by relevance (a search by meaning's ranking), on a button: the farthest from the words or the file searched first.
 sort_least_relevant = Least relevant
@@ -3072,6 +3186,9 @@ sort_phrase_folder = folder
 
 # Inside a sentence: Sort by kind.
 sort_phrase_kind = kind
+
+# Inside a sentence: Sort by where it matched (the page of a document where a search found its words).
+sort_phrase_matched = where it matched
 
 # Inside a sentence: Sort by date modified.
 sort_phrase_modified = date modified
@@ -3138,6 +3255,9 @@ sort_title_folder = Folder
 
 # A column's header and a sort's name: what a file is (a picture, a document).
 sort_title_kind = Kind
+
+# A column's header and a sort's name: where in a document a search for its words found them (Page 87).
+sort_title_matched = Matched
 
 # A column's header and a sort's name: when the file last changed.
 sort_title_modified = Modified
@@ -3342,6 +3462,13 @@ tabs_reopen_description = Open again the tab or window closed last, or the one a
 
 tabs_restart_windows = The windows a restart keeps for the start after it
 
+tabs_search_open_in_tab = Open search results in a new tab
+
+tabs_search_open_in_tab_description = Opening a folder or place while viewing search results opens it in a new tab instead of replacing the search.
+
+# What a setting's description says after its first sentence, in its tooltip.
+tabs_search_open_in_tab_description_more = The search tab stays open behind it so closing the new tab returns to your search results.
+
 tabs_select = Show tab
 
 tabs_select_description = Show a tab: by id, or among the active window's tabs by position (negative from the right) or by steps from the one shown
@@ -3355,14 +3482,7 @@ tabs_sleep = Free the memory of hidden tabs
 tabs_sleep_description = A tab you are not looking at lets go of its list of files and lists it again when shown.
 
 # What a setting's description says after its first sentence, in its tooltip.
-tabs_sleep_description_more = Turn this off to keep every tab listed and up to date, which uses more memory and background work.
-
-tabs_search_open_in_tab = Open search results in a new tab
-
-tabs_search_open_in_tab_description = Opening a folder or place while viewing search results opens it in a new tab instead of replacing the search.
-
-# What a setting's description says after its first sentence, in its tooltip.
-tabs_search_open_in_tab_description_more = The search tab stays open behind it so closing the new tab returns to your search results.
+tabs_sleep_description_more = What a search or the Usage view found is kept ten minutes. Turn this off to keep every tab listed and up to date, which uses more memory and background work.
 
 # Said to an agent or a script: `window` is the argument's name.
 tabs_which_window = which window: `window` is needed

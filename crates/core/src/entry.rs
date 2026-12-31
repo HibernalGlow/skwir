@@ -504,6 +504,16 @@ pub mod keys {
     /// (`FieldProvider::fallback`); read on demand or by the harvest, never
     /// at hydration.
     pub const TEXT: &str = "text";
+    /// Where a search's `content:` term matched in the file's text
+    /// (ADR-178): `Value::List` of its first part that holds a match
+    /// (`Value::UInt`, from one), how many parts hold one (`Value::UInt`)
+    /// and what a part is (`Value::Text`, `fields::Part::id`). Set on a hit
+    /// by the search, read through `fields::Matched`.
+    pub const MATCHED: &str = "matched";
+    /// Optional temporary picture of the matched part, until the thumbnail
+    /// service accepts parts (ADR-178). One picture in the same format as
+    /// an item of PLACE_PICTURES. The page itself lives only in MATCHED.
+    pub const MATCHED_PICTURE: &str = "matched_picture";
     /// BLAKE3 of the file's bytes, lowercase hex (`Value::Text`): read with
     /// the file's text where it was held whole, taught by the checksums
     /// plugin where Properties computed one (ADR-091), so a file is never

@@ -304,7 +304,6 @@ impl App {
                 .map(|shown| shown.panes.clone());
             if let Some(left) = left {
                 ws.set_active_tab(tab);
-                let left = self.sleepable_panes(&ws, left);
                 leave(&mut ws, window, left, sleep);
             }
         }
@@ -319,7 +318,11 @@ impl App {
         self.hold_tabs(false);
         let mut ws = self.workspace.write();
         let panes: Vec<PaneId> = ws.panes().iter().map(|p| p.id).collect();
-        suspend(&mut ws, panes);
+        for id in panes {
+            if let Some(pane) = ws.pane_mut(id) {
+                pane.suspend_whole();
+            }
+        }
     }
 
     /// Whether the tab left stays open until `settle_tabs`: set by a UI
@@ -360,31 +363,10 @@ impl App {
             return;
         };
         let shown = shown_panes(&ws);
-        let asleep = self.sleepable_panes(
-            &ws,
-            leaving
-                .into_iter()
-                .filter(|id| sleep && !shown.contains(id)),
-        );
-        suspend(&mut ws, asleep);
-    }
-
-    /// Panes in `panes` that may sleep when hidden: a search tab stays awake
-    /// so opening a result in another tab and closing it does not reset the
-    /// search listing.
-    fn sleepable_panes(
-        &self,
-        ws: &crate::workspace::Workspace,
-        panes: impl IntoIterator<Item = PaneId>,
-    ) -> Vec<PaneId> {
-        panes
+        let asleep = leaving
             .into_iter()
-            .filter(|id| {
-                !ws.pane(*id)
-                    .and_then(Pane::shown)
-                    .is_some_and(|location| self.is_search(location))
-            })
-            .collect()
+            .filter(|id| sleep && !shown.contains(id));
+        suspend(&mut ws, asleep);
     }
 
     /// Whether tabs not shown let go of their listings (`SLEEP_KEY`, on
@@ -412,14 +394,12 @@ impl App {
             let mut ws = self.workspace.write();
             let mut keep = shown_panes(&ws);
             keep.extend(ws.windows().iter().flat_map(|w| w.leaving.iter().copied()));
-            let asleep = self.sleepable_panes(
-                &ws,
-                ws.panes()
-                    .iter()
-                    .map(|p| p.id)
-                    .filter(|id| !keep.contains(id))
-                    .collect::<Vec<_>>(),
-            );
+            let asleep: Vec<PaneId> = ws
+                .panes()
+                .iter()
+                .map(|p| p.id)
+                .filter(|id| !keep.contains(id))
+                .collect();
             suspend(&mut ws, asleep);
         } else {
             let dormant: Vec<PaneId> = {
@@ -1055,8 +1035,7 @@ impl App {
                     let left = ws.window(window).map(|w| w.shown().panes.clone());
                     ws.move_tab_to_window(tab, window, to)
                         .map_err(|e| anyhow::anyhow!(e))?;
-                    let left = self.sleepable_panes(&ws, left.unwrap_or_default());
-                    leave(&mut ws, window, left, sleep);
+                    leave(&mut ws, window, left.unwrap_or_default(), sleep);
                     window
                 }
                 None => ws.tab_to_new_window(tab).map_err(|e| anyhow::anyhow!(e))?,
@@ -1480,13 +1459,15 @@ fn leave(ws: &mut crate::workspace::Workspace, window: WindowId, left: Vec<PaneI
     }
 }
 
-/// Let `panes` go to sleep (`Pane::suspend`), under the lock.
+/// Let `panes` go to sleep (`Pane::suspend`), under the lock: the
+/// searches they keep held to their bound with every other pane's.
 fn suspend(ws: &mut crate::workspace::Workspace, panes: impl IntoIterator<Item = PaneId>) {
     for id in panes {
         if let Some(pane) = ws.pane_mut(id) {
             pane.suspend();
         }
     }
+    ws.bound_searches_left();
 }
 
 /// The windows to open at startup: those left, when the startup
@@ -1746,7 +1727,7 @@ pub(crate) fn register(app: &App) {
                     tabs_sleep_description = "A tab you are not looking at lets go of its list of files and lists it again when shown."
                 ),
                 crate::words!(
-                    tabs_sleep_description_more = "Turn this off to keep every tab listed and up to date, which uses more memory and background work.",
+                    tabs_sleep_description_more = "What a search or the Usage view found is kept ten minutes. Turn this off to keep every tab listed and up to date, which uses more memory and background work.",
                     note = "What a setting's description says after its first sentence, in its tooltip."
                 ),
             ),
@@ -2206,6 +2187,25 @@ mod search_open_in_tab_tests {
         ws.window(ws.active_window_id()).unwrap().tabs().len()
     }
 
+    fn assert_sleeping_search(app: &App, id: PaneId, location: &Location) {
+        let ws = app.workspace.read();
+        let pane = ws.pane(id).unwrap();
+        assert!(pane.is_dormant());
+        assert_eq!(pane.shown(), Some(location));
+        assert!(pane.searches_left().any(|kept| kept == location));
+    }
+
+    fn return_to_search(app: &App, id: PaneId, search: &Location) {
+        app.dispatch(&Invocation::with_args(
+            "tab.select",
+            &serde_json::json!({ "index": 0 }),
+        ))
+        .unwrap();
+        assert_eq!(app.workspace.read().active_id(), id);
+        assert_eq!(app.pane_location(id).as_ref(), Some(search));
+        assert!(app.workspace.read().pane(id).unwrap().listing.is_complete());
+    }
+
     fn test_app(tmp: &tempfile::TempDir, files: Vec<PathBuf>) -> (Arc<App>, PaneId) {
         let app = App::new(AppConfig::ephemeral(tmp.path().join("state"))).unwrap();
         app.register_provider(
@@ -2253,7 +2253,7 @@ mod search_open_in_tab_tests {
         assert_ne!(pane2, pane1);
         assert_eq!(tab_count(&app), 2);
         assert_eq!(app.workspace.read().active_id(), pane2);
-        assert_eq!(app.pane_location(pane1), Some(search.clone()));
+        assert_sleeping_search(&app, pane1, &search);
         assert_eq!(app.pane_location(pane2), Some(dest.clone()));
 
         let pool = Location::parse("pool:/fav");
@@ -2263,12 +2263,10 @@ mod search_open_in_tab_tests {
         let pane3 = app.open_location_from(pane2, &dest).unwrap();
         assert_ne!(pane3, pane2);
         assert_eq!(tab_count(&app), 3);
-        assert_eq!(
-            app.workspace.read().pane(pane2).unwrap().shown().cloned(),
-            Some(pool)
-        );
+        assert_sleeping_search(&app, pane2, &pool);
         assert_eq!(app.pane_location(pane3), Some(dest.clone()));
 
+        return_to_search(&app, pane1, &search);
         app.settings
             .set(SEARCH_OPEN_IN_TAB_KEY, toml::Value::Boolean(false));
         let same_pane = app.open_location_from(pane1, &dest).unwrap();
@@ -2340,7 +2338,7 @@ mod search_open_in_tab_tests {
         let active = app.workspace.read().active_id();
         assert_ne!(active, pane1);
         assert_eq!(tab_count(&app), 2);
-        assert_eq!(app.pane_location(pane1), Some(search.clone()));
+        assert_sleeping_search(&app, pane1, &search);
         assert_eq!(app.pane_location(active), Some(Location::from_path(&parent)));
         assert!(app.pump_until_complete(active, Duration::from_secs(5)));
         let selected: Vec<String> = app
@@ -2360,6 +2358,9 @@ mod search_open_in_tab_tests {
             .collect();
         assert_eq!(selected, ["target.txt"]);
 
+        return_to_search(&app, pane1, &search);
+        app.pump(); // Restore the selection on the completed listing.
+        assert_eq!(app.workspace.read().pane(pane1).unwrap().selection.len(), 1);
         app.settings
             .set(SEARCH_OPEN_IN_TAB_KEY, toml::Value::Boolean(false));
         app.dispatch(&Invocation::with_args(
@@ -2385,97 +2386,5 @@ mod tests {
         assert_eq!(tab_position(4, 3, None, Some(1)), 0);
         assert_eq!(tab_position(4, 0, None, Some(-1)), 3);
         assert_eq!(tab_position(1, 0, None, Some(1)), 0);
-    }
-
-    struct FakeSearchOpen {
-        location: crate::location::Location,
-        events: crossbeam_channel::Receiver<crate::location::ListingEvent>,
-    }
-
-    impl crate::location::OpenLocation for FakeSearchOpen {
-        fn location(&self) -> &crate::location::Location {
-            &self.location
-        }
-        fn events(&self) -> &crossbeam_channel::Receiver<crate::location::ListingEvent> {
-            &self.events
-        }
-        fn hydrate(&self, _ids: &[crate::entry::EntryId], _priority: crate::scheduler::Priority) {}
-        fn path_of(&self, _id: crate::entry::EntryId) -> Option<std::path::PathBuf> {
-            None
-        }
-        fn refresh(&self) {}
-        fn close(&self) {}
-    }
-
-    struct FakeSearchProvider {
-        opens: std::sync::Arc<std::sync::atomic::AtomicUsize>,
-    }
-
-    impl crate::location::LocationProvider for FakeSearchProvider {
-        fn scheme(&self) -> &str {
-            "fake-search"
-        }
-        fn searches(&self, _location: &crate::location::Location) -> bool {
-            true
-        }
-        fn open(
-            &self,
-            location: &crate::location::Location,
-            ctx: crate::location::OpenContext,
-        ) -> anyhow::Result<std::sync::Arc<dyn crate::location::OpenLocation>> {
-            self.opens.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            let (sink, events) = ctx.channel();
-            sink.send(crate::location::ListingEvent::Complete);
-            Ok(std::sync::Arc::new(FakeSearchOpen {
-                location: location.clone(),
-                events,
-            }))
-        }
-    }
-
-    #[test]
-    fn search_tab_stays_awake_when_opening_and_closing_another_tab() {
-        let tmp = tempfile::tempdir().unwrap();
-        let app = crate::app::App::new(crate::app::AppConfig::ephemeral(tmp.path().join("state")))
-            .unwrap();
-        let opens = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        app.register_provider(
-            "test",
-            std::sync::Arc::new(FakeSearchProvider {
-                opens: std::sync::Arc::clone(&opens),
-            }),
-        );
-        app.settings.set(super::SLEEP_KEY, toml::Value::Boolean(true));
-
-        let pane1 = app.workspace.read().active_id();
-        let search = crate::location::Location::parse("fake-search:cats");
-        app.navigate(pane1, &search).unwrap();
-        assert_eq!(opens.load(std::sync::atomic::Ordering::SeqCst), 1);
-        assert!(
-            !app.workspace.read().pane(pane1).unwrap().is_dormant(),
-            "search pane starts awake"
-        );
-
-        // Open a second tab on a folder and switch to it.
-        let folder = crate::location::Location::from_path(tmp.path());
-        let (tab2, _pane2) = app.new_tab(Some(pane1), Some(folder), true).unwrap();
-        app.settle_tabs();
-
-        assert!(
-            !app.workspace.read().pane(pane1).unwrap().is_dormant(),
-            "hidden search pane must stay awake so its listing is not reset"
-        );
-
-        // Closing the second tab returns to the search tab without re-opening or resetting it.
-        app.close_tab(tab2).unwrap();
-        assert_eq!(
-            opens.load(std::sync::atomic::Ordering::SeqCst),
-            1,
-            "search must not be re-executed when returning from a closed tab"
-        );
-        let ws = app.workspace.read();
-        let pane = ws.pane(pane1).unwrap();
-        assert!(!pane.is_dormant());
-        assert_eq!(pane.shown(), Some(&search));
     }
 }
