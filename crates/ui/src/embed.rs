@@ -189,6 +189,26 @@ pub fn prepare_embedded_app(app: &Arc<App>) {
     crate::fonts::read_ahead(app);
 }
 
+/// The host owns placement and split panes. Skwir owns the file views and panels.
+fn embedded_shape(saved: crate::session::Session) -> crate::session::Session {
+    crate::session::Session {
+        pins: saved.pins,
+        sidebar_hidden: saved.sidebar_hidden,
+        sidebar_width: saved.sidebar_width,
+        preview_at: saved.preview_at,
+        preview: saved.preview,
+        properties_on: saved.properties_on,
+        preview_width: saved.preview_width,
+        preview_height: saved.preview_height,
+        view: saved.view,
+        zoom: saved.zoom,
+        board_zoom: saved.board_zoom,
+        row_zoom: saved.row_zoom,
+        swimlanes_zoom: saved.swimlanes_zoom,
+        ..Default::default()
+    }
+}
+
 fn default_home_location() -> Option<Location> {
     std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
@@ -253,13 +273,7 @@ pub fn mount_embedded_shell(
 
     let start = Start {
         // Keep the host in charge of window placement and split layout.
-        shape: crate::session::restore(&app).map(|saved| crate::session::Session {
-            view: saved.view,
-            zoom: saved.zoom,
-            row_zoom: saved.row_zoom,
-            swimlanes_zoom: saved.swimlanes_zoom,
-            ..Default::default()
-        }),
+        shape: crate::session::restore(&app).map(embedded_shape),
         split: false,
         first_frame: FirstFrame {
             from: Instant::now(),
@@ -430,6 +444,39 @@ fn pump(app: &Arc<App>, cx: &mut gpui::App) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn embedded_shape_restores_both_pins_and_sizes_without_taking_over_the_host() {
+        use crate::layout::Preview;
+        use crate::session::Session;
+        for sidebar in [false, true] {
+            for preview in [false, true] {
+                for edge in [Preview::Bottom, Preview::Right] {
+                    let stored = Session {
+                        pins: crate::panel_layout::Pins { sidebar, preview },
+                        preview_at: edge,
+                        sidebar_hidden: !sidebar,
+                        preview,
+                        properties_on: preview,
+                        zoom: 48,
+                        row_zoom: 24,
+                        swimlanes_zoom: 176,
+                        board_zoom: 28,
+                        sidebar_width: 192.,
+                        preview_width: 216.,
+                        preview_height: 340.,
+                        split: true,
+                        ..Session::default()
+                    };
+                    let value = toml::Value::try_from(&stored).unwrap();
+                    let saved = crate::session::from_value(value).unwrap();
+                    let mut expected = stored;
+                    expected.split = false;
+                    assert_eq!(super::embedded_shape(saved), expected);
+                }
+            }
+        }
+    }
+
     #[test]
     fn embedded_swimlanes_register_preferences_and_session_storage() {
         let tmp = tempfile::tempdir().unwrap();

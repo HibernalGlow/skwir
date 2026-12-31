@@ -207,6 +207,17 @@ impl Layout {
         }
     }
 
+    /// Pinning Automatic holds the currently visible edge across resizes.
+    fn keep_preview_edge(&mut self) {
+        if self.preview == Preview::Auto {
+            self.preview = if self.bottom() {
+                Preview::Bottom
+            } else {
+                Preview::Right
+            };
+        }
+    }
+
     /// Whether the preview panel is at the bottom.
     pub fn bottom(&self) -> bool {
         match self.preview {
@@ -251,6 +262,15 @@ impl Layout {
                     note = "The Split toggle's tooltip: what it makes."
                 ),
             )
+        }
+    }
+
+    /// Move from the resolved edge, including Automatic on portrait windows.
+    pub(crate) fn other_preview_edge(&self) -> (&'static str, &'static str) {
+        if self.bottom() {
+            ("right", "preview")
+        } else {
+            ("bottom", "preview-bottom")
         }
     }
 
@@ -371,6 +391,22 @@ impl Shell {
             );
             return;
         }
+        if let Some(pin) = args
+            .get("sidebar_pinned")
+            .and_then(serde_json::Value::as_bool)
+        {
+            self.pins
+                .pin_sidebar(pin, &mut self.sidebar_hidden, &mut self.sidebar_requested);
+        }
+        if let Some(pin) = args
+            .get("preview_pinned")
+            .and_then(serde_json::Value::as_bool)
+        {
+            self.pins.preview = pin;
+            if pin {
+                self.layout.keep_preview_edge();
+            }
+        }
         if let Some((_, Some(panes))) = panes {
             self.layout.panes = panes;
             self.layout.split = None;
@@ -434,6 +470,39 @@ mod tests {
         assert_eq!(CloseSplit::read(Some("other")), CloseSplit::Other);
         assert_eq!(CloseSplit::read(Some("right")), CloseSplit::Right);
         assert_eq!(CloseSplit::read(None), CloseSplit::Active);
+    }
+
+    #[test]
+    fn moving_the_panel_uses_the_visible_edge_and_the_session_values() {
+        let mut layout = Layout::default();
+        for (w, h, edge) in [(438., 780., "right"), (900., 480., "bottom")] {
+            layout.preview = Preview::Auto;
+            layout.observe(w, h);
+            let was_bottom = layout.bottom();
+            let (value, icon) = layout.other_preview_edge();
+            assert_eq!(value, edge);
+            layout.preview = Preview::parse(value).unwrap();
+            assert_eq!(icon, layout.preview_icon());
+            assert_ne!(layout.bottom(), was_bottom);
+            assert_eq!(serde_json::to_value(layout.preview).unwrap(), edge);
+            layout.preview = Preview::parse(layout.other_preview_edge().0).unwrap();
+            assert_eq!(layout.bottom(), was_bottom);
+        }
+    }
+
+    #[test]
+    fn a_pinned_edge_stays_put_until_switched_even_in_portrait() {
+        let mut layout = Layout::default();
+        layout.observe(900., 500.);
+        layout.keep_preview_edge();
+        layout.observe(422., 982.);
+        assert!(!layout.bottom());
+        layout.preview = Preview::parse(layout.other_preview_edge().0).unwrap();
+        layout.observe(900., 500.);
+        assert!(layout.bottom());
+        layout.preview = Preview::parse(layout.other_preview_edge().0).unwrap();
+        layout.observe(422., 982.);
+        assert!(!layout.bottom());
     }
 
     #[test]

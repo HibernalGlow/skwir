@@ -55,6 +55,8 @@ impl Nav {
 pub enum Zooms {
     /// The grid's tiles.
     Tiles,
+    /// Board columns and their cards.
+    Board,
     /// The swimlanes view's cards.
     Swimlanes,
     /// The rows of the list, the tree and the columns: one size the three
@@ -66,7 +68,7 @@ pub enum Zooms {
     /// the window's as the tiles' size is: the View menu says more or
     /// fewer levels.
     Levels,
-    /// Nothing: a board, a lens.
+    /// Nothing: a lens.
     Nothing,
 }
 
@@ -439,7 +441,7 @@ mod tests {
         let specs = crate::views::specs();
         let mut views = HashMap::new();
         reconcile(&mut views, &mut HashMap::new(), &specs);
-        assert_eq!(views["board"].zooms(), Zooms::Nothing);
+        assert_eq!(views["board"].zooms(), Zooms::Board);
         assert_eq!(views["swimlanes"].zooms(), Zooms::Swimlanes);
         for id in [BOARD, SWIMLANES] {
             let spec = specs.iter().find(|s| &*s.id == id).unwrap();

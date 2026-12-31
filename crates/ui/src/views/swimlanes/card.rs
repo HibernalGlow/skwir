@@ -105,7 +105,7 @@ impl CardMetrics {
         match style {
             SwimlanesCardStyle::Compact => {
                 const PICS: [f32; 5] = [32.0, 36.0, 52.0, 72.0, 96.0];
-                const COLS: [f32; 5] = [220.0, 240.0, 272.0, 304.0, 340.0];
+                const COLS: [f32; 5] = [192.0, 240.0, 272.0, 304.0, 340.0];
                 let pic_size = PICS[idx];
                 let column_w = scale.f(COLS[idx]);
                 let card_h = (pic_size + 12.0).max(scale.f(if idx == 0 { 44.0 } else { 48.0 }));

@@ -56,7 +56,9 @@ use crate::views::groups::{self, Tile};
 use crate::views::list::{COLUMNS, Detail, PerColumn, RowData, files_scale};
 
 /// Zoom steps for `ui.zoom`: the side of a tile's box.
-pub const ZOOMS: [u32; 5] = [64, 96, 128, 192, 256];
+pub const ZOOMS: [u32; 19] = [
+    32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 144, 160, 176, 192, 224, 256,
+];
 /// The step a new window opens at, and Ctrl+0 returns to.
 pub const DEFAULT_ZOOM: u32 = 128;
 
@@ -624,16 +626,16 @@ const CAPTION_LINE: f32 = crate::tags::CHIP_HEIGHT;
 const GUTTER: (f32, f32) = (12., 8.);
 const MAX_GUTTER: f32 = 24.;
 
-/// A label is as wide as the box, but never narrower than this at 100 %:
-/// at the small steps a box-wide label would break most names in the
-/// middle of a word.
+/// At compact steps let labels narrow along with their pictures. Keep
+/// some extra room for names and respect the Files text scale.
 const MIN_LABEL: f32 = 90.;
 
 impl GridView {
     /// A name's width: the picture's, or the least a name needs at its
     /// size. The picture keeps the zoom's size whatever the text's.
     fn label_width(zoom: u32, scale: Scale) -> f32 {
-        (zoom as f32 + 2.).max(scale.f(MIN_LABEL))
+        let minimum = MIN_LABEL.min(zoom as f32 + 12.);
+        (zoom as f32 + 2.).max(scale.f(minimum))
     }
 
     /// Fixed-height lists reserve a maximum number of lines, but only
@@ -2469,6 +2471,27 @@ mod tests {
     }
 
     #[test]
+    fn portrait_grid_presets_reflow_at_the_real_tile_pitch() {
+        use super::{GUTTER, GridView, MAX_GUTTER};
+        use crate::elements::uniform_grid::math::Columns;
+        use crate::sizes::Scale;
+
+        // A 422px window, less the grid's two insets, at the normal Files size.
+        let columns = |width, zoom| {
+            Columns::fit(width, GridView::tile_width(zoom, Scale::ONE), GUTTER.0, MAX_GUTTER).cols
+        };
+        for (zoom, count) in [(128, 2), (96, 3), (64, 4), (48, 5), (32, 6)] {
+            assert_eq!(columns(414., zoom), count, "zoom {zoom}");
+        }
+        assert_eq!(columns(214., 64), 2);
+        assert_eq!(columns(214., 32), 3);
+        for width in 1..=1600 {
+            let counts = super::ZOOMS.map(|zoom| columns(width as f32, zoom));
+            assert!(counts.windows(2).all(|c| c[0] >= c[1]));
+        }
+    }
+
+    #[test]
     fn a_thumbnail_fits_its_box_whatever_its_shape() {
         // A normal thumbnail (128 px) at the 96 px step: a portrait is as
         // tall as the box, never taller, a landscape as wide.
@@ -2666,7 +2689,7 @@ mod tests {
             pinch(shell, TouchPhase::Moved, 0.1, cx);
             assert_eq!(zoom(shell, cx), super::DEFAULT_ZOOM, "not yet a quarter");
             pinch(shell, TouchPhase::Moved, 0.15, cx);
-            assert_eq!(zoom(shell, cx), 192, "a quarter wider in all");
+            assert_eq!(zoom(shell, cx), 144, "a quarter wider in all");
             pinch(shell, TouchPhase::Ended, 0., cx);
             draw(shell, cx);
             pinch(shell, TouchPhase::Started, 0., cx);

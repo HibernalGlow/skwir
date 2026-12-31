@@ -122,6 +122,15 @@ mod args {
         dir: Option<String>,
     }
 
+    #[derive(Deserialize, JsonSchema)]
+    pub(super) struct ViewZoom {
+        #[serde(default)]
+        dir: Option<String>,
+        /// A registered grid picture size in pixels. Other views ignore presets.
+        #[serde(default)]
+        size: Option<u32>,
+    }
+
     /// A part of the window's text size (ADR-117): `interface`, `files`,
     /// `reading` or `code` (`files` when absent), and which way (`reset`
     /// when absent).
@@ -479,6 +488,12 @@ mod args {
 
     #[derive(Deserialize, JsonSchema)]
     pub(super) struct Layout {
+        /// Keep navigation beside the files, or open it over them.
+        #[serde(default)]
+        sidebar_pinned: Option<bool>,
+        /// Keep the shared inspector beside or below the files.
+        #[serde(default)]
+        preview_pinned: Option<bool>,
         /// Where split panes go: `auto`, `row` or `column`.
         #[serde(default)]
         panes: Option<String>,
@@ -2383,7 +2398,8 @@ pub fn declare_all(app: &App) {
             commands_up_button_description = "Show Up after Back and Forward on each pane's row, or leave it to the trail and Alt+Up"
         ),
     );
-    declare::<Dir>(
+    crate::view_sizes::register(app);
+    declare::<args::ViewZoom>(
         app,
         Topic::View,
         "ui.zoom",

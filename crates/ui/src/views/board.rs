@@ -44,13 +44,16 @@ pub const MAX_COLUMNS: usize = 12;
 /// A column's width and a card's height at 100 %, drawn at the files'
 /// scale (ADR-117); a card is never shorter than its picture needs, which
 /// keeps its size.
-const COLUMN_W: f32 = 240.0;
-const CARD_H: f32 = 48.0;
-const PICTURE: f32 = 36.0;
+pub const ZOOMS: [u32; 5] = [20, 28, 36, 48, 64];
+pub const DEFAULT_ZOOM: u32 = 36;
 
-/// A card's height at `scale`.
-fn card_height(scale: crate::sizes::Scale) -> f32 {
-    scale.f(CARD_H).max(CARD_H)
+fn column_width(zoom: u32, scale: crate::sizes::Scale) -> f32 {
+    scale.f(132. + 3. * zoom as f32)
+}
+
+fn card_height(zoom: u32, scale: crate::sizes::Scale) -> f32 {
+    let height = (zoom as f32 + 12.).max(44.);
+    scale.f(height).max(height)
 }
 
 /// One column: what it lists, where it leads, and its cards.
@@ -501,7 +504,7 @@ fn column(
     // then those selected among the cards it drew the last frame, each
     // found in its rows now, asked only then.
     let kept = {
-        let height = card_height(scale) + 4.;
+        let height = card_height(shell.board_zoom, scale) + 4.;
         let drawn = view.cards_was.get(&c.location).cloned();
         let (now, index, columns) = (
             rows.clone(),
@@ -597,7 +600,7 @@ fn column(
             d.aria_label(c.title.clone()).aria_size_of_set(c.ids.len())
         })
         .relative()
-        .w(scale.px(COLUMN_W))
+        .w(px(column_width(shell.board_zoom, scale)))
         .h_full()
         .flex_none()
         .flex()
@@ -725,9 +728,9 @@ fn arriving_card(
         return div().into_any_element();
     };
     let i = i.unwrap_or_default();
-    let look = shell.arriving_look(&arriving, PICTURE as u16);
+    let look = shell.arriving_look(&arriving, shell.board_zoom as u16);
     let scale = crate::views::list::files_scale(theme);
-    let height = card_height(scale);
+    let height = card_height(shell.board_zoom, scale);
     let dim = crate::views::arriving::OPACITY;
     let el = div()
         .id(("arriving-card", i))
@@ -749,7 +752,7 @@ fn arriving_card(
             div()
                 .flex_none()
                 .opacity(dim)
-                .child(look.picture(PICTURE, theme)),
+                .child(look.picture(shell.board_zoom as f32, theme)),
         )
         .child(
             div()
@@ -796,7 +799,7 @@ fn cards(shell: &mut Shell, ids: &[EntryId]) -> Vec<Card> {
             Some(Card {
                 ix: index.get(&id).copied(),
                 at,
-                look: shell.look(pane, id, PICTURE as u16)?,
+                look: shell.look(pane, id, shell.board_zoom as u16)?,
             })
         })
         .collect();
@@ -819,7 +822,7 @@ fn card_element(
 ) -> AnyElement {
     let look = &card.look;
     let scale = crate::views::list::files_scale(theme);
-    let height = card_height(scale);
+    let height = card_height(shell.board_zoom, scale);
     let thumb = if look.is_dir {
         ThumbView::Unavailable
     } else {
@@ -828,7 +831,7 @@ fn card_element(
     let picture: AnyElement = match thumb {
         ThumbView::Ready(thumb) => crate::icons::marked(
             div()
-                .size(px(PICTURE))
+                .size(px(shell.board_zoom as f32))
                 .flex_none()
                 .overflow_hidden()
                 .rounded_sm()
@@ -839,17 +842,17 @@ fn card_element(
                         .object_fit(gpui::ObjectFit::Cover),
                 )
                 .into_any_element(),
-            PICTURE,
+            shell.board_zoom as f32,
             look.mark(),
             theme,
         ),
         ThumbView::Pending => div()
-            .size(px(PICTURE))
+            .size(px(shell.board_zoom as f32))
             .flex_none()
             .rounded_sm()
             .bg(theme.placeholder)
             .into_any_element(),
-        ThumbView::Unavailable => look.picture(PICTURE, theme),
+        ThumbView::Unavailable => look.picture(shell.board_zoom as f32, theme),
     };
     // The pane's own cards answer a press on a tag; another's, nothing.
     let act = card
@@ -954,6 +957,10 @@ impl PaneView for BoardView {
         crate::view::BOARD
     }
 
+    fn zooms(&self) -> crate::view::Zooms {
+        crate::view::Zooms::Board
+    }
+
     fn opens_in_place(&self) -> bool {
         true
     }
@@ -1048,7 +1055,7 @@ impl PaneView for BoardView {
         let pane = shell.pane;
         let across = {
             let (drawn, was) = (Rc::clone(&self.drawn), Rc::clone(&self.drawn_was));
-            let (count, width) = (self.drawn.len(), f32::from(self.scale.px(COLUMN_W)));
+            let (count, width) = (self.drawn.len(), column_width(shell.board_zoom, self.scale));
             let index = Rc::clone(&self.drawn_index);
             let shown: Vec<Option<(Cards, UniformListScrollHandle, f32)>> = was
                 .iter()
@@ -1137,6 +1144,10 @@ impl PaneView for BoardView {
             // Before the row: it scrolls as this asks, in this frame.
             .child(across)
             .child(row)
+            .child(crate::elements::zoom_wheel::overlay(
+                crate::elements::zoom_wheel::Zoomed::View(pane),
+                cx,
+            ))
             .child(crate::elements::scrollbar::horizontal(
                 ("board-columns-bar", shell.pane.0 as usize),
                 self.row.clone(),
@@ -1167,7 +1178,7 @@ impl PaneView for BoardView {
         // A page is what the column shows, read from its last layout.
         let page = self.scrolls.get(location).map_or(1, |scroll| {
             let height = f32::from(scroll.0.borrow().base_handle.bounds().size.height);
-            ((height / (card_height(self.scale) + 4.)) as usize)
+            ((height / (card_height(shell.board_zoom, self.scale) + 4.)) as usize)
                 .saturating_sub(1)
                 .max(1)
         });
@@ -1237,6 +1248,19 @@ impl PaneView for BoardView {
 mod tests {
     use super::*;
     use skwir_core::FileId;
+
+    #[test]
+    fn zoom_sizes_the_picture_and_column_without_shrinking_the_hit_area() {
+        let scale = crate::sizes::Scale::ONE;
+        assert_eq!(column_width(DEFAULT_ZOOM, scale), 240.);
+        assert_eq!(card_height(DEFAULT_ZOOM, scale), 48.);
+        assert!(2. * column_width(ZOOMS[0], scale) <= 422.);
+        for pair in ZOOMS.windows(2) {
+            assert!(column_width(pair[0], scale) < column_width(pair[1], scale));
+            assert!(card_height(pair[0], scale) <= card_height(pair[1], scale));
+            assert!(card_height(pair[0], scale) >= 44.);
+        }
+    }
 
     /// The index finds what walking the columns found: the first column
     /// holding an entry, its first card there before its own entry.

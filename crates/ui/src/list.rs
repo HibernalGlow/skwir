@@ -2829,6 +2829,11 @@ impl Shell {
             // The files' area: the window's own ground (`window_bg`).
             .bg(ground);
         self.pane_keys(container, cx)
+            .when(!self.pins.preview && self.preview.panel_open(), |d| {
+                d.capture_any_mouse_down(cx.listener(|this, _, window, cx| {
+                    this.dismiss_preview_overlay(window, cx);
+                }))
+            })
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _, _, cx| this.activate_pane(pane, cx)),

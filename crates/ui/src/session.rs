@@ -43,6 +43,7 @@ pub struct Looks {
     pub zoom: u32,
     pub row_zoom: u32,
     pub swimlanes_zoom: u32,
+    pub board_zoom: u32,
 }
 
 impl Default for Looks {
@@ -52,6 +53,7 @@ impl Default for Looks {
             zoom: 0,
             row_zoom: 0,
             swimlanes_zoom: 0,
+            board_zoom: 0,
         }
     }
 }
@@ -63,6 +65,7 @@ impl Looks {
             zoom: session.zoom,
             row_zoom: session.row_zoom,
             swimlanes_zoom: session.swimlanes_zoom,
+            board_zoom: session.board_zoom,
         }
     }
 
@@ -71,6 +74,7 @@ impl Looks {
         session.zoom = self.zoom;
         session.row_zoom = self.row_zoom;
         session.swimlanes_zoom = self.swimlanes_zoom;
+        session.board_zoom = self.board_zoom;
     }
 }
 
@@ -87,6 +91,8 @@ fn first_dialog(user: Option<Session>) -> Session {
         zoom: user.zoom,
         row_zoom: user.row_zoom,
         swimlanes_zoom: user.swimlanes_zoom,
+        board_zoom: user.board_zoom,
+        pins: user.pins,
         sidebar_hidden: user.sidebar_hidden,
         sidebar_sections: user.sidebar_sections,
         sidebar_width: user.sidebar_width,
@@ -156,11 +162,13 @@ pub struct Session {
     pub row_zoom: u32,
     /// Card zoom step of the Swimlanes view; 0 until changed.
     pub swimlanes_zoom: u32,
+    pub board_zoom: u32,
     /// Levels of folders the Usage map draws; 0 until changed.
     pub levels: u32,
     /// What the Usage map's blocks say.
     pub usage_mode: crate::usage::Mode,
-    /// The sidebar put away with F9 (it also gives way to a narrow window).
+    pub pins: crate::panel_layout::Pins,
+    /// The pinned sidebar put away with F9.
     pub sidebar_hidden: bool,
     /// How its groups were arranged: their order, those put away or folded.
     pub sidebar_sections: crate::sidebar::Sections,
@@ -497,8 +505,10 @@ impl Shell {
             zoom: self.zoom,
             row_zoom: self.row_zoom,
             swimlanes_zoom: self.swimlanes_zoom,
+            board_zoom: self.board_zoom,
             levels: self.levels,
             usage_mode: self.usage_mode,
+            pins: self.pins,
             sidebar_hidden: self.sidebar_hidden,
             sidebar_sections: self.sidebar_sections.clone(),
             sidebar_width: self.sidebar_width,
@@ -530,14 +540,14 @@ impl Shell {
             split: self.is_split(),
             panes: self.layout.panes,
             split_panes: self.layout.split,
-            preview: self.preview.preview_on,
+            preview: self.pins.preview && self.preview.preview_on,
             preview_at: self.layout.preview,
             preview_width: self.preview.width,
             member_at: self.layout.member,
             members_height_share: self.preview.members_share.above,
             members_width_share: self.preview.members_share.beside,
             preview_height: self.preview.height.unwrap_or(0.),
-            properties_on: self.preview.properties_on,
+            properties_on: self.pins.preview && self.preview.properties_on,
             properties: None,
             properties_height_share: self.preview.properties_share.above,
             properties_width_share: self.preview.properties_share.beside,
@@ -872,6 +882,7 @@ mod tests {
                 zoom: 160,
                 row_zoom: 24,
                 swimlanes_zoom: 176,
+                board_zoom: 28,
             }),
         };
         app.settings
@@ -888,6 +899,7 @@ mod tests {
         let pictures = dialog_shape(&app, true);
         assert_eq!((pictures.view.as_str(), pictures.zoom), ("grid", 160));
         assert_eq!(pictures.swimlanes_zoom, 176);
+        assert_eq!(pictures.board_zoom, 28);
         assert!(pictures.preview, "the rest is every dialog's");
     }
 
@@ -897,6 +909,8 @@ mod tests {
             toml::from_str("view = 'board'\nzoom = 128\nrow_zoom = 24").unwrap();
         assert_eq!(session.view, crate::view::BOARD);
         assert_eq!(session.swimlanes_zoom, 0);
+        assert_eq!(session.board_zoom, 0);
+        assert_eq!(session.pins, crate::panel_layout::Pins::default());
         session.view = crate::view::SWIMLANES.into();
         for zoom in crate::views::swimlanes::SWIMLANES_ZOOMS {
             session.swimlanes_zoom = zoom;
@@ -1148,6 +1162,7 @@ mod tests {
                 zoom: 128,
                 row_zoom: 0,
                 swimlanes_zoom: 0,
+                board_zoom: 0,
             })
         );
         let bare: DialogShape = toml::from_str("[pictures]\n").unwrap();

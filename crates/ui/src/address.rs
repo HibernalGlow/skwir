@@ -877,7 +877,7 @@ fn family(key: skwir_core::SortKey) -> u8 {
 /// row saying how they are, their direction and criteria beside it
 /// (`view_submenu`), and Folders first; what is listed (hidden files, what
 /// the location switches); what is drawn with it (the bars above and
-/// under the files, what the view itself offers); the size, on one row.
+/// under the files, what the view itself offers). Sizes follow the view buttons.
 fn view_options(shell: &Shell) -> Vec<MenuPart> {
     use skwir_core::grouping::GroupBy;
     let views: Vec<Button> = shell
@@ -1295,6 +1295,7 @@ fn view_options(shell: &Shell) -> Vec<MenuPart> {
         MenuPart::Tiles(views),
         MenuPart::Line,
     ];
+    crate::view_sizes::append(shell, &mut parts);
     parts.extend(order);
     parts.push(MenuPart::Line);
     parts.extend(show.into_iter().map(MenuPart::Row));
@@ -1420,76 +1421,6 @@ fn view_options(shell: &Shell) -> Vec<MenuPart> {
                 merge_choices,
             ));
         }
-    }
-    // Only where the view sizes something (`PaneView::zooms`): smaller, as
-    // it was, larger, the keys in the tooltips.
-    let zooms = shell.view_zooms();
-    if zooms != crate::view::Zooms::Nothing {
-        let levels = zooms == crate::view::Zooms::Levels;
-        // The tooltips of larger, smaller and as it was: Usage's map
-        // draws levels, the other views a size.
-        let [larger, smaller, reset] = if levels {
-            [
-                words!(
-                    address_more_levels = "More levels (or Ctrl and the wheel)",
-                    note = "A button of the View menu, in Usage: its map draws more levels of folders."
-                ),
-                words!(
-                    address_fewer_levels = "Fewer levels (or Ctrl and the wheel)",
-                    note = "A button of the View menu, in Usage: its map draws fewer levels of folders."
-                ),
-                words!(address_default_levels = "Default levels"),
-            ]
-        } else {
-            [
-                words!(
-                    address_larger = "Larger (or Ctrl and the wheel)",
-                    note = "A button of the View menu: draw the files larger."
-                ),
-                words!(
-                    address_smaller = "Smaller (or Ctrl and the wheel)",
-                    note = "A button of the View menu: draw the files smaller."
-                ),
-                words!(address_default_size = "Default size"),
-            ]
-        };
-        let size = [
-            ("out", "minus", None, smaller),
-            (
-                "reset",
-                "",
-                Some(words!(
-                    address_zoom_default = "Default",
-                    note = "The middle button of the View menu's size: back to the size it had."
-                )),
-                reset,
-            ),
-            ("in", "plus", None, larger),
-        ]
-        .into_iter()
-        .map(|(dir, icon, label, tip)| {
-            let button = Button::new(format!("zoom-{dir}"), icon, tip, "ui.zoom")
-                .args(serde_json::json!({"dir": dir}))
-                .segment();
-            match label {
-                Some(label) => button.label(label),
-                None => button,
-            }
-        })
-        .collect();
-        parts.push(MenuPart::Line);
-        let name = if levels {
-            words!(
-                address_levels = "Levels",
-                note = "The View menu's row of Usage's map: how many levels of folders it draws."
-            )
-        } else {
-            words!(
-                address_size = "Size",
-                note = "The View menu's row of how large the files are drawn."
-            )
-        };
-        parts.push(MenuPart::Choice(name.say().into(), size));
     }
     let plugin_rows = plugin_menu_parts(shell, VIEW_OPTIONS);
     if !plugin_rows.is_empty() {
@@ -2072,7 +2003,7 @@ pub fn corner(shell: &Shell, cx: &mut Context<Shell>) -> [AnyElement; 2] {
             ),
             "ui.toggle_sidebar",
         )
-            .active(!shell.sidebar_hidden)
+            .active(shell.sidebar_drawn > 0.)
             .render(shell, cx)
             .into_any_element(),
         Button::new(
@@ -2098,7 +2029,11 @@ pub fn corner(shell: &Shell, cx: &mut Context<Shell>) -> [AnyElement; 2] {
 /// `labeled`: each says its name beside its icon, so they are found; each
 /// place that holds them offers this as its richest variant, chosen by
 /// `AdaptiveRow` while nothing else gives up room for it.
-pub fn panel_toggles(shell: &Shell, labeled: bool, cx: &mut Context<Shell>) -> [AnyElement; 3] {
+pub fn panel_toggles(
+    shell: &Shell,
+    labeled: bool,
+    cx: &mut Context<Shell>,
+) -> impl Iterator<Item = AnyElement> + use<> {
     let (split_icon, split_tip) = shell.layout.split_button();
     let split_tip = shell.split_close_tip().unwrap_or(split_tip);
     let split = Button::new("split-toggle", split_icon, split_tip, "ui.split");
@@ -2148,6 +2083,43 @@ pub fn panel_toggles(shell: &Shell, labeled: bool, cx: &mut Context<Shell>) -> [
             .render(shell, cx)
             .into_any_element(),
     ]
+    .into_iter()
+    // Use the panel bar on the side, and the pane bar for a bottom panel
+    // whose own header was put away. Never duplicate buttons on a surface.
+    .chain((shell.preview.panel_open() && (!shell.layout.bottom() || !shell.prefs.preview_header))
+        .then(|| [panel_pin(shell, cx).into_any_element(), panel_position(shell, cx).into_any_element()])
+        .into_iter().flatten())
+}
+
+pub(crate) fn panel_pin(shell: &Shell, cx: &mut Context<Shell>) -> gpui::Stateful<gpui::Div> {
+    let pinned = shell.pins.preview;
+    let tip = if pinned {
+        words!(address_panel_unpin = "Float the panel over the files")
+    } else {
+        words!(address_panel_pin = "Keep the panel open")
+    };
+    Button::new("panel-pin", "pin", tip, "ui.layout")
+        .args(serde_json::json!({ "preview_pinned": !pinned }))
+        .active(pinned)
+        .render(shell, cx)
+}
+
+pub(crate) fn panel_position(shell: &Shell, cx: &mut Context<Shell>) -> gpui::Stateful<gpui::Div> {
+    let (edge, icon) = shell.layout.other_preview_edge();
+    let tip = if shell.layout.bottom() {
+        words!(
+            address_panel_move_right = "Move panel to the right",
+            note = "Moves the shared Properties and Preview panel from the bottom."
+        )
+    } else {
+        words!(
+            address_panel_move_bottom = "Move panel to the bottom",
+            note = "Moves the shared Properties and Preview panel from the side."
+        )
+    };
+    Button::new("panel-position", icon, tip, "ui.layout")
+        .args(serde_json::json!({ "preview": edge }))
+        .render(shell, cx)
 }
 
 /// The sidebar's header: its toggle, and More. As tall as a pane's row,
@@ -2174,6 +2146,21 @@ pub fn sidebar_header(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
         })
         .children(buttons)
         .child(toggle)
+        .child(
+            Button::new(
+                "sidebar-pin",
+                "pin",
+                if shell.pins.sidebar {
+                    words!(address_sidebar_unpin = "Float the sidebar over the files")
+                } else {
+                    words!(address_sidebar_pin = "Keep the sidebar open")
+                },
+                "ui.layout",
+            )
+            .args(serde_json::json!({ "sidebar_pinned": !shell.pins.sidebar }))
+            .active(shell.pins.sidebar)
+            .render(shell, cx),
+        )
         .child(div().flex_1())
         .child(more)
         .into_any_element()
@@ -2877,20 +2864,18 @@ fn pane_row(
     }
     let mut end = None;
     if row.ends.toggles {
-        let [split, properties, preview] = panel_toggles(shell, labeled, cx);
+        let toggles = panel_toggles(shell, labeled, cx);
         let buttons = crate::title_bar::top_row_buttons(shell, crate::title_bar::End::End, cx);
         if notched {
             end = Some(on_frame(
                 shell,
                 &theme,
-                [split, properties, preview].into_iter().chain(buttons),
+                toggles.chain(buttons),
             ));
         } else {
             line = line
                 .child(toolbar::separator(&theme))
-                .child(split)
-                .child(properties)
-                .child(preview)
+                .children(toggles)
                 .children(buttons);
         }
     }

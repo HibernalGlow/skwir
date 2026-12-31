@@ -7,6 +7,7 @@ use crate::sizes::TextSizes;
 use std::collections::{HashMap, HashSet, VecDeque};
 
 pub mod leaving;
+mod panels;
 mod planning;
 use std::sync::Arc;
 use std::time::Instant;
@@ -605,6 +606,7 @@ pub struct Shell {
     pub zoom: u32,
     /// Icon size of the list's and the columns' rows; their height follows.
     pub row_zoom: u32,
+    pub board_zoom: u32,
     /// Card zoom step of the Swimlanes view.
     pub swimlanes_zoom: u32,
     /// Levels of folders the Usage map draws inside each other.
@@ -612,7 +614,12 @@ pub struct Shell {
     /// What the Usage map's blocks say: the room, the files, their age
     /// or their kinds.
     pub usage_mode: crate::usage::Mode,
-    /// The sidebar put away with F9. A narrow window hides it too.
+    pub(crate) pins: crate::panel_layout::Pins,
+    /// A compact host limits floating panels without changing the session.
+    pub(crate) compact_panels: bool,
+    /// Unpinned sidebar opened for this window only.
+    pub(crate) sidebar_requested: bool,
+    /// The saved preference for a docked sidebar.
     pub sidebar_hidden: bool,
     /// How wide the sidebar was dragged (`Shell::sidebar_drawn_width`).
     pub sidebar_width: f32,
@@ -1144,11 +1151,15 @@ impl Shell {
                 typeahead: keymap.typeahead,
             },
             zoom: DEFAULT_ZOOM,
+            board_zoom: crate::views::board::DEFAULT_ZOOM,
             row_zoom: crate::views::list::DEFAULT_ROW_ZOOM,
             swimlanes_zoom: crate::views::swimlanes::DEFAULT_SWIMLANES_ZOOM,
             levels: crate::usage::DEFAULT_LEVELS,
             usage_mode: crate::usage::Mode::default(),
             sidebar_hidden: false,
+            pins: crate::panel_layout::Pins::default(),
+            compact_panels: false,
+            sidebar_requested: false,
             sidebar_width: sidebar::DEFAULT_WIDTH,
             folders: None,
             folders_given: None,
@@ -1375,10 +1386,13 @@ impl Shell {
             self.keep_shape();
             return;
         };
-        if session.zoom > 0 {
+        if crate::views::board::ZOOMS.contains(&session.board_zoom) {
+            self.board_zoom = session.board_zoom;
+        }
+        if ZOOMS.contains(&session.zoom) {
             self.zoom = session.zoom;
         }
-        if session.row_zoom > 0 {
+        if crate::views::list::ROW_ZOOMS.contains(&session.row_zoom) {
             self.row_zoom = session.row_zoom;
         }
         if crate::views::swimlanes::SWIMLANES_ZOOMS.contains(&session.swimlanes_zoom) {
@@ -1388,7 +1402,9 @@ impl Shell {
             self.levels = session.levels.min(crate::usage::MAX_LEVELS);
         }
         self.usage_mode = session.usage_mode;
+        self.pins = session.pins;
         self.sidebar_hidden = session.sidebar_hidden;
+        self.sidebar_requested = false;
         self.sidebar_sections = session.sidebar_sections;
         // The folders (ADR-155, 8): the roots chosen for a section; what
         // was open, opened again as a start allows, once the first frame is
@@ -2999,7 +3015,8 @@ impl Shell {
         // and is the sidebar's (ADR-155).
         const FILES: usize = 1;
         const ACTIVITY: usize = 5;
-        let sidebar = (self.sidebar_shown(window) && !self.sidebar_hidden)
+        let sidebar = self
+            .sidebar_shown(window)
             .then(|| self.sidebar_keys.focus.clone());
         let files = self
             .panes
@@ -3559,7 +3576,7 @@ impl Shell {
         let dir = if larger { "in" } else { "out" };
         match zoomed {
             Zoomed::View(pane) => {
-                self.with_pane(pane, |shell| shell.zoom_to(dir, cx));
+                self.with_pane(pane, |shell| shell.zoom_to(dir, None, cx));
             }
             Zoomed::Preview => self.preview_zoom_toward(dir, pointer, window, cx),
             Zoomed::Text { parked } => self.inspect_text_step(larger, parked, window, cx),
@@ -3569,7 +3586,7 @@ impl Shell {
     /// Zoom what the pane's view sizes (`PaneView::zooms`): the grid's
     /// tiles, the rows the list, the tree and the columns share, Usage's
     /// levels, or the view's own scale. Returns whether something changed.
-    fn zoom_to(&mut self, dir: &str, cx: &mut Context<Self>) -> bool {
+    fn zoom_to(&mut self, dir: &str, size: Option<u32>, cx: &mut Context<Self>) -> bool {
         fn step(levels: &[u32], current: u32, default: u32, dir: &str) -> u32 {
             let at = |zoom| levels.iter().position(|z| *z == zoom);
             let pos = at(current).or_else(|| at(default)).unwrap_or(0);
@@ -3581,8 +3598,20 @@ impl Shell {
         }
         use crate::usage::DEFAULT_LEVELS;
         use crate::views::list::{DEFAULT_ROW_ZOOM, ROW_ZOOMS};
-        match self.view_zooms() {
-            view::Zooms::Tiles => self.zoom = step(&ZOOMS, self.zoom, DEFAULT_ZOOM, dir),
+        let zooms = self.view_zooms();
+        if let Some(size) = size
+            && (zooms != view::Zooms::Tiles || !ZOOMS.contains(&size))
+        {
+            return false;
+        }
+        match zooms {
+            view::Zooms::Tiles => {
+                self.zoom = size.unwrap_or_else(|| step(&ZOOMS, self.zoom, DEFAULT_ZOOM, dir));
+            }
+            view::Zooms::Board => {
+                use crate::views::board;
+                self.board_zoom = step(&board::ZOOMS, self.board_zoom, board::DEFAULT_ZOOM, dir);
+            }
             view::Zooms::Swimlanes => {
                 self.swimlanes_zoom = step(
                     &crate::views::swimlanes::SWIMLANES_ZOOMS,
@@ -3646,8 +3675,8 @@ impl Shell {
         cx.notify();
     }
 
-    fn zoom_step(&mut self, dir: &str, cx: &mut Context<Self>) {
-        if !self.zoom_to(dir, cx) {
+    fn zoom_step(&mut self, dir: &str, size: Option<u32>, cx: &mut Context<Self>) {
+        if !self.zoom_to(dir, size, cx) {
             return;
         }
         let ix = self.cursor_index();
@@ -4732,7 +4761,11 @@ impl Shell {
             "focus_address" => {
                 self.omnibox_begin(crate::omnibox::Begin::Path, None, window, cx);
             }
-            "focus_pane" => window.focus(&self.ui().focus, cx),
+            "focus_pane" => {
+                self.dismiss_sidebar_overlay(cx);
+                self.dismiss_preview_overlay(window, cx);
+                window.focus(&self.ui().focus, cx);
+            }
             "plan_cancel" => self.plan_cancel(window, cx),
             "settings" => self.open_settings(args, window, cx),
             // A dialog's field answers what its keys run itself
@@ -5467,7 +5500,9 @@ impl Shell {
             }
             "zoom" => {
                 let dir = arg("dir").unwrap_or_else(|| "reset".into());
-                self.zoom_step(&dir, cx);
+                let size = args.get("size").and_then(serde_json::Value::as_u64)
+                    .and_then(|n| u32::try_from(n).ok());
+                self.zoom_step(&dir, size, cx);
             }
             "text_size" => {
                 let part = arg("part").unwrap_or_else(|| "files".into());
@@ -7057,15 +7092,17 @@ impl Render for Shell {
         ) {
             crate::title_bar::put_lights(&self.lights_at, at, window);
         }
-        // The window's own width is known before layout, unlike an element's.
-        // Below it the panes keep the room: places stay reachable through the
-        // address bar, the palette and Jump.
-        let sidebar_width = self.sidebar_drawn_width(window);
+        let panels = self.panels(window);
+        let floating_side = panels.sidebar == crate::panel_layout::Placement::Floating;
+        let sidebar_width = panels.sidebar_width;
         // Where the window's own tools go this frame (`corner_at`), read by
         // the sidebar, the strip and the panes' rows built below.
         self.sidebar_drawn = sidebar_width;
         self.more_anchor = crate::elements::popover::PopoverAnchor::default();
-        let side = (sidebar_width > 0.).then(|| sidebar::render(self, sidebar_width, window, cx));
+        let mut side = (sidebar_width > 0.).then(|| sidebar::render(self, sidebar_width, window, cx));
+        let sidebar_over = side
+            .take_if(|_| floating_side)
+            .map(|el| self.floating_panel(el, panels::Edge::Start, &theme, window, cx));
         let strip = crate::tabs::render(self, cx);
         let pane_ids: Vec<PaneId> = self.panes.iter().map(|p| p.id).collect();
         let split = pane_ids.len() == 2;
@@ -7089,9 +7126,15 @@ impl Render for Shell {
         let limit = if bottom {
             self.preview_height_limit(window)
         } else {
-            self.preview_width_limit(window)
+            panels.preview_limit
         };
-        let panel = preview::render_panel(self, bottom, limit, self.dock_height_limit(window), cx);
+        let mut panel = preview::render_panel(self, bottom, limit, self.dock_height_limit(window), cx);
+        let preview_over = panel
+            .take_if(|_| panels.preview_floats)
+            .map(|el| {
+                let edge = if bottom { panels::Edge::Bottom } else { panels::Edge::End };
+                self.floating_panel(el, edge, &theme, window, cx)
+            });
         let terminal = self.render_terminal(window, cx);
         // As cards, the terminal's edge is the gutter above it.
         let terminal_gutter = (theme.cards && terminal.is_some()).then(|| self.terminal_gutter(cx));
@@ -7216,6 +7259,7 @@ impl Render for Shell {
                         .flex_1()
                         .min_h_0()
                         .w_full()
+                        .relative()
                         .children(side)
                         // The panes and the preview: a row with the panel at the
                         // right edge, a column with it at the bottom; the panes
@@ -7255,7 +7299,9 @@ impl Render for Shell {
                                         .children(terminal),
                                 )
                                 .children(panel),
-                        ),
+                        )
+                        .children(preview_over)
+                        .children(sidebar_over),
                 ),
             )
             .children(chooser_bar)

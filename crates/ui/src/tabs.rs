@@ -738,7 +738,7 @@ fn row(
     // open at the right (`Shell::toggles_at`): beside the tabs, not in them, so a
     // double click on one opens no tab.
     let toggles = toggles.map(|labeled| {
-        let [split, properties, preview] = crate::address::panel_toggles(shell, labeled, cx);
+        let switches = crate::address::panel_toggles(shell, labeled, cx);
         let buttons = crate::title_bar::top_row_buttons(shell, crate::title_bar::End::End, cx);
         div()
             .flex_none()
@@ -747,9 +747,7 @@ fn row(
             .items_center()
             .gap(sized(2.))
             .px(sized(6.))
-            .child(split)
-            .child(properties)
-            .child(preview)
+            .children(switches)
             .children(buttons)
     });
     // The sidebar's toggle and More start the strip while the sidebar is
@@ -1107,6 +1105,7 @@ fn sidebar_row(
             this.hover_tab(id, *hovered, cx);
         }))
         .on_click(cx.listener(move |this, _, window, cx| {
+            this.dismiss_sidebar_overlay(cx);
             this.sidebar_keys.cursor = Some(crate::sidebar::Item::Tab(id));
             this.run("tab.select", serde_json::json!({ "tab": id }), window, cx);
         }))
@@ -1177,6 +1176,7 @@ pub fn sidebar_new_tab(shell: &Shell, at_cursor: bool, cx: &mut Context<Shell>) 
         .cursor_pointer()
         .hover(move |s| s.bg(hover))
         .on_click(cx.listener(|this, _, window, cx| {
+            this.dismiss_sidebar_overlay(cx);
             this.sidebar_keys.cursor = Some(crate::sidebar::Item::NewTab);
             this.run("tab.new", serde_json::json!({}), window, cx);
         }))
