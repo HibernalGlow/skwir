@@ -30,6 +30,8 @@ use skwir_core::words::Words;
 
 use crate::lang::{self, Candidate, Late, Query, Ranking, Verdict};
 
+mod retention;
+
 pub const SCHEME: &str = "query";
 
 /// Provider for `query:<expression>` locations. Every walk and stat it
@@ -685,6 +687,7 @@ struct Results {
     /// Whether a run is under way: from its start until it says its answer
     /// whole. A search shown again while one runs lets it go on (ADR-166).
     walking: bool,
+    host: retention::Host,
     /// The results told since the run that searches again in place began
     /// (`Shared::search_again`, ADR-166), by a walk or a recheck: those it
     /// did not tell go once it is whole. `None` in any other run.
@@ -2066,8 +2069,12 @@ impl Shared {
         query.hidden = query.hidden_asked.unwrap_or(this.ctx.hidden_shown);
         let cancel = {
             let walk = this.walk.lock();
+            let mut rows = this.results.lock();
+            if rows.host.defer() {
+                return;
+            }
             *this.progress.lock() = Arc::default();
-            this.results.lock().walking = true;
+            rows.walking = true;
             walk.clone()
         };
         if let Some(when) = query.next_change() {
@@ -2133,6 +2140,11 @@ impl Shared {
     /// refresh so the walk updates existing rows and removes stale ones.
     fn seed_cached(&self, query: &Query, cancel: &CancelToken) {
         if query.ranking().is_some() || cancel.is_cancelled() {
+            return;
+        }
+        // A resumed listing already has newer rows. Avoid reading and
+        // statting a whole persisted snapshot just to reject it below.
+        if self.results.lock().again.is_some() {
             return;
         }
         let saved = self
@@ -2267,6 +2279,9 @@ impl Shared {
         };
         {
             let mut walk = this.walk.lock();
+            if this.results.lock().host.defer() {
+                return;
+            }
             walk.cancel();
             *walk = this.lifetime.child();
             // Sent under the walk's lock: what the new walk's token lets
@@ -2295,7 +2310,7 @@ impl Shared {
         {
             let mut walk = this.walk.lock();
             let mut results = this.results.lock();
-            if results.walking || this.lifetime.is_cancelled() {
+            if results.host.defer() || results.walking || this.lifetime.is_cancelled() {
                 return;
             }
             walk.cancel();
@@ -2981,6 +2996,7 @@ impl Shared {
                             return None;
                         }
                         results.score(&mut entry, &path);
+                        results.project(&mut entry, self.ctx.reads);
                         results.insert(entry.id, path, entry.metadata.is_filled());
                         results.note(&entry);
                         // Told bare after a pane asked it read (a walk
@@ -4159,6 +4175,7 @@ impl Shared {
                     (Some(_), None) if ranked && results.ranked(&path).is_none() => None,
                     (Some(mut entry), _) => {
                         results.score(&mut entry, &path);
+                        results.project(&mut entry, self.ctx.reads);
                         results.insert(entry.id, path.clone(), entry.metadata.is_filled());
                         results.note(&entry);
                         asked_again.extend(results.told(entry.id, floor));
@@ -4493,12 +4510,18 @@ impl OpenLocation for QueryLocation {
         Shared::rewalk(&self.shared, &self.location);
     }
 
+    fn set_host_visible(&self, visible: bool) {
+        self.visibility(visible);
+    }
+
     fn shown_again(&self) {
         Shared::search_again(&self.shared, &self.location);
     }
 
     fn close(&self) {
-        self.shared.walk.lock().cancel();
+        let walk = self.shared.walk.lock();
+        self.shared.results.lock().host = retention::Host::Closed;
+        walk.cancel();
     }
 }
 
@@ -4511,6 +4534,8 @@ impl Drop for QueryLocation {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    mod retention;
 
     fn open(root: &Path) -> (Arc<QueryLocation>, Location) {
         open_with(root, "ext:txt", Arc::default())

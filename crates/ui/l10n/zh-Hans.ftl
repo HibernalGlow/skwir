@@ -10487,3 +10487,11 @@ review_forget_hint = 按 Enter 忘记，按 Esc 取消
 
 # draft
 review_forget_stopped_waiting = 已停止等待：未忘记任何内容
+# draft
+menu_group_by_parent = 按上级目录归组并折叠
+
+# draft
+menu_group_ungroup_parent = 解除上级目录大组
+
+# draft
+views_group_bucket_count = { $groups } 组 · { $items }

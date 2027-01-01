@@ -13,13 +13,7 @@ use skwir_core::notes::{NoteStores, Notes};
 
 use crate::vocabulary::Vocabulary;
 
-pub fn tags_field(tags: &[String]) -> Value {
-    Value::List(
-        tags.iter()
-            .map(|t| Value::Text(Arc::from(t.as_str())))
-            .collect(),
-    )
-}
+pub(super) mod shared;
 
 /// Tags recorded in an entry's metadata, if the provider filled them.
 pub fn tags_of(metadata: &Metadata) -> Option<Vec<String>> {
@@ -35,54 +29,51 @@ pub fn tags_of(metadata: &Metadata) -> Option<Vec<String>> {
 }
 
 /// Set an entry's notes fields from `notes`.
-fn fill_entry(metadata: &mut Metadata, notes: &Notes) {
+fn fill_entry(metadata: &mut Metadata, notes: &Notes, names: &shared::Names) {
     let text = |t: &str| Value::Text(Arc::from(t));
     if !notes.tags.is_empty() {
-        metadata.set(keys::TAGS, tags_field(&notes.tag_names()), Provenance::User);
-        let manual: Vec<String> = notes
-            .tags
-            .iter()
-            .filter(|t| !t.ai)
-            .map(|t| t.name.clone())
-            .collect();
-        if !manual.is_empty() {
-            metadata.set(keys::MANUAL_TAGS, tags_field(&manual), Provenance::User);
+        let (mut manual_count, mut scored, mut colored) = (0, 0, 0);
+        for tag in &notes.tags {
+            manual_count += usize::from(!tag.ai);
+            scored += usize::from(tag.ai && tag.score.is_some());
+            colored += usize::from(tag.color.is_some());
         }
-        let ai: Vec<String> = notes
-            .tags
-            .iter()
-            .filter(|t| t.ai)
-            .map(|t| t.name.clone())
-            .collect();
-        if !ai.is_empty() {
-            metadata.set(keys::AI_TAGS, tags_field(&ai), Provenance::Filesystem);
+        let mut all = Vec::with_capacity(notes.tags.len());
+        let mut manual = Vec::with_capacity(manual_count);
+        let mut ai = Vec::with_capacity(notes.tags.len() - manual_count);
+        let mut scores = Vec::with_capacity(scored);
+        let mut colors = Vec::with_capacity(colored);
+        for tag in &notes.tags {
+            let name = Value::Text(names.get(&tag.name));
+            if tag.ai {
+                ai.push(name.clone());
+                if let Some(score) = tag.score {
+                    scores.push(Value::List(vec![
+                        name.clone(),
+                        Value::Float(f64::from(score) / 10000.0),
+                    ]));
+                }
+            } else {
+                manual.push(name.clone());
+            }
+            if let Some(color) = &tag.color {
+                colors.push(Value::List(vec![
+                    name.clone(),
+                    Value::Text(names.get(color)),
+                ]));
+            }
+            all.push(name);
         }
-        let scores: Vec<Value> = notes
-            .tags
-            .iter()
-            .filter(|t| t.ai)
-            .filter_map(|t| {
-                let s = t.score?;
-                Some(Value::List(vec![
-                    text(&t.name),
-                    Value::Float(f64::from(s) / 10000.0),
-                ]))
-            })
-            .collect();
-        if !scores.is_empty() {
-            metadata.set(
-                keys::AI_TAG_SCORES,
-                Value::List(scores),
-                Provenance::Filesystem,
-            );
-        }
-        let colors: Vec<Value> = notes
-            .tags
-            .iter()
-            .filter_map(|t| Some(Value::List(vec![text(&t.name), text(t.color.as_deref()?)])))
-            .collect();
-        if !colors.is_empty() {
-            metadata.set(keys::TAG_COLORS, Value::List(colors), Provenance::User);
+        for (key, values, source) in [
+            (keys::TAGS, all, Provenance::User),
+            (keys::MANUAL_TAGS, manual, Provenance::User),
+            (keys::AI_TAGS, ai, Provenance::Filesystem),
+            (keys::AI_TAG_SCORES, scores, Provenance::Filesystem),
+            (keys::TAG_COLORS, colors, Provenance::User),
+        ] {
+            if !values.is_empty() {
+                metadata.set(key, Value::List(values), source);
+            }
         }
     }
     if let Some(aesthetic) = notes.aesthetic {
@@ -111,6 +102,7 @@ fn fill_entry(metadata: &mut Metadata, notes: &Notes) {
 /// files give them) and the index which files have tags (and which no
 /// longer have).
 pub struct AttributesProvider {
+    pub(super) names: shared::Names,
     pub stores: Arc<NoteStores>,
     pub vocabulary: Arc<Vocabulary>,
     pub index: Option<Arc<crate::index::TagIndex>>,
@@ -146,23 +138,27 @@ impl AttributesProvider {
             .map(|e| (e.name.as_os_str(), Some(e.id), e.is_dir()))
             .collect();
         let read = self.stores.read(dir, &files, &policy, listed);
+        // Names from a volume with its own ephemeral index must not linger
+        // in the provider dictionary once that volume goes away.
+        let apart = self.index.as_ref().is_some_and(|index| index.is_apart(dir));
+        let local = apart.then(Box::<shared::Names>::default);
+        let names = local.as_deref().unwrap_or(&self.names);
         let mut seen: Vec<String> = Vec::new();
         let mut given: Vec<(String, String)> = Vec::new();
         let mut learned: Vec<(std::path::PathBuf, Vec<String>)> = Vec::new();
         for (e, read) in entries.iter_mut().zip(read) {
             let notes = read.notes;
-            let tags = notes.tag_names();
             if self.index.is_some() {
-                learned.push((dir.join(&e.name), tags.clone()));
+                learned.push((dir.join(&e.name), notes.tag_names()));
             }
             if notes.is_empty() {
                 continue;
             }
-            fill_entry(&mut e.metadata, &notes);
+            fill_entry(&mut e.metadata, &notes, names);
             // The stores by id: Properties says their titles where it
             // shows them (`NoteStores::titles`).
             let ids = |ids: &[&str]| {
-                Value::List(ids.iter().map(|id| Value::Text(Arc::from(*id))).collect())
+                Value::List(ids.iter().map(|id| Value::Text(names.get(id))).collect())
             };
             let kept: Vec<&str> = read.each.iter().map(|(id, _)| *id).collect();
             e.metadata
@@ -174,24 +170,25 @@ impl AttributesProvider {
                     Provenance::Filesystem,
                 );
             }
-            given.extend(
-                notes
-                    .tags
-                    .iter()
-                    .filter_map(|t| Some((t.name.clone(), t.color.clone()?))),
-            );
-            seen.extend(tags);
+            for tag in notes.tags {
+                if let Some(color) = tag.color {
+                    given.push((tag.name.clone(), color));
+                }
+                seen.push(tag.name);
+            }
         }
         if !seen.is_empty() {
-            if self.index.as_ref().is_some_and(|index| index.is_apart(dir)) {
+            if apart {
                 self.vocabulary.met_apart(&seen, false);
             } else {
                 self.vocabulary.saw(&seen);
             }
         }
         if !given.is_empty() {
-            let given: Vec<(String, &str)> =
-                given.iter().map(|(t, c)| (t.clone(), c.as_str())).collect();
+            let given: Vec<(String, &str)> = given
+                .iter_mut()
+                .map(|(t, c)| (std::mem::take(t), c.as_str()))
+                .collect();
             self.vocabulary.given(&given);
         }
         if let Some(index) = &self.index {

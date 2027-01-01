@@ -6678,6 +6678,19 @@ impl Shell {
         skwir_core::scheduler::release_on_workers();
     }
 
+    /// Release speculative previews and GPU allocations when the host hides the shell.
+    pub(crate) fn release_hidden_previews(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.let_ahead_go(window, cx);
+        self.let_all_kept_go();
+        self.let_detail_go(window, cx);
+        // Leave the current document, focus and playback position alone.
+        for content in [&self.preview.placeholder, &self.preview.content] {
+            if let Some(PreviewContent::Image { image, .. }) = content {
+                cx.drop_image(Arc::clone(image), Some(window));
+            }
+        }
+    }
+
     /// Every preview kept let go of: the panel closed, or shows no preview.
     fn let_all_kept_go(&mut self) {
         let gone = self.preview.kept.clear();

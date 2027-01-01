@@ -475,21 +475,12 @@ fn matched_cover_value(cover_path: &Path) -> Option<Value> {
     ]))
 }
 
-/// Record where the search matched, and a picture of that page if available.
-pub fn attach_matched_cover(
-    app: &App,
-    entry: &mut skwir_core::entry::Entry,
-    archive_path: &Path,
-    hits: &[ArchiveHit],
-    cancel: &CancelToken,
-) {
-    let Some(first) = hits.first() else {
-        return;
-    };
+/// Retain just the first page and the number of matches in a bare row.
+pub(super) fn mark_match(entry: &mut skwir_core::entry::Entry, page: u32, parts: u32) {
     // ADR-178 owns the page and count even if no thumbnail can be made.
     let matched = skwir_core::fields::Matched {
-        part: first.page_num,
-        parts: u32::try_from(hits.len()).unwrap_or(u32::MAX),
+        part: page,
+        parts,
         kind: skwir_core::fields::Part::Page,
     };
     entry.metadata.set(
@@ -499,7 +490,18 @@ pub fn attach_matched_cover(
             name: Arc::from(crate::ID),
         },
     );
-    let Some(cover_path) = ensure_matched_cover_file(app, archive_path, first, cancel) else {
+}
+
+/// Only extract a cover for rows that have been requested.
+pub(super) fn attach_matched_cover(
+    app: &App,
+    entry: &mut skwir_core::entry::Entry,
+    first: &ArchiveHit,
+    parts: u32,
+    cancel: &CancelToken,
+) {
+    mark_match(entry, first.page_num, parts);
+    let Some(cover_path) = ensure_matched_cover_file(app, &first.archive_path, first, cancel) else {
         return;
     };
     if let Some(val) = matched_cover_value(&cover_path) {
@@ -533,7 +535,7 @@ mod tests {
             member_path: format!("{page}.png"),
             page_num: page,
         });
-        attach_matched_cover(&app, &mut entry, &path, &hits, &CancelToken::new());
+        attach_matched_cover(&app, &mut entry, &hits[0], 2, &CancelToken::new());
         let hit = Matched::of(&entry.metadata).unwrap();
         assert_eq!((hit.part, hit.parts, hit.kind), (7, 2, Part::Page));
         assert!(entry.metadata.value(keys::MATCHED_PICTURE).is_none());

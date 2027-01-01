@@ -494,6 +494,11 @@ app_group = Group
 # An action's name: group the files by what they are sorted by, in its direction.
 app_group_as_sorted = Group the same as the sort
 
+# An action's name: group child folder groups under a parent directory super-group without disturbing their individual fold state.
+app_group_bucket = Group by parent folder
+
+app_group_bucket_description = Manage parent-directory super-groups when grouped by folder: `action` may be add_and_fold (default), add, remove, toggle, fold, or unfold for `path`, preserving each inner folder group's own fold state
+
 # An action's name in the palette: what the files are grouped by (name, date modified).
 app_group_by = Group by { $key }
 

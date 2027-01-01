@@ -352,6 +352,10 @@ query_group_matched_further = Further in
 # A group's heading, grouped by where a search for words found them: on a document's first page (or slide, section, chapter).
 query_group_matched_start = At the start
 
+query_group_menu = Group preset menu items
+
+query_group_menu_description = Provide preset save/update items for the group heading context menu
+
 # A group's heading, grouped by a date: what says none.
 query_group_no_date = No date
 
@@ -409,6 +413,12 @@ query_group_pinned_tag_hits = { $count ->
 # A group's heading, grouped by relevance: the files a search by meaning (about: or like:) ranked.
 query_group_ranked = Ranked by meaning
 
+# Menu item in a group heading's preset submenu: save the current search and folded groups as a new preset.
+query_group_save_new_preset = Save as new preset…
+
+# Submenu on a group heading: save current folded groups as a new search preset or update an existing preset.
+query_group_save_preset_menu = Save fold state to preset
+
 # A group's heading, grouped by Git state: files nothing was said of (in no repository, not read yet).
 query_group_state_unknown = Not known
 
@@ -441,6 +451,9 @@ query_group_unrated = Unrated
 
 # A group's heading, grouped by aesthetic score: files with no score.
 query_group_unscored = Unscored
+
+# Menu item in a group heading's preset submenu: update an existing search preset with the pane's current folded groups.
+query_group_update_preset = Update { $name }
 
 # A group's heading, grouped by a date.
 query_group_yesterday = Yesterday
@@ -626,6 +639,8 @@ query_no_part = no part `{ $part }`
 
 query_no_preset_named = no saved preset named { $name }
 
+query_no_preset_to_update = no matching saved preset found to update
+
 query_no_saved_named = no saved search named { $name }
 
 query_no_search_no_filter = the pane shows neither a search nor a filter
@@ -726,6 +741,16 @@ query_plugin_title = Search
 
 query_preset_changed = Changed search preset { $name }
 
+query_preset_default_cleared = Cleared default search fold preset { $name }
+
+# Sidebar menu item on a search preset: automatically apply its folded groups when starting a normal search.
+query_preset_default_search_menu = Use as default for search
+
+query_preset_default_set = Set { $name } as default fold preset for search
+
+# Said once an existing search preset's saved folded groups were updated.
+query_preset_folds_updated = Updated search preset { $name }
+
 query_preset_moved = Moved search preset { $name }
 
 query_preset_needs_criteria = a preset needs search criteria
@@ -743,6 +768,9 @@ query_preset_saved_already = This preset is already saved as { $name }
 
 # Why a saved preset was not changed: another saved preset looks for that.
 query_preset_taken = this preset is already saved as { $name }
+
+# Sidebar menu item on a search preset: save the active pane's folded groups and parent-directory super-groups into this preset.
+query_preset_update_folds_menu = Update fold state from current pane
 
 # A rating a search offers.
 query_rating_five = Five stars
@@ -1094,6 +1122,10 @@ query_save = Save search
 
 query_save_description = Keep a search in the sidebar's Saved, with `at` a place and what filters it there (ADR-109), or with `preset: true` a folder-agnostic search preset; what the pane shows when `expr` is omitted
 
+query_save_new_preset_accept = Save
+
+query_save_new_preset_title = Save search preset
+
 query_save_preset = Save search preset
 
 query_save_preset_description = Save a combination of search criteria as a folder-agnostic preset (`in:` stripped) in the sidebar, reusable on any folder
@@ -1115,6 +1147,8 @@ query_search_changed = Changed saved search { $name }
 # Read by agents and in F1's list of actions. What is between backticks is written as a search writes it: keep it as it is.
 query_search_description = Search, shown in the pane, the pane's lens added unless `as_is` (ADR-107: the terms of a filter or a search the listing can decide, kept as the pane goes elsewhere until taken off; then `entries` lists what it found; a search the pane shows already is left as it is, `refresh` lists it again): words match names; `name:`, `ext:pdf,md`, `kind:image,video` (document, text, audio, archive…), `type:dir`, `tag:x`, `content:words` or `content:/regex/`, `comment:`, `size>10M`, `modified<7d` (also `today`, `this-week`, `2026-05`; `created`, `accessed`, and `taken` for a picture's camera clock), `rating>=4`, `near:lat,lon~5km`; `OR`, `NOT` or `-`, parentheses; `hidden:yes` looks in hidden folders, `excluded:yes` in the folders searches leave out (Settings › Exclusions: `node_modules`, caches; never a trash nor a network folder), `depth:2` bounds it. `root` (or `in:`) is where it looks
 
+query_search_folds_updated = Updated folded groups for { $name }
+
 # A context menu's item over a folder's background: opens the search in the address field.
 query_search_here = Search here…
 
@@ -1133,6 +1167,10 @@ query_search_saved_already = This search is already saved as { $name }
 
 # Why a saved search was not changed: another saved search looks for that.
 query_search_taken = this search is already saved as { $name }
+
+query_set_default_preset = Set default search fold preset
+
+query_set_default_preset_description = Mark or clear a saved search preset so its folded groups and parent-directory super-groups apply automatically on normal searches
 
 query_similar = Find similar
 
@@ -1257,6 +1295,10 @@ query_unknown_flag = { $key } unknown regex flag `{ $flag }` ({ $i }: capitals o
 
 # An error in a search's text: a quote is opened and never closed.
 query_unterminated_quote = unterminated quote
+
+query_update_preset = Update search preset
+
+query_update_preset_description = Update an existing search preset's saved grouping and fold state (including parent-directory super-groups) from the current pane
 
 # A value of the key type: of a search, offered as it is typed: folders.
 query_value_dir = Dir

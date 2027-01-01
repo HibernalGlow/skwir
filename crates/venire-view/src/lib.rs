@@ -142,9 +142,11 @@ fn ensure_runtime(
         }
         let (skwir_app, rossi_modes) = init_skwir_app(host_locale)?;
         let gpui = Rc::new(
-            gpui_platform::embedded_macos()
-                .with_assets(skwir_ui::icons::FsAssets)
-                .run_embedded(|_cx| {}),
+            gpui::Application::with_platform(Rc::new(
+                gpui_platform_macos::MacPlatform::new_embedded(),
+            ))
+            .with_assets(skwir_ui::icons::FsAssets)
+            .run_embedded(|_cx| {}),
         );
         let out = (
             Rc::clone(&gpui),
@@ -310,6 +312,14 @@ impl EmbeddedSkwirRoot {
             return false;
         };
         match name {
+            "setSuspended" => {
+                let Some(hidden) = cmd.get("suspended").and_then(JsonValue::as_bool) else {
+                    return false;
+                };
+                self.skwir.set_suspended(hidden, window, cx);
+                cx.notify();
+                true
+            }
             "navigate" => {
                 if let Some(raw) = cmd
                     .get("path")
@@ -398,6 +408,9 @@ impl EmbeddedSkwirRoot {
 
 impl Render for EmbeddedSkwirRoot {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.skwir.is_suspended(cx) {
+            return div().size_full().overflow_hidden();
+        }
         if let Some(loc) = self.skwir.current_location(cx) {
             let loc_str = loc.to_string();
             if loc_str != self.last_location {
@@ -480,36 +493,46 @@ pub unsafe extern "C" fn venire_skwir_create(
     let ns_view_cell = Rc::new(Cell::new(std::ptr::null_mut::<c_void>()));
     let ns_view_capture = Rc::clone(&ns_view_cell);
 
-    let window_result = gpui.update(move |cx: &mut App| {
-        let bounds = Bounds::new(
-            gpui::point(px(0.0), px(0.0)),
-            size(px(width.max(320.0)), px(height.max(240.0))),
-        );
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            focus: false,
-            show: false,
-            ..WindowOptions::default()
-        };
-        cx.open_window(options, move |window, cx| {
-            if let Ok(wh) = window.window_handle()
-                && let RawWindowHandle::AppKit(appkit) = wh.as_raw()
-            {
-                ns_view_capture.set(appkit.ns_view.as_ptr());
-            }
-            cx.new(|cx| {
-                EmbeddedSkwirRoot::new(
-                    skwir_app,
-                    rossi_modes,
-                    id,
-                    &params,
-                    event_cb,
-                    window,
-                    cx,
-                )
+    let mut open_task = gpui_platform_macos::drain_main_thread_dispatches(|| {
+        gpui.update(move |cx: &mut App| {
+            let bounds = Bounds::new(
+                gpui::point(px(0.0), px(0.0)),
+                size(px(width.max(320.0)), px(height.max(240.0))),
+            );
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                focus: false,
+                show: false,
+                ..WindowOptions::default()
+            };
+            cx.open_window(options, move |window, cx| {
+                if let Ok(wh) = window.window_handle()
+                    && let RawWindowHandle::AppKit(appkit) = wh.as_raw()
+                {
+                    ns_view_capture.set(appkit.ns_view.as_ptr());
+                }
+                cx.new(|cx| {
+                    EmbeddedSkwirRoot::new(
+                        skwir_app,
+                        rossi_modes,
+                        id,
+                        &params,
+                        event_cb,
+                        window,
+                        cx,
+                    )
+                })
             })
         })
     });
+
+    let mut poll_cx = std::task::Context::from_waker(std::task::Waker::noop());
+    let window_result = match std::pin::Pin::new(&mut open_task).poll(&mut poll_cx) {
+        std::task::Poll::Ready(result) => result,
+        std::task::Poll::Pending => {
+            Err(anyhow::anyhow!("open_window task did not complete synchronously"))
+        }
+    };
 
     match window_result {
         Ok(window) => {

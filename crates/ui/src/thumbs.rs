@@ -54,6 +54,9 @@ pub struct ThumbCache {
     /// drawn while the new gets ready).
     latest: std::collections::HashMap<Slot, Key>,
     retired: Vec<Picture>,
+    // Embedded views may share a window with a large Reader. Keep CPU
+    // hits in the LRU, but only the last drawn thumbnails in the atlas.
+    atlas: Option<std::collections::HashMap<gpui::ImageId, (std::sync::Weak<RenderImage>, bool)>>,
     /// The recency clock when this frame and the one before began.
     frame: u64,
     before: u64,
@@ -65,6 +68,7 @@ impl Default for ThumbCache {
             lru: ByteLru::new(64 << 20),
             latest: std::collections::HashMap::new(),
             retired: Vec::new(),
+            atlas: None,
             frame: 0,
             before: 0,
         }
@@ -72,13 +76,32 @@ impl Default for ThumbCache {
 }
 
 impl ThumbCache {
+    pub(crate) fn for_host(embedded: bool) -> Self {
+        Self {
+            atlas: embedded.then(Default::default),
+            ..Self::default()
+        }
+    }
+
+    fn drawn(&mut self, image: &Arc<RenderImage>) {
+        if let Some(atlas) = &mut self.atlas {
+            atlas
+                .entry(image.id)
+                .or_insert_with(|| (Arc::downgrade(image), false))
+                .1 = true;
+        }
+    }
+
     fn get(&mut self, k: &Key) -> Option<Picture> {
-        self.lru.get(k).cloned()
+        let picture = self.lru.get(k)?.clone();
+        self.drawn(&picture.image);
+        Some(picture)
     }
 
     /// Insert a converted image; what it evicts, and the one it replaced,
     /// go back to the atlas when the next frame begins.
     fn insert(&mut self, k: Key, img: Picture, bytes: usize) {
+        self.drawn(&img.image);
         self.latest.insert(slot(&k), k);
         let evicted = self.lru.insert_keeping(k, img, bytes, self.before.max(1));
         self.retired.extend(evicted);
@@ -105,10 +128,43 @@ impl ThumbCache {
             let lru = &self.lru;
             self.latest.retain(|_, made| lru.contains(made));
         }
-        self.retired
-            .drain(..)
-            .map(|picture| picture.image)
-            .collect()
+        let Some(atlas) = &mut self.atlas else {
+            return self
+                .retired
+                .drain(..)
+                .map(|picture| picture.image)
+                .collect();
+        };
+        let mut release = Vec::new();
+        for picture in self.retired.drain(..) {
+            if atlas.remove(&picture.image.id).is_some() {
+                release.push(picture.image);
+            }
+        }
+        // One whole frame without a request. A later CPU hit is painted
+        // normally and rejoins the set without a second decode.
+        atlas.retain(|_, (image, drawn)| {
+            if std::mem::take(drawn) {
+                return true;
+            }
+            release.extend(image.upgrade());
+            false
+        });
+        release
+    }
+
+    /// Even the last frame may go: the host no longer draws this view.
+    pub(crate) fn drain_images(&mut self) -> Vec<Arc<RenderImage>> {
+        let fresh = Self::for_host(self.atlas.is_some());
+        let mut old = std::mem::replace(self, fresh);
+        if let Some(atlas) = old.atlas {
+            return atlas
+                .into_values()
+                .filter_map(|(image, _)| image.upgrade())
+                .collect();
+        }
+        old.retired.extend(old.lru.set_budget(0));
+        old.retired.into_iter().map(|p| p.image).collect()
     }
 
     pub fn bytes(&self) -> usize {
@@ -484,6 +540,34 @@ mod tests {
         );
         let folder = Entry::new(id, "Synthetic sky.png", skwir_core::EntryKind::Directory);
         assert!(c.kept(&folder, &[ThumbSize::Large]).is_none());
+    }
+
+    #[test]
+    fn hiding_releases_a_scrolled_thumbnail_without_a_second_decode() {
+        let mut c = ThumbCache::for_host(true);
+        let k = key(FileId::new(1, 9), None);
+        let original = img(4);
+        c.insert(k, original.clone(), 64);
+        assert!(c.begin_frame(128).is_empty());
+        assert_eq!(c.begin_frame(128).len(), 1);
+        assert_eq!(c.bytes(), 64);
+        assert!(c.begin_frame(128).is_empty());
+        assert!(Arc::ptr_eq(&original.image, &c.get(&k).unwrap().image));
+        assert_eq!(c.drain_images().len(), 1);
+        assert!(c.atlas.is_some());
+    }
+
+    #[test]
+    fn hiding_releases_retired_and_frame_protected_images_once() {
+        let mut c = ThumbCache::for_host(true);
+        c.begin_frame(0);
+        for n in [1, 2, 2] {
+            c.insert(key(FileId::new(1, n), None), img(4), 64);
+        }
+        assert_eq!(c.drain_images().len(), 3);
+        assert_eq!(c.bytes(), 0);
+        assert!(c.latest.is_empty());
+        assert!(c.drain_images().is_empty());
     }
 
     /// What a frame draws is never evicted while it does, the budget held

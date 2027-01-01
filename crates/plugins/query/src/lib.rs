@@ -37,7 +37,9 @@ use skwir_core::command::{Invocation, NoArgs, Outcome, Topic};
 use skwir_core::location::Location;
 use skwir_core::os_path::PathArg;
 use skwir_core::plugin::Plugin;
-use skwir_core::registry::{Keeper, KeyBinding, MenuItem, Opens, Place, Reorder};
+use skwir_core::registry::{
+    Keeper, KeyBinding, MenuItem, MenuSource, Opens, Place, Reorder, Submenu, menu_answer,
+};
 use skwir_core::scheduler::Priority;
 use skwir_core::settings::SettingSpec;
 use skwir_core::words;
@@ -45,8 +47,8 @@ use skwir_core::words::{Folder, Name, Words};
 use skwir_core::workspace::PaneId;
 
 pub use provider::{QueryProvider, SCHEME};
-pub use saved::SavedQuery;
 use saved::{Edit, Key, KeyArg};
+pub use saved::{SavedFolds, SavedQuery};
 
 const ID: &str = "query";
 
@@ -121,6 +123,12 @@ struct SaveArgs {
     /// Save as a folder-agnostic search preset (`in:` stripped).
     #[serde(default)]
     preset: bool,
+    /// Optional explicit fold state (used by Undo/Redo or scripting).
+    #[serde(default)]
+    folds: Option<SavedFolds>,
+    /// Optional default-on-search flag (used by Undo/Redo).
+    #[serde(default)]
+    default_on_search: bool,
     /// Set by a toast's Undo: the result offers Redo instead.
     #[serde(default)]
     undo: bool,
@@ -141,7 +149,55 @@ struct SavePresetArgs {
     #[serde(default)]
     pane: Option<PaneId>,
     #[serde(default)]
+    folds: Option<SavedFolds>,
+    #[serde(default)]
+    default_on_search: bool,
+    #[serde(default)]
     undo: bool,
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+struct UpdatePresetArgs {
+    /// Saved preset expression; looked up by `name` when omitted.
+    #[serde(default)]
+    expr: Option<String>,
+    /// Saved preset name when `expr` is omitted.
+    #[serde(default)]
+    name: Option<String>,
+    /// Target is a folder-agnostic preset (default true).
+    #[serde(default = "default_true")]
+    preset: bool,
+    #[serde(default)]
+    pane: Option<PaneId>,
+    /// Explicit fold state override (used by Undo/Redo); captures from pane when omitted.
+    #[serde(default)]
+    folds: Option<SavedFolds>,
+    #[serde(default)]
+    undo: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+struct SetDefaultPresetArgs {
+    #[serde(default)]
+    expr: Option<String>,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    enable: Option<bool>,
+    #[serde(default)]
+    previous: Option<KeyArg>,
+    #[serde(default)]
+    undo: bool,
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+struct GroupMenuArgs {
+    #[serde(default)]
+    pane: Option<PaneId>,
 }
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
@@ -651,6 +707,118 @@ fn shown_key(app: &App, pane: PaneId) -> anyhow::Result<Key> {
     Ok(Key::new(filter, Some(app.kept_location(&location))))
 }
 
+/// Best-effort root folder of `pane`: its directory when browsing a folder, or
+/// the parsed `query:` search root when viewing search results.
+fn pane_search_root(app: &App, pane: PaneId) -> Option<std::path::PathBuf> {
+    app.pane_dir(pane).ok().or_else(|| {
+        app.pane_location(pane)
+            .filter(|l| &*l.scheme == SCHEME)
+            .and_then(|l| lang::parse(&l.rest).ok())
+            .filter(|q| q.within.is_none())
+            .map(|q| q.root)
+    })
+}
+
+/// Encode `path` for portable storage in a saved preset: relative with `/`
+/// separators when under `root`, otherwise normalized path string.
+fn encode_fold_path(path: &std::path::Path, root: Option<&std::path::Path>) -> String {
+    if let Some(r) = root {
+        let f = skwir_core::os_path::as_compared(path);
+        let r_cmp = skwir_core::os_path::as_compared(r);
+        if f.starts_with(r_cmp.as_ref()) {
+            let depth = r_cmp.components().count();
+            let parts: Vec<String> = path
+                .components()
+                .skip(depth)
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect();
+            if !parts.is_empty() {
+                return parts.join("/");
+            }
+        }
+    }
+    path.to_string_lossy().into_owned()
+}
+
+/// Decode a stored fold path against `root` (relative paths resolve under
+/// `root`; absolute paths stay as-is).
+fn decode_fold_path(raw: &str, root: Option<&std::path::Path>) -> Option<std::path::PathBuf> {
+    let p = std::path::Path::new(raw);
+    if p.is_absolute() {
+        return Some(p.components().collect());
+    }
+    let r = root?;
+    let mut out = r.to_path_buf();
+    for seg in raw
+        .split(['/', '\\'])
+        .filter(|s| !s.is_empty() && *s != ".")
+    {
+        out.push(seg);
+    }
+    Some(out.components().collect())
+}
+
+fn capture_folds(app: &App, pane: PaneId, root: Option<&std::path::Path>) -> SavedFolds {
+    let snapshot = {
+        let ws = app.workspace.read();
+        ws.pane(pane)
+            .map(skwir_core::workspace::Pane::fold_snapshot)
+            .unwrap_or_default()
+    };
+    let has_any = !snapshot.folder_buckets.is_empty()
+        || !snapshot.folded_buckets.is_empty()
+        || !snapshot.folded_folders.is_empty()
+        || !snapshot.folded_labels.is_empty();
+    if !has_any {
+        return SavedFolds::default();
+    }
+    SavedFolds {
+        group_by: snapshot.group_by,
+        folder_buckets: snapshot
+            .folder_buckets
+            .iter()
+            .map(|p| encode_fold_path(p, root))
+            .collect(),
+        folded_buckets: snapshot
+            .folded_buckets
+            .iter()
+            .map(|p| encode_fold_path(p, root))
+            .collect(),
+        folded_folders: snapshot
+            .folded_folders
+            .iter()
+            .map(|p| encode_fold_path(p, root))
+            .collect(),
+        folded_labels: snapshot.folded_labels,
+    }
+}
+
+fn apply_saved_folds(app: &App, pane: PaneId, folds: &SavedFolds, root: Option<&std::path::Path>) {
+    if folds.is_empty() {
+        return;
+    }
+    let snapshot = skwir_core::workspace::FoldSnapshot {
+        group_by: folds.group_by,
+        folder_buckets: folds
+            .folder_buckets
+            .iter()
+            .filter_map(|s| decode_fold_path(s, root))
+            .collect(),
+        folded_buckets: folds
+            .folded_buckets
+            .iter()
+            .filter_map(|s| decode_fold_path(s, root))
+            .collect(),
+        folded_folders: folds
+            .folded_folders
+            .iter()
+            .filter_map(|s| decode_fold_path(s, root))
+            .collect(),
+        folded_labels: folds.folded_labels.clone(),
+    };
+    app.apply_fold_snapshot(pane, &snapshot);
+}
+
 /// Apply `edit` to the saved searches and persist them: the edit that
 /// reverts it, `None` when it changed nothing. One edit at a time.
 fn apply_edit(app: &App, saving: &Mutex<()>, edit: &Edit) -> anyhow::Result<Option<Edit>> {
@@ -683,6 +851,12 @@ fn apply_edit(app: &App, saving: &Mutex<()>, edit: &Edit) -> anyhow::Result<Opti
             if s.preset {
                 t.insert("preset".into(), toml::Value::Boolean(true));
             }
+            if !s.folds.is_empty() {
+                t.insert("folds".into(), toml::Value::try_from(&s.folds)?);
+            }
+            if s.default_on_search {
+                t.insert("default_on_search".into(), toml::Value::Boolean(true));
+            }
             Ok(toml::Value::Table(t))
         })
         .chain(unread.into_iter().map(Ok))
@@ -704,10 +878,25 @@ fn not_written() -> Words {
 fn invocation(edit: &Edit, undo: bool) -> Invocation {
     let key = edit.key();
     let (name, mut args) = match edit {
-        Edit::Add { name, before, .. } => (
-            "query.save",
-            serde_json::json!({ "name": name, "before": before.as_ref().map(Key::json) }),
-        ),
+        Edit::Add {
+            name,
+            before,
+            folds,
+            default_on_search,
+            ..
+        } => {
+            let mut a = serde_json::json!({
+                "name": name,
+                "before": before.as_ref().map(Key::json),
+            });
+            if !folds.is_empty() {
+                a["folds"] = serde_json::json!(folds);
+            }
+            if *default_on_search {
+                a["default_on_search"] = serde_json::json!(true);
+            }
+            ("query.save", a)
+        }
         Edit::Remove { .. } => ("query.forget", serde_json::json!({})),
         Edit::Rename { name, .. } => ("query.rename", serde_json::json!({ "name": name })),
         Edit::Move { before, .. } => (
@@ -715,6 +904,18 @@ fn invocation(edit: &Edit, undo: bool) -> Invocation {
             serde_json::json!({ "before": before.as_ref().map(Key::json) }),
         ),
         Edit::Change { to, .. } => ("query.edit", serde_json::json!({ "to": to })),
+        Edit::UpdateFolds { folds, .. } => {
+            ("query.update_preset", serde_json::json!({ "folds": folds }))
+        }
+        Edit::SetDefault {
+            enable, previous, ..
+        } => (
+            "query.set_default_preset",
+            serde_json::json!({
+                "enable": enable,
+                "previous": previous.as_ref().map(Key::json),
+            }),
+        ),
     };
     args["expr"] = serde_json::json!(key.expr);
     if let Some(at) = &key.at {
@@ -788,9 +989,28 @@ fn describe(app: &App, edit: &Edit, shown: Option<&str>, done: bool) -> Option<W
             name = name(),
             note = "Said once what a saved search looks for was edited."
         ),
+        (Edit::UpdateFolds { .. }, true) => words!(
+            query_search_folds_updated = "Updated folded groups for { $name }",
+            name = name()
+        ),
+        (Edit::SetDefault { enable: true, .. }, true) => words!(
+            query_preset_default_set = "Set { $name } as default fold preset for search",
+            name = name()
+        ),
+        (Edit::SetDefault { enable: false, .. }, true) => words!(
+            query_preset_default_cleared = "Cleared default search fold preset { $name }",
+            name = name()
+        ),
         // Renamed to its own name, dropped where it was, edited to the same
         // search, or no longer saved: nothing to say.
-        (Edit::Rename { .. } | Edit::Move { .. } | Edit::Change { .. }, false) => return None,
+        (
+            Edit::Rename { .. }
+            | Edit::Move { .. }
+            | Edit::Change { .. }
+            | Edit::UpdateFolds { .. }
+            | Edit::SetDefault { .. },
+            false,
+        ) => return None,
     })
 }
 
@@ -826,7 +1046,27 @@ fn describe_preset(edit: &Edit, name: &dyn Fn() -> Name, done: bool) -> Option<W
             query_preset_changed = "Changed search preset { $name }",
             name = name()
         ),
-        (Edit::Rename { .. } | Edit::Move { .. } | Edit::Change { .. }, false) => return None,
+        (Edit::UpdateFolds { .. }, true) => words!(
+            query_preset_folds_updated = "Updated search preset { $name }",
+            name = name(),
+            note = "Said once an existing search preset's saved folded groups were updated."
+        ),
+        (Edit::SetDefault { enable: true, .. }, true) => words!(
+            query_preset_default_set = "Set { $name } as default fold preset for search",
+            name = name()
+        ),
+        (Edit::SetDefault { enable: false, .. }, true) => words!(
+            query_preset_default_cleared = "Cleared default search fold preset { $name }",
+            name = name()
+        ),
+        (
+            Edit::Rename { .. }
+            | Edit::Move { .. }
+            | Edit::Change { .. }
+            | Edit::UpdateFolds { .. }
+            | Edit::SetDefault { .. },
+            false,
+        ) => return None,
     })
 }
 
@@ -867,7 +1107,19 @@ fn describe_place(edit: &Edit, name: &dyn Fn() -> Name, done: bool) -> Option<Wo
             query_place_changed = "Changed the filter of { $name }",
             name = name()
         ),
-        (Edit::Rename { .. } | Edit::Move { .. } | Edit::Change { .. }, false) => return None,
+        (Edit::UpdateFolds { .. }, true) => words!(
+            query_search_folds_updated = "Updated folded groups for { $name }",
+            name = name()
+        ),
+        (Edit::SetDefault { .. }, true) => return None,
+        (
+            Edit::Rename { .. }
+            | Edit::Move { .. }
+            | Edit::Change { .. }
+            | Edit::UpdateFolds { .. }
+            | Edit::SetDefault { .. },
+            false,
+        ) => return None,
     })
 }
 
@@ -927,7 +1179,6 @@ impl Editor {
         }
     }
 }
-
 
 /// Capture the currently displayed matches from `pane` when saving a search or
 /// preset so the results already found are retained immediately rather than
@@ -1099,7 +1350,7 @@ fn place(search: SavedQuery) -> Place {
     );
     // Rename… and the item that removes it are the sidebar's, from
     // `rename` and `forget`.
-    let menu = vec![
+    let mut menu = vec![
         menu_item(
             words!(query_apply_here_menu = "Apply to Current Folder"),
             apply_here.clone(),
@@ -1125,6 +1376,37 @@ fn place(search: SavedQuery) -> Place {
             "search",
         ),
     ];
+    if search.preset {
+        menu.push(menu_item(
+            words!(
+                query_preset_update_folds_menu = "Update fold state from current pane",
+                note = "Sidebar menu item on a search preset: save the active pane's folded groups and parent-directory super-groups into this preset."
+            ),
+            Invocation::with_args(
+                "query.update_preset",
+                &serde_json::json!({ "expr": search.expr }),
+            ),
+            215,
+            "filter",
+        ));
+        let default_item = menu_item(
+            words!(
+                query_preset_default_search_menu = "Use as default for search",
+                note = "Sidebar menu item on a search preset: automatically apply its folded groups when starting a normal search."
+            ),
+            Invocation::with_args(
+                "query.set_default_preset",
+                &serde_json::json!({
+                    "expr": search.expr,
+                    "enable": !search.default_on_search,
+                }),
+            ),
+            218,
+            if search.default_on_search { "check" } else { "" },
+        )
+        .checked(search.default_on_search);
+        menu.push(default_item);
+    }
     let (location, opens, activate, icon, place_key) = if search.preset {
         (
             Location::new(SCHEME, search.expr),
@@ -1144,7 +1426,13 @@ fn place(search: SavedQuery) -> Place {
             ),
             Some(at) => {
                 let k = format!("{}\u{1f}{}", at, key.expr);
-                (at, Opens::AsKept(Some(search.expr)), None, "folder-saved-search", Some(k))
+                (
+                    at,
+                    Opens::AsKept(Some(search.expr)),
+                    None,
+                    "folder-saved-search",
+                    Some(k),
+                )
             }
         }
     };
@@ -1297,6 +1585,9 @@ impl Plugin for QueryPlugin {
             move |a, app| {
                 let pane = app.pane_or_active(a.pane);
                 lang::parse(&a.expr).map_err(query_error)?;
+                let was_query = app
+                    .pane_location(pane)
+                    .is_some_and(|l| &*l.scheme == SCHEME);
                 let root = match a.root {
                     Some(r) => Some(
                         Location::parse_os(r.as_os_str())
@@ -1327,6 +1618,21 @@ impl Plugin for QueryPlugin {
                     if let Some(shown) = app.pane_location(pane) {
                         search_open.searched(&shown);
                     }
+                }
+                if !was_query
+                    && let Some(default_preset) = saved(app)
+                        .into_iter()
+                        .find(|s| s.preset && s.default_on_search && !s.folds.is_empty())
+                {
+                    let effective_root = root
+                        .clone()
+                        .or_else(|| pane_search_root(app, pane));
+                    apply_saved_folds(
+                        app,
+                        pane,
+                        &default_preset.folds,
+                        effective_root.as_deref(),
+                    );
                 }
                 if a.remember && skwir_core::permissions::agent_call().is_none() {
                     field::remember_open(app, &a.expr, root.as_deref(), search_open.clone());
@@ -1423,11 +1729,17 @@ impl Plugin for QueryPlugin {
                 };
                 check_kept(&key.expr, key.at.as_ref())?;
                 capture_pane_results(app, pane, &save_searches, &save_cache, &key);
+                let root = pane_search_root(app, pane);
+                let folds = a
+                    .folds
+                    .unwrap_or_else(|| capture_folds(app, pane, root.as_deref()));
                 let name = name_or_suggested(app, a.name.as_deref().unwrap_or_default(), &key);
                 let edit = Edit::Add {
                     name,
                     key,
                     before: a.before.map(Key::from),
+                    folds,
+                    default_on_search: a.default_on_search,
                 };
                 edits.run(app, edit, a.undo);
                 Ok(Outcome::Done)
@@ -1454,15 +1766,184 @@ impl Plugin for QueryPlugin {
                 let expr = strip_scope(&raw)?;
                 let key = Key::preset(expr);
                 capture_pane_results(app, pane, &preset_searches, &preset_cache, &key);
+                let root = pane_search_root(app, pane);
+                let folds = a
+                    .folds
+                    .unwrap_or_else(|| capture_folds(app, pane, root.as_deref()));
                 let name = name_or_suggested(app, a.name.as_deref().unwrap_or_default(), &key);
                 let edit = Edit::Add {
                     name,
                     key,
                     before: a.before.map(Key::from),
+                    folds,
+                    default_on_search: a.default_on_search,
                 };
                 edits.run(app, edit, a.undo);
                 Ok(Outcome::Done)
             },
+        );
+
+        let edits = editor.clone();
+        app.commands.register::<UpdatePresetArgs, _>(
+            ID,
+            Topic::Find,
+            "query.update_preset",
+            words!(query_update_preset = "Update search preset"),
+            words!(
+                query_update_preset_description = "Update an existing search preset's saved grouping and fold state (including parent-directory super-groups) from the current pane"
+            ),
+            move |a, app| {
+                let pane = app.pane_or_active(a.pane);
+                let all = saved(app);
+                let target = match (a.expr.as_deref(), a.name.as_deref()) {
+                    (Some(expr), _) => all
+                        .iter()
+                        .find(|s| s.preset == a.preset && s.expr == expr)
+                        .or_else(|| all.iter().find(|s| s.expr == expr))
+                        .cloned(),
+                    (None, Some(name)) => all
+                        .iter()
+                        .find(|s| s.preset && s.name == name)
+                        .or_else(|| all.iter().find(|s| s.name == name))
+                        .cloned(),
+                    (None, None) => None,
+                }
+                .ok_or_else(|| {
+                    anyhow::anyhow!(words!(
+                        query_no_preset_to_update = "no matching saved preset found to update"
+                    ))
+                })?;
+                let root = pane_search_root(app, pane);
+                let folds = a
+                    .folds
+                    .unwrap_or_else(|| capture_folds(app, pane, root.as_deref()));
+                let edit = Edit::UpdateFolds {
+                    key: target.key(),
+                    folds,
+                };
+                edits.run(app, edit, a.undo);
+                Ok(Outcome::Done)
+            },
+        );
+
+        let edits = editor.clone();
+        app.commands.register::<SetDefaultPresetArgs, _>(
+            ID,
+            Topic::Find,
+            "query.set_default_preset",
+            words!(query_set_default_preset = "Set default search fold preset"),
+            words!(
+                query_set_default_preset_description = "Mark or clear a saved search preset so its folded groups and parent-directory super-groups apply automatically on normal searches"
+            ),
+            move |a, app| {
+                let all = saved(app);
+                let target = match (a.expr.as_deref(), a.name.as_deref()) {
+                    (Some(expr), _) => all
+                        .iter()
+                        .find(|s| s.preset && s.expr == expr)
+                        .or_else(|| all.iter().find(|s| s.expr == expr))
+                        .cloned(),
+                    (None, Some(name)) => all
+                        .iter()
+                        .find(|s| s.preset && s.name == name)
+                        .or_else(|| all.iter().find(|s| s.name == name))
+                        .cloned(),
+                    (None, None) => None,
+                }
+                .ok_or_else(|| {
+                    anyhow::anyhow!(words!(
+                        query_no_preset_to_update = "no matching saved preset found to update"
+                    ))
+                })?;
+                let enable = a.enable.unwrap_or(!target.default_on_search);
+                let edit = Edit::SetDefault {
+                    key: target.key(),
+                    enable,
+                    previous: a.previous.map(Key::from),
+                };
+                edits.run(app, edit, a.undo);
+                Ok(Outcome::Done)
+            },
+        );
+
+        app.commands
+            .register::<GroupMenuArgs, _>(
+                ID,
+                Topic::Find,
+                "query.group_menu",
+                words!(query_group_menu = "Group preset menu items"),
+                words!(
+                    query_group_menu_description = "Provide preset save/update items for the group heading context menu"
+                ),
+                |a, app| {
+                    let pane = app.pane_or_active(a.pane);
+                    let submenu = Submenu::new(
+                        "group.save_preset",
+                        words!(
+                            query_group_save_preset_menu = "Save fold state to preset",
+                            note = "Submenu on a group heading: save current folded groups as a new search preset or update an existing preset."
+                        ),
+                    );
+                    let mut items = vec![
+                        MenuItem::new(
+                            "group",
+                            words!(
+                                query_group_save_new_preset = "Save as new preset…",
+                                note = "Menu item in a group heading's preset submenu: save the current search and folded groups as a new preset."
+                            ),
+                            "filter",
+                            500,
+                            Invocation::with_args(
+                                "ui.ask",
+                                &serde_json::json!({
+                                    "title": words!(query_save_new_preset_title = "Save search preset").to_data(),
+                                    "accept": words!(query_save_new_preset_accept = "Save").to_data(),
+                                    "placeholder": words!(query_rename_preset_placeholder = "Name (empty: made from the criteria)").to_data(),
+                                    "text": "",
+                                    "command": "query.save_preset",
+                                    "args": { "pane": pane },
+                                    "field": "name",
+                                }),
+                            ),
+                        )
+                        .submenu(submenu.clone()),
+                    ];
+                    let presets: Vec<SavedQuery> =
+                        saved(app).into_iter().filter(|s| s.preset).collect();
+                    for (i, preset) in presets.into_iter().enumerate() {
+                        items.push(
+                            MenuItem::new(
+                                "group",
+                                words!(
+                                    query_group_update_preset = "Update { $name }",
+                                    name = Name(preset.name),
+                                    note = "Menu item in a group heading's preset submenu: update an existing search preset with the pane's current folded groups."
+                                ),
+                                "filter",
+                                510 + i as i32,
+                                Invocation::with_args(
+                                    "query.update_preset",
+                                    &serde_json::json!({
+                                        "expr": preset.expr,
+                                        "pane": pane,
+                                    }),
+                                ),
+                            )
+                            .submenu(submenu.clone()),
+                        );
+                    }
+                    Ok(Outcome::Value(menu_answer(&items)))
+                },
+            )
+            .data();
+        app.registry.menu_sources.add(
+            ID,
+            MenuSource::new(
+                "group",
+                None,
+                Invocation::new("query.group_menu"),
+                Vec::new(),
+            ),
         );
 
         app.commands.register::<ApplyPresetArgs, _>(
@@ -1475,21 +1956,31 @@ impl Plugin for QueryPlugin {
             ),
             |a, app| {
                 let pane = app.pane_or_active(a.pane);
+                let all = saved(app);
+                let matched_saved = match (&a.expr, &a.name) {
+                    (Some(expr), _) => all
+                        .iter()
+                        .find(|s| s.preset && s.expr == *expr)
+                        .or_else(|| all.iter().find(|s| s.expr == *expr))
+                        .cloned(),
+                    (None, Some(name)) => all
+                        .iter()
+                        .find(|s| s.preset && s.name == *name)
+                        .or_else(|| all.iter().find(|s| s.name == *name))
+                        .cloned(),
+                    (None, None) => None,
+                };
                 let raw = match (a.expr, a.name) {
                     (Some(expr), _) => expr,
-                    (None, Some(name)) => {
-                        let all = saved(app);
-                        all.iter()
-                            .find(|s| s.preset && s.name == name)
-                            .or_else(|| all.iter().find(|s| s.name == name))
-                            .map(|s| s.expr.clone())
-                            .ok_or_else(|| {
-                                anyhow::anyhow!(words!(
-                                    query_no_preset_named = "no saved preset named { $name }",
-                                    name = Name(name)
-                                ))
-                            })?
-                    }
+                    (None, Some(name)) => matched_saved
+                        .as_ref()
+                        .map(|s| s.expr.clone())
+                        .ok_or_else(|| {
+                            anyhow::anyhow!(words!(
+                                query_no_preset_named = "no saved preset named { $name }",
+                                name = Name(name)
+                            ))
+                        })?,
                     (None, None) => anyhow::bail!(words!(
                         query_which_preset = "which preset? Pass its `expr` or its `name`",
                         note = "An error of a command: expr and name are its arguments' names, never translated."
@@ -1513,19 +2004,27 @@ impl Plugin for QueryPlugin {
                             .map(|q| q.root)
                     })
                 });
-                if a.mode.as_deref() == Some("filter") {
+                let target_pane = if a.mode.as_deref() == Some("filter") {
                     if let Some(dir) = explicit_root {
                         app.navigate_as_is(pane, &Location::from_path(&dir), false)?;
                     }
                     set_filter(app, pane, &expr)?;
+                    pane
                 } else {
                     let location = location_for(&expr, root.as_deref());
                     if a.tab {
                         let (_, new_pane) = app.new_tab(Some(pane), None, true)?;
                         app.navigate_as_is(new_pane, &location, false)?;
+                        new_pane
                     } else {
                         app.navigate_as_is(pane, &location, false)?;
+                        pane
                     }
+                };
+                if let Some(ref s) = matched_saved
+                    && !s.folds.is_empty()
+                {
+                    apply_saved_folds(app, target_pane, &s.folds, root.as_deref());
                 }
                 Ok(Outcome::Done)
             },
@@ -1571,7 +2070,8 @@ impl Plugin for QueryPlugin {
             "query.rename",
             words!(query_rename = "Rename saved search"),
             words!(
-                query_rename_description = "Change the name a saved search or preset shows in the sidebar"
+                query_rename_description =
+                    "Change the name a saved search or preset shows in the sidebar"
             ),
             move |a, app| {
                 let key = key_of(a.expr, a.at.as_ref(), a.preset);
@@ -2408,14 +2908,16 @@ mod tests {
         // Navigate to `docs` and activate preset via sidebar click (`place.open()`).
         app.navigate(pane, &Location::from_path(&docs)).unwrap();
         assert!(app.pump_until_complete(pane, Duration::from_secs(10)));
-        app.dispatch(&preset_place.open().with("pane", pane)).unwrap();
+        app.dispatch(&preset_place.open().with("pane", pane))
+            .unwrap();
         assert!(app.pump_until_complete(pane, Duration::from_secs(10)));
         assert_eq!(names(pane), set(&["report.pdf", "notes.txt"]));
 
         // Navigate to `pics` and activate the exact same preset: applies to `pics`.
         app.navigate(pane, &Location::from_path(&pics)).unwrap();
         assert!(app.pump_until_complete(pane, Duration::from_secs(10)));
-        app.dispatch(&preset_place.open().with("pane", pane)).unwrap();
+        app.dispatch(&preset_place.open().with("pane", pane))
+            .unwrap();
         assert!(app.pump_until_complete(pane, Duration::from_secs(10)));
         assert_eq!(names(pane), set(&["cat.png", "dog.JPG"]));
 
@@ -2442,6 +2944,246 @@ mod tests {
         edit(&app, &redo.name, redo.args.clone());
         assert_eq!(saved(&app).len(), 1);
         assert!(saved(&app)[0].preset);
+    }
+
+    #[test]
+    fn parent_folder_bucket_preserves_inner_folds_and_preset_defaults_on_search() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("lib");
+        let art_a = root.join("art").join("2024");
+        let art_b = root.join("art").join("2025");
+        let notes = root.join("notes");
+        std::fs::create_dir_all(&art_a).unwrap();
+        std::fs::create_dir_all(&art_b).unwrap();
+        std::fs::create_dir_all(&notes).unwrap();
+        std::fs::write(art_a.join("a1.txt"), b"a1").unwrap();
+        std::fs::write(art_b.join("b1.txt"), b"b1").unwrap();
+        std::fs::write(notes.join("n1.txt"), b"n1").unwrap();
+
+        let settings_file = tmp.path().join("settings.toml");
+        let make_app = || {
+            let mut cfg = AppConfig::ephemeral(tmp.path());
+            cfg.settings_path = Some(settings_file.clone());
+            let app = App::new(cfg).unwrap();
+            app.plugins.add(Arc::new(QueryPlugin::default()), &app);
+            app
+        };
+        let app = make_app();
+        let pane = app.workspace.read().active_id();
+
+        // Enable headings drawing and group by Folder.
+        app.set_folds_drawn(pane, true);
+        {
+            let mut ws = app.workspace.write();
+            let p = ws.pane_mut(pane).unwrap();
+            p.sort.group =
+                skwir_core::grouping::GroupBy::Key(skwir_core::location::SortKey::Folder);
+        }
+        app.dispatch(&Invocation::with_args(
+            "query.search",
+            &serde_json::json!({
+                "expr": "ext:txt",
+                "root": skwir_core::os_path::PathArg::from(root.as_path()),
+                "pane": pane,
+            }),
+        ))
+        .unwrap();
+        assert!(app.pump_until_complete(pane, Duration::from_secs(10)));
+
+        // Fold inner sub-group `art/2025` individually first.
+        let spans_before = app.workspace.read().pane(pane).unwrap().groups();
+        let idx_2025 = spans_before
+            .iter()
+            .position(|s| {
+                s.group
+                    .as_deref()
+                    .and_then(|g| g.folder_path.as_deref())
+                    .is_some_and(|p| *p == art_b)
+            })
+            .expect("art/2025 group present");
+        app.dispatch(&Invocation::with_args(
+            "group_fold",
+            &serde_json::json!({ "group": idx_2025, "mode": "fold", "pane": pane }),
+        ))
+        .unwrap();
+
+        // Add parent bucket `art` and fold it.
+        let art_parent = root.join("art");
+        app.dispatch(&Invocation::with_args(
+            "group_bucket",
+            &serde_json::json!({
+                "path": skwir_core::os_path::PathArg::from(art_parent.as_path()),
+                "action": "add_and_fold",
+                "pane": pane,
+            }),
+        ))
+        .unwrap();
+
+        {
+            let ws = app.workspace.read();
+            let p = ws.pane(pane).unwrap();
+            let spans = p.groups();
+            // Expect folded bucket `art` (2 member groups, 2 items) + `notes` (1 item).
+            let bucket_span = spans
+                .iter()
+                .find(|s| s.group.as_deref().is_some_and(|g| g.bucket.is_some()))
+                .expect("bucket span shown");
+            let info = bucket_span
+                .group
+                .as_deref()
+                .unwrap()
+                .bucket
+                .as_ref()
+                .unwrap();
+            assert!(info.folded);
+            assert_eq!(info.member_groups, 2);
+            assert_eq!(bucket_span.count, 2);
+            assert_eq!(
+                p.order().len(),
+                1,
+                "only notes/n1.txt visible while bucket folded"
+            );
+        }
+
+        // Unfold the parent bucket: inner sub-groups return with `art/2025` STILL folded!
+        app.dispatch(&Invocation::with_args(
+            "group_bucket",
+            &serde_json::json!({
+                "path": skwir_core::os_path::PathArg::from(art_parent.as_path()),
+                "action": "unfold",
+                "pane": pane,
+            }),
+        ))
+        .unwrap();
+        {
+            let ws = app.workspace.read();
+            let p = ws.pane(pane).unwrap();
+            let spans = p.groups();
+            let s_2024 = spans
+                .iter()
+                .find(|s| {
+                    s.group
+                        .as_deref()
+                        .and_then(|g| g.folder_path.as_deref())
+                        .is_some_and(|fp| *fp == art_a)
+                })
+                .expect("art/2024 child shown");
+            let s_2025 = spans
+                .iter()
+                .find(|s| {
+                    s.group
+                        .as_deref()
+                        .and_then(|g| g.folder_path.as_deref())
+                        .is_some_and(|fp| *fp == art_b)
+                })
+                .expect("art/2025 child shown");
+            assert!(s_2024.group.as_deref().unwrap().in_bucket);
+            assert_eq!(s_2024.len, 1, "art/2024 remains unfolded");
+            assert_eq!(s_2025.len, 0, "art/2025 preserves its own folded state");
+        }
+
+        // Re-fold bucket `art`, then save as a new preset.
+        app.dispatch(&Invocation::with_args(
+            "group_bucket",
+            &serde_json::json!({
+                "path": skwir_core::os_path::PathArg::from(art_parent.as_path()),
+                "action": "fold",
+                "pane": pane,
+            }),
+        ))
+        .unwrap();
+        edit(
+            &app,
+            "query.save_preset",
+            serde_json::json!({ "name": "Art Folded", "pane": pane }),
+        );
+        let kept = saved(&app);
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].folds.folder_buckets, vec!["art"]);
+        assert_eq!(kept[0].folds.folded_buckets, vec!["art"]);
+        assert_eq!(kept[0].folds.folded_folders, vec!["art/2025"]);
+        assert!(!kept[0].default_on_search);
+
+        // Verify `query.group_menu` offers "Save as new preset…" and "Update Art Folded".
+        let menu_val = app
+            .dispatch(&Invocation::with_args(
+                "query.group_menu",
+                &serde_json::json!({ "pane": pane }),
+            ))
+            .unwrap();
+        let Outcome::Value(v) = menu_val else {
+            panic!("expected menu value");
+        };
+        let menu_items = v["items"].as_array().expect("menu items array");
+        assert_eq!(menu_items.len(), 2);
+
+        // Normal search WITHOUT default preset marked should NOT auto-fold `art`.
+        let app2 = make_app();
+        let pane2 = app2.workspace.read().active_id();
+        app2.set_folds_drawn(pane2, true);
+        app2.dispatch(&Invocation::with_args(
+            "query.search",
+            &serde_json::json!({
+                "expr": "ext:txt",
+                "root": skwir_core::os_path::PathArg::from(root.as_path()),
+                "pane": pane2,
+            }),
+        ))
+        .unwrap();
+        assert!(app2.pump_until_complete(pane2, Duration::from_secs(10)));
+        assert_eq!(
+            app2.workspace.read().pane(pane2).unwrap().order().len(),
+            3,
+            "non-default preset must not affect normal search"
+        );
+        drop(app2);
+
+        // Mark "Art Folded" as default for normal search, then run normal `query.search`.
+        edit(
+            &app,
+            "query.set_default_preset",
+            serde_json::json!({ "name": "Art Folded", "enable": true }),
+        );
+        assert!(saved(&app)[0].default_on_search);
+
+        let app3 = make_app();
+        let pane3 = app3.workspace.read().active_id();
+        app3.set_folds_drawn(pane3, true);
+        app3.dispatch(&Invocation::with_args(
+            "query.search",
+            &serde_json::json!({
+                "expr": "ext:txt",
+                "root": skwir_core::os_path::PathArg::from(root.as_path()),
+                "pane": pane3,
+            }),
+        ))
+        .unwrap();
+        assert!(app3.pump_until_complete(pane3, Duration::from_secs(10)));
+        assert_eq!(
+            app3.workspace.read().pane(pane3).unwrap().order().len(),
+            1,
+            "explicitly marked default preset auto-folds `art` bucket on normal search"
+        );
+
+        // Update the existing preset after unfolding `art`, and verify Undo restores it.
+        app3.dispatch(&Invocation::with_args(
+            "group_bucket",
+            &serde_json::json!({
+                "path": skwir_core::os_path::PathArg::from(art_parent.as_path()),
+                "action": "unfold",
+                "pane": pane3,
+            }),
+        ))
+        .unwrap();
+        let undo_upd = edit(
+            &app3,
+            "query.update_preset",
+            serde_json::json!({ "name": "Art Folded", "pane": pane3 }),
+        );
+        assert!(saved(&app3)[0].folds.folded_buckets.is_empty());
+        assert_eq!(saved(&app3)[0].folds.folded_folders, vec!["art/2025"]);
+        edit(&app3, &undo_upd.name, undo_upd.args.clone());
+        assert_eq!(saved(&app3)[0].folds.folded_buckets, vec!["art"]);
     }
 
     #[test]

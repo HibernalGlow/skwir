@@ -1242,11 +1242,13 @@ pub(super) fn tile(
         }
         None if !look.is_dir && matched_cover.is_some() => archive_match_cover(
             shell,
+            look.id,
             matched_cover.unwrap(),
             zoom as f32,
             size,
             theme,
             picture,
+            cx,
         ),
         _ => picture,
     };
@@ -1335,6 +1337,23 @@ pub(super) fn tile(
                                 }))
                                 .child(label),
                         )
+                    })
+                    .when_some(look.read_progress.and_then(|p| p.fraction()), |d, frac| {
+                        d.child(
+                            div()
+                                .absolute()
+                                .bottom_0()
+                                .left_0()
+                                .right_0()
+                                .h(px(3.))
+                                .bg(theme.over_picture)
+                                .child(
+                                    div()
+                                        .h_full()
+                                        .w(gpui::relative(frac))
+                                        .bg(theme.accent),
+                                ),
+                        )
                     }),
             ),
     )
@@ -1371,6 +1390,10 @@ pub(super) fn tile(
             .or_else(|| {
                 look.writing
                     .then(|| crate::views::arriving::writing_pill(PillOn::Picture, theme))
+            })
+            .or_else(|| {
+                look.read_progress
+                    .map(|p| crate::views::arriving::read_progress_pill(p, PillOn::Picture, theme))
             })
             .map(|pill| {
                 div()
@@ -1686,16 +1709,23 @@ pub(crate) fn matched_cover_of(e: &skwir_core::Entry) -> Option<MatchedCover> {
 /// frame and the matched page (ADR-178).
 pub(crate) fn archive_match_cover(
     shell: &mut Shell,
+    entry_id: skwir_core::EntryId,
     matched: MatchedCover,
     side: f32,
     quality: ThumbSize,
     theme: &Theme,
     fallback: AnyElement,
+    cx: &mut Context<Shell>,
 ) -> AnyElement {
     const FRAME: f32 = 3.;
     let back_side = (side * 0.78).max(1.);
     let front_side = (side * 0.86).max(1.);
     let inner = (front_side - 2. * FRAME).max(1.);
+    let tip_text = words!(
+        views_matched_open_subset = "Click to view only matching pages",
+        note = "Tooltip on a clickable pill or badge showing how many pages inside an archive match the active search filter."
+    )
+    .say();
     let front = match shell.thumb_of(matched.entry, matched.mtime, quality) {
         ThumbView::Ready(thumb) => {
             let own = thumb.image.size(0);
@@ -1704,12 +1734,21 @@ pub(crate) fn archive_match_cover(
                 inner,
             );
             div()
+                .id(crate::elements::known_by("match-front", entry_id))
                 .relative()
                 .p(px(FRAME - 1.))
                 .rounded_md()
                 .border_1()
                 .border_color(theme.accent)
                 .bg(theme.surface)
+                .cursor_pointer()
+                .hover(|s| s.opacity(0.92))
+                .tooltip(move |_, cx| crate::toolbar::tooltip(tip_text.clone().into(), cx))
+                .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(cx.listener(move |shell, _, window, cx| {
+                    cx.stop_propagation();
+                    shell.open_matched_entry(entry_id, window, cx);
+                }))
                 .child(
                     thumb
                         .img(theme)
@@ -1720,6 +1759,7 @@ pub(crate) fn archive_match_cover(
                 )
                 .child(
                     div()
+                        .id(crate::elements::known_by("match-badge", entry_id))
                         .absolute()
                         .bottom(px(2.))
                         .right(px(2.))
@@ -1729,10 +1769,18 @@ pub(crate) fn archive_match_cover(
                         .bg(theme.accent)
                         .text_color(theme.on_accent)
                         .text_small()
+                        .cursor_pointer()
+                        .hover(|s| s.opacity(0.86))
+                        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(cx.listener(move |shell, _, window, cx| {
+                            cx.stop_propagation();
+                            shell.open_matched_entry(entry_id, window, cx);
+                        }))
                         .child(matched.hit.words().say()),
                 )
         }
         ThumbView::Pending => div()
+            .id(crate::elements::known_by("match-pending", entry_id))
             .size(px(front_side * 0.6))
             .rounded_md()
             .bg(theme.placeholder),

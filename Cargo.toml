@@ -69,7 +69,7 @@ default-members = [
 # trees never touch the main build. gpui and skwird's client are copies of
 # other projects' crates, built as dependencies, never linted or tested as
 # Skwir's own (their README.skwir.md).
-exclude = ["spikes", "vendor/zed", "vendor/skwird-protocol", "vendor/skwird-client"]
+exclude = ["spikes", "vendor/zed", "vendor/gpui-fast", "vendor/skwird-protocol", "vendor/skwird-client"]
 
 [workspace.package]
 version = "0.11.0"
@@ -356,6 +356,8 @@ strip = "debuginfo"
 # and its directory once its README.skwir.md says it may go: once its patches
 # are upstream, or for jpeg-decoder once zune-jpeg decodes at a reduced scale.
 [patch.crates-io]
+gpui-fast-apple = { path = "vendor/gpui-fast/apple" }
+gpui-fast-macos = { path = "vendor/gpui-fast/macos" }
 xdg-mime = { path = "vendor/xdg-mime" }
 syntect = { path = "vendor/syntect" }
 two-face = { path = "vendor/two-face" }

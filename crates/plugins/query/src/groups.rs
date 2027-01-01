@@ -130,6 +130,9 @@ fn by_folder() -> Keyer {
                 term: None,
                 tags: false,
                 short: short.map(Arc::from),
+                folder_path: Some(Arc::new(folder.to_path_buf())),
+                bucket: None,
+                in_bucket: false,
             }
         }),
         None => Arc::clone(&none),
@@ -203,6 +206,9 @@ fn by_name_in(collation: &'static skwir_core::collate::Collation) -> Keyer {
                     term: None,
                     tags: false,
                     short: None,
+                    folder_path: None,
+                    bucket: None,
+                    in_bucket: false,
                 })
             }
             Initial::Unheaded => made.get(initial, || {

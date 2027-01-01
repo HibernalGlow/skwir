@@ -580,6 +580,8 @@ struct SideRow {
     /// Another program writes it still (ADR-135): its pill after its name,
     /// as in the pane's column.
     writing: bool,
+    /// Reading progress recorded for this item (if opened before).
+    read_progress: Option<skwir_core::ReadProgress>,
 }
 
 /// What a screen reader hears of a row beside its name: what marks it, as
@@ -589,6 +591,7 @@ fn said(row: &SideRow) -> Option<String> {
         .writing
         .then(crate::views::entry::writing_said)
         .into_iter()
+        .chain(row.read_progress.map(crate::views::entry::read_progress_said))
         .chain((row.hidden || row.dimmed).then(crate::views::entry::hidden_said))
         .chain(crate::tags::said_words(&row.tags, row.rating))
         .collect();
@@ -732,6 +735,10 @@ fn side_column(
                                 .and_then(skwir_core::Value::as_u64),
                             vcs: skwir_core::vcs::State::of(e),
                             writing: crate::views::entry::writing(e),
+                            read_progress: path
+                                .as_ref()
+                                .map(|dir| dir.join(&e.name))
+                                .and_then(|p| this.app.read_progress.get(&p)),
                         })
                     })
                     .collect()
@@ -918,9 +925,21 @@ fn side_column(
                                     .text_ellipsis_middle(),
                                 row.label.clone(),
                             ))
-                            .children(row.writing.then(|| {
-                                crate::views::arriving::writing_pill(PillOn::Row, &theme)
-                            })),
+                            .children(
+                                row.writing
+                                    .then(|| {
+                                        crate::views::arriving::writing_pill(PillOn::Row, &theme)
+                                    })
+                                    .or_else(|| {
+                                        row.read_progress.map(|p| {
+                                            crate::views::arriving::read_progress_pill(
+                                                p,
+                                                PillOn::Row,
+                                                &theme,
+                                            )
+                                        })
+                                    }),
+                            ),
                     )
                     .when(!row.tags.is_empty(), |d| {
                         d.child(crate::tags::strip(
@@ -1545,6 +1564,7 @@ mod tests {
             rating: None,
             vcs: None,
             writing,
+            read_progress: None,
         };
         assert_eq!(said(&row(false, Vec::new())), None);
         assert_eq!(

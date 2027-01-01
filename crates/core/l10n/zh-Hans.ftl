@@ -3803,3 +3803,8 @@ remembered_forget_question = 要忘记 Skwir 为{ $what }保存的{ $opens ->
         [volume] 密码短语
        *[other] 密码
     }吗？
+# draft
+app_group_bucket = 按上级目录归组
+
+# draft
+app_group_bucket_description = 管理按文件夹分组时的上级目录大组：`action` 可为 add_and_fold（默认）、add、remove、toggle、fold 或 unfold，同时完整保留内部各小组自身的折叠状态

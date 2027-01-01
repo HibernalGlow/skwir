@@ -521,7 +521,11 @@ mod tests {
         use skwir_core::entry::{Entry, EntryId, EntryKind, Value, keys};
         use skwir_core::fields::{Matched, Part};
         let mut entry = Entry::new(EntryId::UNKNOWN, "vol01.tar", EntryKind::File);
-        archive_index::attach_matched_cover(&app, &mut entry, &archive_path, &hits, &cancel);
+        let (first, parts) = store.first_match("combo", &archive_path).unwrap().unwrap();
+        archive_index::mark_match(&mut entry, first.page_num, parts);
+        assert!(entry.metadata.value(keys::MATCHED_PICTURE).is_none());
+        assert_eq!(Matched::of(&entry.metadata).unwrap().part, 3);
+        archive_index::attach_matched_cover(&app, &mut entry, &first, parts, &cancel);
         let hit = Matched::of(&entry.metadata).unwrap();
         assert_eq!((hit.part, hit.parts, hit.kind), (3, 1, Part::Page));
         let Some(Value::List(picture)) = entry.metadata.value(keys::MATCHED_PICTURE) else {

@@ -660,6 +660,10 @@ pub trait OpenLocation: Send + Sync {
     /// by default: a watched location is current already.
     fn shown_again(&self) {}
 
+    /// An embedding host hides or restores this view without navigating.
+    /// A provider may stop speculative work while retaining its listing.
+    fn set_host_visible(&self, _visible: bool) {}
+
     /// The volume or server holding what it lists was let go of
     /// (`App::volumes_changed`, ADR-149): it lets go of what it holds
     /// open there (a folder's descriptor, which would keep a filesystem

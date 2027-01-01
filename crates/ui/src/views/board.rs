@@ -906,7 +906,16 @@ fn card_element(
                         ))
                         .children(
                             look.writing
-                                .then(|| crate::views::arriving::writing_pill(PillOn::Row, theme)),
+                                .then(|| crate::views::arriving::writing_pill(PillOn::Row, theme))
+                                .or_else(|| {
+                                    look.read_progress.map(|p| {
+                                        crate::views::arriving::read_progress_pill(
+                                            p,
+                                            PillOn::Row,
+                                            theme,
+                                        )
+                                    })
+                                }),
                         ),
                 )
                 // A strip of tags takes what its row leaves: under the

@@ -219,6 +219,8 @@ pub struct Look {
     /// Another program writes it still (ADR-135, `keys::WRITING`): a pill
     /// says so, its size growing as it comes.
     pub writing: bool,
+    /// Reading state recorded for this file, if it has been opened.
+    pub read_progress: Option<skwir_core::ReadProgress>,
 }
 
 impl Look {
@@ -329,6 +331,9 @@ impl Shell {
             plays: self.plays(&e.name, || pane.path_of(id)),
             vcs: skwir_core::vcs::State::of(e),
             writing: writing(e),
+            read_progress: pane
+                .path_of(id)
+                .and_then(|p| self.app.read_progress.get(&p)),
         })
     }
 }
@@ -458,6 +463,7 @@ fn expose(el: Stateful<Div>, look: &Look, seat: Seat) -> Stateful<Div> {
 fn said(look: &Look) -> Option<String> {
     let states = [
         look.writing.then(writing_said),
+        look.read_progress.map(read_progress_said),
         look.cut.then(|| {
             skwir_core::words!(
                 views_entry_cut = "cut",
@@ -514,6 +520,24 @@ pub fn writing_said() -> skwir_core::words::Words {
         note =
             "What a screen reader hears after a file's name: another program is still writing it."
     )
+}
+
+/// What a screen reader hears of the read-progress pill, among what marks it.
+pub fn read_progress_said(progress: skwir_core::ReadProgress) -> skwir_core::words::Words {
+    if let Some(total) = progress.page_count.filter(|&total| total > 1) {
+        let page = progress.page_index.saturating_add(1).min(total);
+        skwir_core::words!(
+            views_entry_read_progress = "read page { $page } of { $total }",
+            page = page,
+            total = total,
+            note = "What a screen reader hears after a file's name: how far through it has been read."
+        )
+    } else {
+        skwir_core::words!(
+            views_entry_read = "read",
+            note = "What a screen reader hears after a file's name: it has already been opened or read."
+        )
+    }
 }
 
 /// What a screen reader hears of the mark its repository's state puts on
@@ -619,6 +643,7 @@ mod tests {
             plays: None,
             vcs: None,
             writing: false,
+            read_progress: None,
         }
     }
 

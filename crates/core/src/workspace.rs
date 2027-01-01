@@ -1065,15 +1065,57 @@ pub enum FoldMode {
     UnfoldAll,
 }
 
+/// Portable snapshot of a pane's grouping and fold configuration (including
+/// parent-directory super-groups) for saving into or restoring from presets.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FoldSnapshot {
+    pub group_by: Option<crate::location::SortKey>,
+    pub folder_buckets: Vec<std::path::PathBuf>,
+    pub folded_buckets: Vec<std::path::PathBuf>,
+    pub folded_folders: Vec<std::path::PathBuf>,
+    pub folded_labels: Vec<String>,
+}
+
 /// The groups a pane folded, for the criterion it groups by then: kept
 /// while it groups by it, forgotten when it groups by another.
 #[derive(Debug, Default)]
 struct Folds {
     by: Option<crate::location::SortKey>,
     groups: crate::hashing::Set<FoldKey>,
+    /// Active parent-directory super-groups ("buckets") when grouped by Folder.
+    buckets: Vec<std::path::PathBuf>,
+    /// Folded parent-directory buckets, keyed by `os_path::as_compared`.
+    folded_buckets: crate::hashing::Set<std::path::PathBuf>,
+    /// Declarative folder paths to fold on arrival (e.g. restored from a preset),
+    /// keyed by `os_path::as_compared`.
+    pending_folded_folders: crate::hashing::Set<std::path::PathBuf>,
+    /// Original paths corresponding to `pending_folded_folders` for snapshots.
+    pending_folder_paths: Vec<std::path::PathBuf>,
+    /// Declarative group labels to fold on arrival for non-folder groupings.
+    pending_folded_labels: crate::hashing::Set<String>,
     /// Moved at each change: what the order and the views made of the
     /// folds is made again.
     version: u64,
+}
+
+fn path_under_bucket(folder: &std::path::Path, bucket: &std::path::Path) -> bool {
+    let f = crate::os_path::as_compared(folder);
+    let b = crate::os_path::as_compared(bucket);
+    f.starts_with(b.as_ref())
+}
+
+fn matching_bucket<'a>(
+    folder: &std::path::Path,
+    buckets: &'a [std::path::PathBuf],
+) -> Option<&'a std::path::PathBuf> {
+    buckets
+        .iter()
+        .filter(|b| path_under_bucket(folder, b))
+        .max_by_key(|b| b.components().count())
+}
+
+fn normalize_bucket_path(path: &std::path::Path) -> std::path::PathBuf {
+    path.components().collect()
 }
 
 /// The order shown and its groups with folded groups' entries left out,
@@ -4129,6 +4171,21 @@ impl Pane {
         self.searches_left.iter().map(|s| &s.kept.location)
     }
 
+    /// Discard speculative Back caches when a host hides this pane.
+    /// The caller drops the listings away from the window thread. The
+    /// current listing, selection, history and sort stay with the pane.
+    pub fn take_background_searches(&mut self) -> Vec<Kept> {
+        std::mem::take(&mut self.searches_left)
+            .into_iter()
+            .map(|mut search| {
+                if self.drawn == Some(search.kept.listing.id()) {
+                    self.keep_drawn(std::mem::take(&mut search.kept.listing));
+                }
+                search.kept
+            })
+            .collect()
+    }
+
     pub(crate) fn add_kept(
         &mut self,
         open: Arc<dyn OpenLocation>,
@@ -4378,15 +4435,28 @@ impl Pane {
         let spans = self.groups_of(&unfolded);
         let mut opened = false;
         for span in spans.iter() {
-            let key = fold_key(span.group.as_deref());
             let holds = || {
                 unfolded
                     .get(span.start..span.start + span.len)
                     .is_some_and(|entries| entries.iter().any(|id| asked.contains(id)))
             };
-            if self.folds.groups.contains(&key) && holds() {
-                self.folds.groups.remove(&key);
-                opened = true;
+            let in_folded_bucket = span
+                .group
+                .as_deref()
+                .and_then(|g| g.folder_path.as_deref())
+                .and_then(|folder| matching_bucket(folder, &self.folds.buckets))
+                .map(|b| crate::os_path::as_compared(b).into_owned())
+                .filter(|bk| self.folds.folded_buckets.contains(bk));
+            let span_folded = self.is_inner_span_folded(span.group.as_deref());
+            if (in_folded_bucket.is_some() || span_folded) && holds() {
+                if let Some(bk) = in_folded_bucket {
+                    self.folds.folded_buckets.remove(&bk);
+                    opened = true;
+                }
+                if span_folded {
+                    self.unfold_inner_group(span.group.as_deref());
+                    opened = true;
+                }
             }
         }
         if opened {
@@ -5801,6 +5871,39 @@ impl Pane {
     /// The order shown and its groups' spans, made together: a folded
     /// group's entries left out of the order (ADR-131, 2), its span kept
     /// with none of them (`len` 0) and its count; and the entries left out.
+    fn is_inner_span_folded(&self, group: Option<&crate::grouping::Group>) -> bool {
+        if self.folds.groups.contains(&fold_key(group)) {
+            return true;
+        }
+        let Some(g) = group else {
+            return false;
+        };
+        if let Some(folder) = g.folder_path.as_deref()
+            && self
+                .folds
+                .pending_folded_folders
+                .contains(crate::os_path::as_compared(folder).as_ref())
+        {
+            return true;
+        }
+        self.folds.pending_folded_labels.contains(g.label.as_ref())
+    }
+
+    fn unfold_inner_group(&mut self, group: Option<&crate::grouping::Group>) {
+        self.folds.groups.remove(&fold_key(group));
+        if let Some(g) = group {
+            if let Some(folder) = g.folder_path.as_deref() {
+                let cmp = crate::os_path::as_compared(folder).into_owned();
+                if self.folds.pending_folded_folders.remove(&cmp) {
+                    self.folds
+                        .pending_folder_paths
+                        .retain(|p| crate::os_path::as_compared(p).as_ref() != cmp.as_path());
+                }
+            }
+            self.folds.pending_folded_labels.remove(g.label.as_ref());
+        }
+    }
+
     fn shown_groups(
         &self,
     ) -> (
@@ -5827,25 +5930,126 @@ impl Pane {
         }
         let mut order = Vec::with_capacity(unfolded.len());
         let mut folded = crate::hashing::Set::default();
-        let shown: Arc<[crate::grouping::Span]> = spans
-            .iter()
-            .map(|span| {
-                let start = order.len();
-                let entries = &unfolded[span.start..span.start + span.len];
-                let fold = self.folds.groups.contains(&fold_key(span.group.as_deref()));
-                if fold {
-                    folded.extend(entries.iter().copied());
+        let use_buckets = !self.folds.buckets.is_empty()
+            && self.sort.group_key() == Some(crate::location::SortKey::Folder);
+        let shown: Arc<[crate::grouping::Span]> = if !use_buckets {
+            spans
+                .iter()
+                .map(|span| {
+                    let start = order.len();
+                    let entries = &unfolded[span.start..span.start + span.len];
+                    let fold = self.is_inner_span_folded(span.group.as_deref());
+                    if fold {
+                        folded.extend(entries.iter().copied());
+                    } else {
+                        order.extend_from_slice(entries);
+                    }
+                    crate::grouping::Span {
+                        start,
+                        len: if fold { 0 } else { span.len },
+                        count: span.count,
+                        group: span.group.clone(),
+                    }
+                })
+                .collect()
+        } else {
+            // Partition spans by longest-prefix matching bucket, preserving
+            // first-seen order of buckets and standalone spans.
+            enum Slot<'a> {
+                Standalone(&'a crate::grouping::Span),
+                Bucket(usize),
+            }
+            let mut slots: Vec<Slot<'_>> = Vec::with_capacity(spans.len());
+            let mut bucket_index: Vec<(
+                std::path::PathBuf,
+                std::path::PathBuf,
+                Vec<&crate::grouping::Span>,
+            )> = Vec::new();
+            for span in spans.iter() {
+                let matched = span
+                    .group
+                    .as_deref()
+                    .and_then(|g| g.folder_path.as_deref())
+                    .and_then(|folder| matching_bucket(folder, &self.folds.buckets));
+                if let Some(bucket_path) = matched {
+                    let cmp = crate::os_path::as_compared(bucket_path).into_owned();
+                    if let Some(idx) = bucket_index.iter().position(|(k, _, _)| *k == cmp) {
+                        bucket_index[idx].2.push(span);
+                    } else {
+                        let idx = bucket_index.len();
+                        bucket_index.push((cmp, bucket_path.clone(), vec![span]));
+                        slots.push(Slot::Bucket(idx));
+                    }
                 } else {
-                    order.extend_from_slice(entries);
+                    slots.push(Slot::Standalone(span));
                 }
-                crate::grouping::Span {
-                    start,
-                    len: if fold { 0 } else { span.len },
-                    count: span.count,
-                    group: span.group.clone(),
+            }
+            let mut out = Vec::with_capacity(spans.len() + bucket_index.len());
+            for slot in slots {
+                match slot {
+                    Slot::Standalone(span) => {
+                        let start = order.len();
+                        let entries = &unfolded[span.start..span.start + span.len];
+                        let fold = self.is_inner_span_folded(span.group.as_deref());
+                        if fold {
+                            folded.extend(entries.iter().copied());
+                        } else {
+                            order.extend_from_slice(entries);
+                        }
+                        out.push(crate::grouping::Span {
+                            start,
+                            len: if fold { 0 } else { span.len },
+                            count: span.count,
+                            group: span.group.clone(),
+                        });
+                    }
+                    Slot::Bucket(idx) => {
+                        let (ref cmp, ref bucket_path, ref members) = bucket_index[idx];
+                        let total_count: usize = members.iter().map(|s| s.count).sum();
+                        let bucket_folded = self.folds.folded_buckets.contains(cmp);
+                        let bucket_group = Arc::new(crate::grouping::Group::for_bucket(
+                            bucket_path.clone(),
+                            bucket_folded,
+                            members.len(),
+                        ));
+                        out.push(crate::grouping::Span {
+                            start: order.len(),
+                            len: 0,
+                            count: total_count,
+                            group: Some(bucket_group),
+                        });
+                        if bucket_folded {
+                            for child in members {
+                                let entries = &unfolded[child.start..child.start + child.len];
+                                folded.extend(entries.iter().copied());
+                            }
+                        } else {
+                            for child in members {
+                                let start = order.len();
+                                let entries = &unfolded[child.start..child.start + child.len];
+                                let fold = self.is_inner_span_folded(child.group.as_deref());
+                                if fold {
+                                    folded.extend(entries.iter().copied());
+                                } else {
+                                    order.extend_from_slice(entries);
+                                }
+                                let nested = child
+                                    .group
+                                    .as_deref()
+                                    .map(|g| Arc::new(g.nested_in_bucket()));
+                                out.push(crate::grouping::Span {
+                                    start,
+                                    len: if fold { 0 } else { child.len },
+                                    count: child.count,
+                                    group: nested,
+                                });
+                            }
+                        }
+                    }
                 }
-            })
-            .collect();
+            }
+            out.into()
+        };
         let order: Arc<[EntryId]> = order.into();
         let folded = Arc::new(folded);
         *cache = Some(FoldCache {
@@ -5859,10 +6063,17 @@ impl Pane {
         (order, shown, folded)
     }
 
-    /// Whether any group of the criterion the pane groups by is folded,
-    /// under a view that draws the folded group's heading.
+    fn has_any_fold_state(&self) -> bool {
+        !self.folds.groups.is_empty()
+            || !self.folds.buckets.is_empty()
+            || !self.folds.pending_folded_folders.is_empty()
+            || !self.folds.pending_folded_labels.is_empty()
+    }
+
+    /// Whether any group of the criterion the pane groups by is folded
+    /// (or bucketed), under a view that draws the folded group's heading.
     fn any_folded(&self) -> bool {
-        self.folds_drawn && !self.folds.groups.is_empty() && self.folds.by == self.sort.group_key()
+        self.folds_drawn && self.has_any_fold_state() && self.folds.by == self.sort.group_key()
     }
 
     /// Whether the view shown draws its groups' headings, so that a fold
@@ -5874,9 +6085,9 @@ impl Pane {
         if self.folds_drawn == drawn {
             return false;
         }
-        let folded = !self.folds.groups.is_empty();
+        let active = self.has_any_fold_state();
         self.folds_drawn = drawn;
-        if !folded {
+        if !active {
             return false;
         }
         self.folds.version += 1;
@@ -5898,6 +6109,225 @@ impl Pane {
         self.found_order(self.flat_order())
     }
 
+    /// Add a parent-directory super-group ("bucket") without destroying inner
+    /// sub-groups' individual fold state. Optionally folds the bucket immediately.
+    pub fn add_folder_bucket(&mut self, path: &std::path::Path, fold: bool) -> bool {
+        let by = self.sort.group_key();
+        if by != Some(crate::location::SortKey::Folder) {
+            return false;
+        }
+        if self.folds.by != by {
+            self.folds = Folds {
+                by,
+                version: self.folds.version,
+                ..Folds::default()
+            };
+        }
+        let normalized = normalize_bucket_path(path);
+        let cmp = crate::os_path::as_compared(&normalized).into_owned();
+        let mut changed = false;
+        if !self
+            .folds
+            .buckets
+            .iter()
+            .any(|b| crate::os_path::as_compared(b).as_ref() == cmp.as_path())
+        {
+            self.folds.buckets.push(normalized);
+            changed = true;
+        }
+        if fold && self.folds.folded_buckets.insert(cmp) {
+            changed = true;
+        }
+        if changed {
+            self.folds.version += 1;
+            self.retain_shown();
+        }
+        changed
+    }
+
+    /// Remove a parent-directory super-group, restoring its child sub-groups
+    /// to top-level while preserving each child's own fold state.
+    pub fn remove_folder_bucket(&mut self, path: &std::path::Path) -> bool {
+        let normalized = normalize_bucket_path(path);
+        let cmp = crate::os_path::as_compared(&normalized).into_owned();
+        let before_len = self.folds.buckets.len();
+        self.folds
+            .buckets
+            .retain(|b| crate::os_path::as_compared(b).as_ref() != cmp.as_path());
+        let removed_fold = self.folds.folded_buckets.remove(&cmp);
+        let changed = self.folds.buckets.len() != before_len || removed_fold;
+        if changed {
+            self.folds.version += 1;
+            self.retain_shown();
+        }
+        changed
+    }
+
+    /// Toggle or set fold state of an existing parent-directory bucket.
+    pub fn set_bucket_fold(&mut self, path: &std::path::Path, mode: FoldMode) -> bool {
+        let normalized = normalize_bucket_path(path);
+        let cmp = crate::os_path::as_compared(&normalized).into_owned();
+        if !self
+            .folds
+            .buckets
+            .iter()
+            .any(|b| crate::os_path::as_compared(b).as_ref() == cmp.as_path())
+        {
+            return false;
+        }
+        let changed = match mode {
+            FoldMode::Fold => self.folds.folded_buckets.insert(cmp),
+            FoldMode::Unfold => self.folds.folded_buckets.remove(&cmp),
+            FoldMode::Toggle => {
+                if !self.folds.folded_buckets.remove(&cmp) {
+                    self.folds.folded_buckets.insert(cmp);
+                }
+                true
+            }
+            FoldMode::UnfoldAll => {
+                let had = !self.folds.folded_buckets.is_empty()
+                    || !self.folds.groups.is_empty()
+                    || !self.folds.pending_folded_folders.is_empty()
+                    || !self.folds.pending_folded_labels.is_empty();
+                self.folds.folded_buckets.clear();
+                self.folds.groups.clear();
+                self.folds.pending_folded_folders.clear();
+                self.folds.pending_folder_paths.clear();
+                self.folds.pending_folded_labels.clear();
+                had
+            }
+            FoldMode::FoldOthers => false,
+        };
+        if changed {
+            self.folds.version += 1;
+            self.retain_shown();
+        }
+        changed
+    }
+
+    /// Active parent-directory buckets on this pane.
+    pub fn folder_buckets(&self) -> &[std::path::PathBuf] {
+        &self.folds.buckets
+    }
+
+    /// Capture the pane's current grouping, parent-directory buckets, and folded
+    /// groups as a portable snapshot for saving into a search preset.
+    pub fn fold_snapshot(&self) -> FoldSnapshot {
+        let group_by = self.sort.group_key();
+        if self.folds.by != group_by {
+            return FoldSnapshot {
+                group_by,
+                ..FoldSnapshot::default()
+            };
+        }
+        let folder_buckets = self.folds.buckets.clone();
+        let folded_buckets: Vec<std::path::PathBuf> = self
+            .folds
+            .buckets
+            .iter()
+            .filter(|b| {
+                self.folds
+                    .folded_buckets
+                    .contains(crate::os_path::as_compared(b).as_ref())
+            })
+            .cloned()
+            .collect();
+        let mut folded_folders: Vec<std::path::PathBuf> = Vec::new();
+        let mut seen_folders = crate::hashing::Set::<std::path::PathBuf>::default();
+        let mut folded_labels: Vec<String> = Vec::new();
+        let mut seen_labels = crate::hashing::Set::<String>::default();
+
+        let unfolded = self.found_order(self.flat_order());
+        let raw_spans = self.groups_of(&unfolded);
+        for span in raw_spans.iter() {
+            if !self.is_inner_span_folded(span.group.as_deref()) {
+                continue;
+            }
+            if let Some(g) = span.group.as_deref() {
+                if let Some(folder) = g.folder_path.as_deref() {
+                    let cmp = crate::os_path::as_compared(folder).into_owned();
+                    if seen_folders.insert(cmp) {
+                        folded_folders.push(folder.clone());
+                    }
+                } else if seen_labels.insert(g.label.to_string()) {
+                    folded_labels.push(g.label.to_string());
+                }
+            }
+        }
+        for p in &self.folds.pending_folder_paths {
+            let cmp = crate::os_path::as_compared(p).into_owned();
+            if seen_folders.insert(cmp) {
+                folded_folders.push(p.clone());
+            }
+        }
+        for lbl in &self.folds.pending_folded_labels {
+            if seen_labels.insert(lbl.clone()) {
+                folded_labels.push(lbl.clone());
+            }
+        }
+        FoldSnapshot {
+            group_by,
+            folder_buckets,
+            folded_buckets,
+            folded_folders,
+            folded_labels,
+        }
+    }
+
+    /// Apply a saved fold snapshot to this pane (declarative: streaming results
+    /// matching these buckets/groups stay folded as they arrive).
+    pub fn apply_fold_snapshot(&mut self, snapshot: &FoldSnapshot) -> bool {
+        let target_by = snapshot.group_by.or_else(|| self.sort.group_key());
+        let Some(by) = target_by else {
+            return false;
+        };
+        if self.sort.group_key() != Some(by) {
+            self.sort.group = crate::grouping::GroupBy::Key(by);
+            self.sort.group_ascending = by.starts_ascending();
+        }
+        let mut buckets: Vec<std::path::PathBuf> = Vec::new();
+        let mut seen_b = crate::hashing::Set::<std::path::PathBuf>::default();
+        for b in &snapshot.folder_buckets {
+            let norm = normalize_bucket_path(b);
+            let cmp = crate::os_path::as_compared(&norm).into_owned();
+            if seen_b.insert(cmp) {
+                buckets.push(norm);
+            }
+        }
+        let mut folded_buckets = crate::hashing::Set::<std::path::PathBuf>::default();
+        for fb in &snapshot.folded_buckets {
+            let norm = normalize_bucket_path(fb);
+            let cmp = crate::os_path::as_compared(&norm).into_owned();
+            if seen_b.insert(cmp.clone()) {
+                buckets.push(norm);
+            }
+            folded_buckets.insert(cmp);
+        }
+        let mut pending_folded_folders = crate::hashing::Set::<std::path::PathBuf>::default();
+        let mut pending_folder_paths: Vec<std::path::PathBuf> = Vec::new();
+        for f in &snapshot.folded_folders {
+            let norm = normalize_bucket_path(f);
+            let cmp = crate::os_path::as_compared(&norm).into_owned();
+            if pending_folded_folders.insert(cmp) {
+                pending_folder_paths.push(norm);
+            }
+        }
+        let pending_folded_labels: crate::hashing::Set<String> =
+            snapshot.folded_labels.iter().cloned().collect();
+        self.folds = Folds {
+            by: Some(by),
+            groups: crate::hashing::Set::default(),
+            buckets,
+            folded_buckets,
+            pending_folded_folders,
+            pending_folder_paths,
+            pending_folded_labels,
+            version: self.folds.version + 1,
+        };
+        self.retain_shown();
+        true
+    }
+
     /// Fold or open the pane's groups as `mode` says, group `group` of
     /// those it shows (`groups`) for those that name one: whether anything
     /// changed. What was selected in a group folded is no longer.
@@ -5907,8 +6337,11 @@ impl Pane {
             return false;
         }
         if self.folds.by != by {
-            self.folds.by = by;
-            self.folds.groups.clear();
+            self.folds = Folds {
+                by,
+                version: self.folds.version,
+                ..Folds::default()
+            };
         }
         let spans = self.groups();
         // Without one, the cursor's: the group whose span holds it.
@@ -5919,36 +6352,103 @@ impl Pane {
                 .partition_point(|span| span.start <= at)
                 .checked_sub(1)
         });
-        let key = group
-            .and_then(|n| spans.get(n))
-            .map(|span| fold_key(span.group.as_deref()));
-        let before = self.folds.groups.clone();
-        let groups = &mut self.folds.groups;
+        let target_span = group.and_then(|n| spans.get(n));
+        // If the target span is a parent-directory bucket, operate on the bucket
+        // without disturbing its child sub-groups' individual fold states.
+        if let Some(span) = target_span
+            && let Some(g) = span.group.as_deref()
+            && g.bucket.is_some()
+            && let Some(bucket_path) = g.folder_path.as_deref()
+        {
+            if matches!(mode, FoldMode::FoldOthers) {
+                let target_cmp = crate::os_path::as_compared(bucket_path).into_owned();
+                self.folds.folded_buckets.clear();
+                self.folds.groups.clear();
+                self.folds.pending_folded_folders.clear();
+                self.folds.pending_folder_paths.clear();
+                self.folds.pending_folded_labels.clear();
+                for s in spans.iter() {
+                    if let Some(sg) = s.group.as_deref() {
+                        if sg.bucket.is_some() {
+                            if let Some(bp) = sg.folder_path.as_deref() {
+                                let cmp = crate::os_path::as_compared(bp).into_owned();
+                                if cmp != target_cmp {
+                                    self.folds.folded_buckets.insert(cmp);
+                                }
+                            }
+                        } else if !sg.in_bucket {
+                            self.folds.groups.insert(fold_key(Some(sg)));
+                        }
+                    }
+                }
+                self.folds.version += 1;
+                self.retain_shown();
+                return true;
+            }
+            return self.set_bucket_fold(bucket_path, mode);
+        }
+        let key = target_span.map(|span| fold_key(span.group.as_deref()));
+        let target_group = target_span.and_then(|span| span.group.clone());
+        let before_groups = self.folds.groups.clone();
+        let before_buckets = self.folds.folded_buckets.clone();
+        let before_pf = self.folds.pending_folded_folders.clone();
+        let before_pl = self.folds.pending_folded_labels.clone();
         match (mode, key) {
-            (FoldMode::UnfoldAll, _) => groups.clear(),
+            (FoldMode::UnfoldAll, _) => {
+                self.folds.groups.clear();
+                self.folds.folded_buckets.clear();
+                self.folds.pending_folded_folders.clear();
+                self.folds.pending_folder_paths.clear();
+                self.folds.pending_folded_labels.clear();
+            }
             (FoldMode::FoldOthers, Some(key)) => {
-                groups.clear();
-                groups.extend(
-                    spans
-                        .iter()
-                        .map(|span| fold_key(span.group.as_deref()))
-                        .filter(|other| *other != key),
-                );
+                self.folds.groups.clear();
+                self.folds.pending_folded_folders.clear();
+                self.folds.pending_folder_paths.clear();
+                self.folds.pending_folded_labels.clear();
+                let keep_bucket = target_group
+                    .as_deref()
+                    .and_then(|g| g.folder_path.as_deref())
+                    .and_then(|f| matching_bucket(f, &self.folds.buckets))
+                    .map(|b| crate::os_path::as_compared(b).into_owned());
+                self.folds.folded_buckets.clear();
+                for s in spans.iter() {
+                    if let Some(sg) = s.group.as_deref()
+                        && sg.bucket.is_some()
+                        && let Some(bp) = sg.folder_path.as_deref()
+                    {
+                        let cmp = crate::os_path::as_compared(bp).into_owned();
+                        if keep_bucket.as_ref() != Some(&cmp) {
+                            self.folds.folded_buckets.insert(cmp);
+                        }
+                    } else {
+                        let other = fold_key(s.group.as_deref());
+                        if other != key {
+                            self.folds.groups.insert(other);
+                        }
+                    }
+                }
             }
             (FoldMode::Fold, Some(key)) => {
-                groups.insert(key);
+                self.folds.groups.insert(key);
             }
-            (FoldMode::Unfold, Some(key)) => {
-                groups.remove(&key);
+            (FoldMode::Unfold, Some(_)) => {
+                self.unfold_inner_group(target_group.as_deref());
             }
             (FoldMode::Toggle, Some(key)) => {
-                if !groups.remove(&key) {
-                    groups.insert(key);
+                if self.is_inner_span_folded(target_group.as_deref()) {
+                    self.unfold_inner_group(target_group.as_deref());
+                } else {
+                    self.folds.groups.insert(key);
                 }
             }
             (_, None) => {}
         }
-        if self.folds.groups == before {
+        if self.folds.groups == before_groups
+            && self.folds.folded_buckets == before_buckets
+            && self.folds.pending_folded_folders == before_pf
+            && self.folds.pending_folded_labels == before_pl
+        {
             return false;
         }
         self.folds.version += 1;
@@ -6319,7 +6819,15 @@ impl Pane {
 
     /// Whether group `group` of those the pane shows is folded.
     pub fn is_folded(&self, group: Option<&crate::grouping::Group>) -> bool {
-        self.any_folded() && self.folds.groups.contains(&fold_key(group))
+        if !self.any_folded() {
+            return false;
+        }
+        if let Some(g) = group
+            && let Some(bucket) = &g.bucket
+        {
+            return bucket.folded;
+        }
+        self.is_inner_span_folded(group)
     }
 
     /// The entries the filter keeps, in the order sorted.

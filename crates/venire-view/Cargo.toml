@@ -11,8 +11,7 @@ crate-type = ["cdylib"]
 [dependencies]
 anyhow = "1"
 crossbeam-channel = "0.5"
-gpui = { path = "../../vendor/zed/crates/gpui" }
-gpui_platform = { path = "../../vendor/zed/crates/gpui_platform", features = ["font-kit", "runtime_shaders"] }
+gpui.workspace = true
 raw-window-handle = "0.6"
 serde_json = "1"
 skwir = { path = "../skwir", default-features = false }
@@ -22,6 +21,9 @@ skwir-ui = { path = "../ui" }
 toml = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+gpui_platform_macos = { package = "gpui-fast-macos", version = "0.1.25", default-features = false, features = ["font-kit", "runtime_shaders"] }
 
 [dev-dependencies]
 tempfile = "3.13"

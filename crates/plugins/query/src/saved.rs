@@ -16,6 +16,39 @@ use skwir_core::os_path::PathArg;
 use skwir_core::words;
 use skwir_core::words::{Name, Words};
 
+/// Portable grouping and fold configuration saved with a search or preset.
+#[derive(
+    Debug, Clone, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema, PartialEq, Eq,
+)]
+pub struct SavedFolds {
+    /// Grouping criterion to restore (e.g. `folder`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_by: Option<skwir_core::location::SortKey>,
+    /// Parent-directory super-groups ("buckets"): relative to the search root
+    /// with `/` separators when portable, or normalized absolute paths.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub folder_buckets: Vec<String>,
+    /// Folded parent-directory super-groups.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub folded_buckets: Vec<String>,
+    /// Folded individual folder groups.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub folded_folders: Vec<String>,
+    /// Folded non-folder group labels.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub folded_labels: Vec<String>,
+}
+
+impl SavedFolds {
+    pub fn is_empty(&self) -> bool {
+        self.group_by.is_none()
+            && self.folder_buckets.is_empty()
+            && self.folded_buckets.is_empty()
+            && self.folded_folders.is_empty()
+            && self.folded_labels.is_empty()
+    }
+}
+
 /// One saved search or saved place, as stored under `query.saved`.
 #[derive(
     Debug, Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema, PartialEq, Eq,
@@ -33,6 +66,13 @@ pub struct SavedQuery {
     /// Folder-agnostic search preset: applied to whichever folder is active.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub preset: bool,
+    /// Saved grouping and fold configuration (including parent-directory buckets).
+    #[serde(default, skip_serializing_if = "SavedFolds::is_empty")]
+    pub folds: SavedFolds,
+    /// When true on a preset, normal search applies this preset's fold
+    /// configuration by default.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub default_on_search: bool,
 }
 
 impl SavedQuery {
@@ -121,9 +161,7 @@ impl From<KeyArg> for Key {
     fn from(arg: KeyArg) -> Self {
         match arg {
             KeyArg::Kept {
-                expr,
-                preset: true,
-                ..
+                expr, preset: true, ..
             } => Key::preset(expr),
             KeyArg::Kept {
                 expr,
@@ -164,6 +202,8 @@ pub enum Edit {
         name: String,
         key: Key,
         before: Option<Key>,
+        folds: SavedFolds,
+        default_on_search: bool,
     },
     Remove {
         key: Key,
@@ -181,6 +221,17 @@ pub enum Edit {
         key: Key,
         to: String,
     },
+    /// Update the saved grouping and fold configuration of an existing entry.
+    UpdateFolds {
+        key: Key,
+        folds: SavedFolds,
+    },
+    /// Mark or clear an entry as the default fold preset for normal searches.
+    SetDefault {
+        key: Key,
+        enable: bool,
+        previous: Option<Key>,
+    },
 }
 
 impl Edit {
@@ -191,7 +242,9 @@ impl Edit {
             | Edit::Remove { key }
             | Edit::Rename { key, .. }
             | Edit::Move { key, .. }
-            | Edit::Change { key, .. } => key,
+            | Edit::Change { key, .. }
+            | Edit::UpdateFolds { key, .. }
+            | Edit::SetDefault { key, .. } => key,
         }
     }
 
@@ -210,15 +263,28 @@ impl Edit {
             list.insert(at, entry);
         };
         Ok(match self {
-            Edit::Add { name, key, before } => {
+            Edit::Add {
+                name,
+                key,
+                before,
+                folds,
+                default_on_search,
+            } => {
                 if find(list, key).is_some() {
                     return Ok(None);
+                }
+                if *default_on_search {
+                    for s in list.iter_mut() {
+                        s.default_on_search = false;
+                    }
                 }
                 let entry = SavedQuery {
                     name: name.clone(),
                     expr: key.expr.clone(),
                     at: key.at.clone(),
                     preset: key.preset,
+                    folds: folds.clone(),
+                    default_on_search: *default_on_search,
                 };
                 insert(list, entry, before);
                 Some(Edit::Remove { key: key.clone() })
@@ -233,6 +299,8 @@ impl Edit {
                     key: removed.key(),
                     name: removed.name,
                     before,
+                    folds: removed.folds,
+                    default_on_search: removed.default_on_search,
                 })
             }
             Edit::Rename { key, name } => {
@@ -304,6 +372,61 @@ impl Edit {
                     to: key.expr.clone(),
                 })
             }
+            Edit::UpdateFolds { key, folds } => {
+                let Some(entry) = list.iter_mut().find(|s| s.key() == *key) else {
+                    return Ok(None);
+                };
+                if entry.folds == *folds {
+                    return Ok(None);
+                }
+                let old = std::mem::replace(&mut entry.folds, folds.clone());
+                Some(Edit::UpdateFolds {
+                    key: key.clone(),
+                    folds: old,
+                })
+            }
+            Edit::SetDefault {
+                key,
+                enable,
+                previous,
+            } => {
+                let Some(idx) = find(list, key) else {
+                    return Ok(None);
+                };
+                if list[idx].default_on_search == *enable {
+                    return Ok(None);
+                }
+                let prev_default = if *enable {
+                    list.iter()
+                        .find(|s| s.default_on_search && s.key() != *key)
+                        .map(SavedQuery::key)
+                } else {
+                    None
+                };
+                if *enable {
+                    for s in list.iter_mut() {
+                        s.default_on_search = false;
+                    }
+                    list[idx].default_on_search = true;
+                    Some(Edit::SetDefault {
+                        key: key.clone(),
+                        enable: false,
+                        previous: prev_default,
+                    })
+                } else {
+                    list[idx].default_on_search = false;
+                    if let Some(prev_key) = previous
+                        && let Some(prev_entry) = list.iter_mut().find(|s| s.key() == *prev_key)
+                    {
+                        prev_entry.default_on_search = true;
+                    }
+                    Some(Edit::SetDefault {
+                        key: key.clone(),
+                        enable: true,
+                        previous: None,
+                    })
+                }
+            }
         })
     }
 }
@@ -320,6 +443,8 @@ mod tests {
                 expr: (*e).to_owned(),
                 at: None,
                 preset: false,
+                folds: SavedFolds::default(),
+                default_on_search: false,
             })
             .collect()
     }
@@ -355,6 +480,8 @@ mod tests {
             name: "new".into(),
             key: expr.into(),
             before: before.map(Into::into),
+            folds: SavedFolds::default(),
+            default_on_search: false,
         };
         assert_eq!(
             exprs(&round_trip(&["a", "b"], &add("c", None))),
@@ -412,6 +539,8 @@ mod tests {
                 name: "again".into(),
                 key: "a".into(),
                 before: None,
+                folds: SavedFolds::default(),
+                default_on_search: false,
             },
             Edit::Remove { key: "x".into() },
             Edit::Rename {
@@ -448,6 +577,8 @@ mod tests {
             name: "PDF Preset".into(),
             key: Key::preset("ext:pdf".into()),
             before: None,
+            folds: SavedFolds::default(),
+            default_on_search: false,
         };
         let undo_add = add.apply(&mut l).unwrap().expect("added alongside search");
         assert_eq!(l.len(), 2);

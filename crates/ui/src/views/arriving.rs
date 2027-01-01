@@ -151,6 +151,62 @@ pub fn writing_pill(on: PillOn, theme: &Theme) -> Div {
     )
 }
 
+/// The pill of a file that has already been opened or partially read.
+pub fn read_progress_pill(progress: skwir_core::ReadProgress, on: PillOn, theme: &Theme) -> Div {
+    let label = match progress.page_count.filter(|&total| total > 1) {
+        Some(total) => format!("{}/{}", progress.page_index.saturating_add(1).min(total), total),
+        None => words!(
+            views_read = "read",
+            note = "On a pill beside a file that has already been opened or read."
+        )
+        .say(),
+    };
+    if progress.is_finished() {
+        shape()
+            .bg(theme.accent)
+            .text_color(theme.on_accent)
+            .child(label)
+    } else {
+        outlined(on, theme).child(label)
+    }
+}
+
+/// Clickable pill for an archive's tag-matching inner pages (ADR-178): a single
+/// click opens only the matching subset without altering selection or opening
+/// the full archive.
+pub fn matched_pill(
+    id: skwir_core::EntryId,
+    hit: skwir_core::fields::Matched,
+    _on: PillOn,
+    theme: &Theme,
+    cx: &mut Context<Shell>,
+) -> Stateful<Div> {
+    let tip_text = words!(
+        views_matched_open_subset = "Click to view only matching pages",
+        note = "Tooltip on a clickable pill or badge showing how many pages inside an archive match the active search filter."
+    )
+    .say();
+    div()
+        .id(crate::elements::known_by("match-pill", id))
+        .flex_none()
+        .px(px(5.))
+        .py(px(1.))
+        .rounded_sm()
+        .bg(theme.accent)
+        .text_color(theme.on_accent)
+        .text_small()
+        .whitespace_nowrap()
+        .cursor_pointer()
+        .hover(|s| s.opacity(0.86))
+        .tooltip(move |_, cx| crate::toolbar::tooltip(tip_text.clone().into(), cx))
+        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_click(cx.listener(move |shell, _, window, cx| {
+            cx.stop_propagation();
+            shell.open_matched_entry(id, window, cx);
+        }))
+        .child(hit.words().say())
+}
+
 /// The tint behind it, from its start to how far it has come, stopping
 /// `SHORT` before its end: laid under what it draws, as the highlight of a
 /// line found is (`highlight`).
@@ -317,6 +373,7 @@ impl Shell {
             plays: None,
             vcs: None,
             writing: false,
+            read_progress: None,
         }
     }
 }

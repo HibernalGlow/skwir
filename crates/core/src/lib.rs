@@ -83,6 +83,7 @@ pub mod playing;
 pub mod plugin;
 pub mod preview;
 pub mod print;
+pub mod read_progress;
 pub mod reference;
 pub mod registry;
 pub mod remembered;
@@ -128,6 +129,7 @@ pub use location::{
     Verb, Verbs,
 };
 pub use op::{Operation, Plan};
+pub use read_progress::ReadProgress;
 
 /// The application id, from the project's domain (skwir.org): the window's
 /// `app_id` and X11 class, the desktop entry's name (`org.skwir.skwir.desktop`),

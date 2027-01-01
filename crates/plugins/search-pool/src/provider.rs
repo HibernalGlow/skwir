@@ -89,11 +89,8 @@ impl Sent {
     }
 }
 
-#[derive(Default)]
-struct Relisting {
-    running: bool,
-    again: bool,
-}
+mod visibility;
+use visibility::Relisting;
 
 pub struct Open {
     location: Location,
@@ -125,81 +122,70 @@ fn entry_at(path: &Path) -> Option<Entry> {
 
 impl Open {
     fn relist_soon(&self) {
-        {
-            let mut r = self.relisting.lock();
-            if r.running {
-                r.again = true;
-                return;
-            }
-            r.running = true;
+        if self.relisting.lock().request() {
+            self.schedule_listing();
         }
+    }
+
+    fn schedule_listing(&self) {
         let Some(me) = self.me.upgrade() else { return };
         self.ctx.scheduler.spawn(
             Priority::Visible,
             "search_pool.list",
             self.ctx.cancel.child(),
-            move || {
-                struct Ended<'a>(&'a Open);
-                impl Drop for Ended<'_> {
-                    fn drop(&mut self) {
-                        self.0.relisting.lock().running = false;
-                    }
-                }
-                let _ended = Ended(&me);
-                loop {
-                    me.relist();
-                    let mut r = me.relisting.lock();
-                    if !r.again || me.ctx.cancel.is_cancelled() {
-                        return;
-                    }
-                    r.again = false;
-                }
+            move || loop {
+                let next = me.relisting.lock().next(&me.ctx.cancel);
+                let Some(cancel) = next else { return };
+                me.relist(&cancel);
             },
         );
     }
 
-    fn relist(&self) {
+    fn relist(&self, cancel: &CancelToken) {
         let Ok(paths) = self.pools.store.preset_paths(&self.preset_id) else {
             return;
         };
-        if self.ctx.cancel.is_cancelled() {
+        if cancel.is_cancelled() {
             return;
         }
-        let hits_map = self
-            .pools
-            .store
-            .preset_archive_hits(&self.preset_id)
-            .unwrap_or_default();
-        let app = self.pools.app.upgrade();
         let reading = Reading::begin(&self.sent, |s| &mut s.newest, &self.tickets);
         let known: HashSet<PathBuf> = self.sent.lock().files.values().cloned().collect();
         let wanted: HashSet<&PathBuf> = paths.iter().collect();
 
+        let mut matches = None;
         let mut new_files: Vec<(PathBuf, Entry, u64)> = Vec::new();
         let mut missing: Vec<PathBuf> = Vec::new();
         for path in paths.iter().filter(|p| !known.contains(*p)) {
+            if cancel.is_cancelled() {
+                return;
+            }
             let ticket = self.tickets.take();
             match entry_at(path) {
                 Some(mut entry) => {
-                    if let (Some(app), Some(hits)) = (app.as_deref(), hits_map.get(path)) {
-                        archive_index::attach_matched_cover(
-                            app,
-                            &mut entry,
-                            path,
-                            hits,
-                            &self.ctx.cancel,
-                        );
+                    if archive_index::is_archive_path(path) {
+                        let summaries = matches.get_or_insert_with(|| {
+                            self.pools.store.listed_matches(&self.preset_id).unwrap_or_default()
+                        });
+                        if let Some(&(page, parts)) = summaries.get(path) {
+                            archive_index::mark_match(&mut entry, page, parts);
+                        }
                     }
                     new_files.push((path.clone(), entry, ticket));
                 }
                 None => missing.push(path.clone()),
             }
         }
+        if cancel.is_cancelled() {
+            return;
+        }
         if !missing.is_empty() {
             let _ = self.pools.store.prune_paths(&self.preset_id, &missing);
         }
 
         let mut sent = self.sent.lock();
+        if cancel.is_cancelled() {
+            return;
+        }
         let removed: Vec<EntryId> = sent
             .files
             .iter()
@@ -257,28 +243,32 @@ impl Open {
         }
     }
 
-    fn apply(&self, read: Read, asked: &HashMap<EntryId, &Path>) {
-        let app = self.pools.app.upgrade();
+    fn apply(&self, mut read: Read, asked: &HashMap<EntryId, &Path>) {
+        // path_of() is also called by the UI. Never hold sent while
+        // consulting SQLite or extracting a page from an archive.
+        if let Some(app) = self.pools.app.upgrade() {
+            for (entry, _) in &mut read.found {
+                if self.ctx.cancel.is_cancelled() {
+                    return;
+                }
+                if let Some(path) = asked.get(&entry.id).copied()
+                    && archive_index::is_archive_path(path)
+                    && let Ok(Some((first, parts))) =
+                        self.pools.store.first_match(&self.preset_id, path)
+                {
+                    archive_index::attach_matched_cover(
+                        &app, entry, &first, parts, &self.ctx.cancel,
+                    );
+                }
+            }
+        }
         let mut sent = self.sent.lock();
         let updated: Vec<Entry> = read
             .found
             .into_iter()
-            .filter_map(|(mut e, ticket)| {
-                let path = asked.get(&e.id).copied();
-                if !sent.stands(e.id, path, ticket) {
-                    return None;
-                }
-                if let (Some(app), Some(path)) = (app.as_deref(), path)
-                    && archive_index::is_archive_path(path)
-                    && let Ok(hits) = self
-                        .pools
-                        .store
-                        .preset_archive_hits_for(&self.preset_id, path)
-                    && !hits.is_empty()
-                {
-                    archive_index::attach_matched_cover(app, &mut e, path, &hits, &self.ctx.cancel);
-                }
-                Some(e)
+            .filter_map(|(e, ticket)| {
+                sent.stands(e.id, asked.get(&e.id).copied(), ticket)
+                    .then_some(e)
             })
             .collect();
         let gone: Vec<EntryId> = read
@@ -365,8 +355,17 @@ impl OpenLocation for Open {
         self.relist_soon();
     }
 
+    fn set_host_visible(&self, visible: bool) {
+        if self.relisting.lock().show(visible) {
+            self.schedule_listing();
+        }
+    }
+
     fn close(&self) {
         self.ctx.cancel.cancel();
+        if let Some(app) = self.pools.app.upgrade() {
+            app.take_back_question(crate::RESUME_PROMPT_OWNER);
+        }
     }
 }
 
@@ -397,11 +396,25 @@ impl LocationProvider for Provider {
         });
         self.pools.open.lock().push(Arc::downgrade(&open));
         open.relist_soon();
-        // Trigger a lightweight incremental check in the background.
+        // Trigger a lightweight incremental check in the background and check
+        // whether this preset has a saved last-opened item to offer resuming.
         if let Some(app) = self.pools.app.upgrade() {
             let (pools, id) = (Arc::clone(&self.pools), preset_id);
-            let _ = &pools.lifetime;
             (pools.on_refresh)(&app, &id, false);
+            let weak = app.weak();
+            let cancel = pools.lifetime.child();
+            app.scheduler.spawn(
+                Priority::Visible,
+                "search_pool.resume_prompt",
+                cancel,
+                move || {
+                    let Some(app) = weak.upgrade() else { return };
+                    let _ = app.dispatch(&skwir_core::command::Invocation::with_args(
+                        "pool.resume_prompt",
+                        &serde_json::json!({ "preset_id": id }),
+                    ));
+                },
+            );
         }
         Ok(open)
     }

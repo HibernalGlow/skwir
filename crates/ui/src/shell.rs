@@ -1042,8 +1042,9 @@ impl Shell {
         // another workspace or minimized, nothing would draw them
         // (`Shell::media_shown`).
         subs.push(
-            cx.observe_window_visibility(window, |this, visibility, _, _| {
-                this.media_shown(visibility.is_visible());
+            cx.observe_window_visibility(window, |this, visibility, _, cx| {
+                let visible = visibility.is_visible() && !crate::embed::suspended(this.window_id, cx);
+                this.media_shown(visible);
             }),
         );
         // The keyboard is never left with nothing to act on. When what had
@@ -1174,7 +1175,7 @@ impl Shell {
             folders_reopen: None,
             folders_reopen_waits: false,
             split_share: SPLIT_SHARE,
-            thumbs: ThumbCache::default(),
+            thumbs: ThumbCache::for_host(embedded),
             icons: IconCache::default(),
             named_icons: crate::icons::NamedIcons::default(),
             type_names: crate::typenames::TypeNames::default(),
@@ -5868,6 +5869,53 @@ impl Shell {
                 self.open_tab_embedded(dest, None, window, cx)
             }
         }
+    }
+
+    /// Ask the host (or fallback) to open only the tag-matching inner pages
+    /// of `id` in an archive, triggered directly by clicking its badge or the
+    /// front matched cover without selecting the full archive first.
+    pub(crate) fn open_matched_entry(
+        &mut self,
+        id: skwir_core::EntryId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let target = {
+            let ws = self.app.workspace.read();
+            ws.pane(self.pane).and_then(|p| {
+                p.location_of(id)
+                    .or_else(|| p.path_of(id).map(Location::from_path))
+            })
+        };
+        let Some(location) = target else {
+            return;
+        };
+        if let Some(cb) = self.on_open_entry.clone() {
+            let listing = self.pane_listing_context(self.pane);
+            let kind = crate::embed::OpenEntryKind::Custom("pool.open_matched".to_owned());
+            match cb(&location, &kind, &listing, window, cx) {
+                crate::embed::OpenEntryOutcome::Consumed => {
+                    cx.notify();
+                    return;
+                }
+                crate::embed::OpenEntryOutcome::Navigate(dest) => {
+                    self.navigate_embedded(dest, window, cx);
+                    return;
+                }
+                crate::embed::OpenEntryOutcome::OpenInNewTab(dest) => {
+                    let _ = self.open_tab_embedded(dest, None, window, cx);
+                    return;
+                }
+                crate::embed::OpenEntryOutcome::PassThrough => {}
+            }
+        }
+        // Standalone Skwir fallback: open the entry normally so light-reader
+        // can jump to the active archive hits.
+        let _ = self.app.dispatch(&Invocation::with_args(
+            "open",
+            &serde_json::json!({ "location": location.to_string(), "pane": self.pane }),
+        ));
+        cx.notify();
     }
 
     fn open_fallback(&mut self, window: &mut Window, cx: &mut Context<Self>) {

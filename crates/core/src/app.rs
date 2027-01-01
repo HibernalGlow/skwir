@@ -527,6 +527,8 @@ pub struct App {
     pub tallies: crate::tally::Tallies,
     /// Who runs terminals (the terminal plugin), for the UI's panel.
     pub terminals: crate::terminal::Terminals,
+    /// Opened files and their reading progress, for view badges and progress bars.
+    pub read_progress: crate::read_progress::ReadProgressStore,
     pub thumbnails: Arc<crate::thumbs::Thumbnails>,
     pub metadata: Arc<crate::metadata::MetadataProviders>,
     /// Fields read when asked, not at hydration (ADR-023).
@@ -744,6 +746,7 @@ impl App {
             player: crate::playing::Player::gated(Arc::clone(&gate)),
             tallies: crate::tally::Tallies::gated(gate),
             terminals: crate::terminal::Terminals::default(),
+            read_progress: crate::read_progress::ReadProgressStore::default(),
             providers: RwLock::new(HashMap::new()),
             waker: Arc::default(),
             woken: Arc::default(),
@@ -1182,6 +1185,32 @@ impl App {
         if let Some(hook) = hook {
             hook();
         }
+    }
+
+    /// Record or update the reading progress for `path` and wake the UI if it changed.
+    pub fn record_read_progress(
+        &self,
+        path: &Path,
+        page_index: u32,
+        page_count: Option<u32>,
+    ) -> bool {
+        let changed = self.read_progress.record(path, page_index, page_count);
+        if changed {
+            self.wake();
+        }
+        changed
+    }
+
+    /// Bulk-sync reading progress entries and wake the UI if any entry changed.
+    pub fn sync_read_progress(
+        &self,
+        items: impl IntoIterator<Item = (PathBuf, u32, Option<u32>)>,
+    ) -> bool {
+        let changed = self.read_progress.sync_many(items);
+        if changed {
+            self.wake();
+        }
+        changed
     }
 
     /// What the wakes since the last call were for, and from now nothing:
@@ -4821,6 +4850,33 @@ impl App {
         }
     }
 
+    /// Apply a saved fold snapshot to `pane`, rebuilding sort/group keys when
+    /// the grouping key changes so folded buckets and sub-groups take effect
+    /// immediately.
+    pub fn apply_fold_snapshot(
+        &self,
+        pane: PaneId,
+        snapshot: &crate::workspace::FoldSnapshot,
+    ) -> bool {
+        let (changed, regrouped) = {
+            let mut ws = self.workspace.write();
+            let Some(p) = ws.pane_mut(pane) else {
+                return false;
+            };
+            let before = p.sort.group_key();
+            let changed = p.apply_fold_snapshot(snapshot);
+            let regrouped = p.sort.group_key() != before;
+            (changed, regrouped)
+        };
+        if regrouped {
+            self.make_keys_again(Some(pane));
+        }
+        if changed {
+            self.wake();
+        }
+        changed
+    }
+
     /// Show a search in `pane` as the tree of its folders, or as it comes.
     pub fn set_found_as_tree(&self, pane: PaneId, wanted: bool) {
         let moved = self
@@ -5231,6 +5287,29 @@ pub struct GroupFoldArgs {
     #[serde(default)]
     pub mode: crate::workspace::FoldMode,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pane: Option<PaneId>,
+}
+
+/// Action to perform on a parent-directory super-group ("bucket").
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum BucketAction {
+    Add,
+    #[default]
+    AddAndFold,
+    Remove,
+    Toggle,
+    Fold,
+    Unfold,
+}
+
+/// `group_bucket`: group child folder groups under a parent directory super-group.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct GroupBucketArgs {
+    pub path: PathArg,
+    #[serde(default)]
+    pub action: BucketAction,
+    #[serde(default)]
     pub pane: Option<PaneId>,
 }
 
@@ -6534,6 +6613,45 @@ mod builtin {
             ),
         ]);
         fold.shows();
+
+        c.register::<GroupBucketArgs, _>(
+            "core",
+            Topic::View,
+            "group_bucket",
+            words!(
+                app_group_bucket = "Group by parent folder",
+                note = "An action's name: group child folder groups under a parent directory super-group without disturbing their individual fold state."
+            ),
+            words!(
+                app_group_bucket_description = "Manage parent-directory super-groups when grouped by folder: `action` may be add_and_fold (default), add, remove, toggle, fold, or unfold for `path`, preserving each inner folder group's own fold state"
+            ),
+            |a, app| {
+                let pane = app.pane_or_active(a.pane);
+                let path = a.path.into_inner();
+                let changed = {
+                    let mut ws = app.workspace.write();
+                    let p = ws.pane_mut(pane).ok_or_else(no_pane)?;
+                    match a.action {
+                        BucketAction::Add => p.add_folder_bucket(&path, false),
+                        BucketAction::AddAndFold => p.add_folder_bucket(&path, true),
+                        BucketAction::Remove => p.remove_folder_bucket(&path),
+                        BucketAction::Toggle => {
+                            p.set_bucket_fold(&path, crate::workspace::FoldMode::Toggle)
+                        }
+                        BucketAction::Fold => {
+                            p.set_bucket_fold(&path, crate::workspace::FoldMode::Fold)
+                        }
+                        BucketAction::Unfold => {
+                            p.set_bucket_fold(&path, crate::workspace::FoldMode::Unfold)
+                        }
+                    }
+                };
+                if changed {
+                    app.wake();
+                }
+                Ok(Outcome::Done)
+            },
+        );
 
         c.register::<FilterArgs, _>(
             "core", Topic::Find,

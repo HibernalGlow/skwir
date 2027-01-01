@@ -499,7 +499,13 @@ impl RowMap {
 
     /// Whether group `n` is folded: its span holds none of the entries.
     pub fn folded(&self, n: usize) -> bool {
-        self.spans.get(n).is_some_and(|span| span.len == 0)
+        self.spans.get(n).is_some_and(|span| {
+            if let Some(bucket) = span.group.as_ref().and_then(|g| g.bucket.as_ref()) {
+                bucket.folded
+            } else {
+                span.len == 0
+            }
+        })
     }
 
     /// The positions of the entries among `rows`.
@@ -711,8 +717,37 @@ pub fn heading(
     theme: &Theme,
     chevron: Option<AnyElement>,
 ) -> Div {
-    let words = (label(span), crate::format::number(span.count));
-    heading_saying(words, first, height, left, scale, theme, chevron)
+    let count = if let Some(bucket) = span.group.as_ref().and_then(|g| g.bucket.as_ref()) {
+        skwir_core::words!(
+            views_group_bucket_count = "{ $groups ->
+                [one] { $groups } group
+               *[other] { $groups } groups
+            } · { $items }",
+            groups = bucket.member_groups,
+            items = crate::format::number(span.count),
+            note = "A parent-directory super-group heading's count: how many child folder groups and total items it holds."
+        )
+        .say()
+    } else {
+        crate::format::number(span.count)
+    };
+    let in_bucket = span.group.as_ref().is_some_and(|g| g.in_bucket);
+    let indent = if in_bucket { scale.f(16.) } else { 0. };
+    let words = (label(span), count);
+    let row = heading_saying(
+        words,
+        first,
+        height,
+        left.map(|l| l + indent),
+        scale,
+        theme,
+        chevron,
+    );
+    if in_bucket && left.is_none() {
+        row.pad_start(scale.px(16.))
+    } else {
+        row
+    }
 }
 
 /// The heading of a group no file is in yet (ADR-135): as a group's, its

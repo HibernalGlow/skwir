@@ -1880,6 +1880,10 @@ fn row_in(
         .or_else(|| {
             look.writing
                 .then(|| crate::views::arriving::writing_pill(PillOn::Row, theme))
+        })
+        .or_else(|| {
+            look.read_progress
+                .map(|p| crate::views::arriving::read_progress_pill(p, PillOn::Row, theme))
         });
     // In the tree the icon is part of the name, indented with it: the
     // detail columns stay aligned at every depth and give way together.
@@ -1888,6 +1892,20 @@ fn row_in(
     } else {
         (el.child(icon), None)
     };
+    let matched = (!look.is_dir)
+        .then(|| {
+            shell
+                .app
+                .workspace
+                .read()
+                .pane(shell.pane)
+                .and_then(|p| p.drawn_entry(look.id))
+                .and_then(|e| skwir_core::fields::Matched::of(&e.metadata))
+        })
+        .flatten();
+    let matched_pill = matched.map(|hit| {
+        crate::views::arriving::matched_pill(look.id, hit, PillOn::Row, theme, cx)
+    });
     let name = div()
         .flex()
         .items_center()
@@ -1899,6 +1917,7 @@ fn row_in(
         })
         // A name keeps its end: the extension tells files apart.
         .child(crate::views::entry::name(div().id(("name", ix)), look))
+        .children(matched_pill)
         .children(pill)
         // The tags take only what the name leaves (no basis of their own):
         // where chips do not fit they give way to dots, then to "+N", and

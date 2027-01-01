@@ -4867,6 +4867,9 @@ menu_follow_link_tab = Follow link in a new tab
 # An item of the terminal's menu on a link whose text says something else than where it leads; target: where it leads (an address, a path), as it is.
 menu_follow_link_to = Follow link to { $target }
 
+# Submenu on a folder group heading: pick an ancestor directory to group and fold all sub-groups under it without disturbing inner groups.
+menu_group_by_parent = Group & fold by parent folder
+
 # An item of the menu of a group's heading: hide its files under the heading.
 menu_group_fold = Fold
 
@@ -4884,6 +4887,9 @@ menu_group_unfold = Unfold
 
 # An item of the menu of a group's heading: show the files of every group.
 menu_group_unfold_all = Unfold all
+
+# An item of a parent-directory super-group's menu: dissolve the super-group while keeping each inner folder group's fold state.
+menu_group_ungroup_parent = Ungroup parent folder
 
 # The last item of a file's menu while the properties are shown over the preview.
 menu_hide_properties = Hide Properties
@@ -9953,6 +9959,12 @@ views_entry_marks = { $marks }
 # What a screen reader hears after a folder's name: it is shown only because files the filter keeps are inside it.
 views_entry_only_leads = leads to what the filter keeps
 
+# What a screen reader hears after a file's name: it has already been opened or read.
+views_entry_read = read
+
+# What a screen reader hears after a file's name: how far through it has been read.
+views_entry_read_progress = read page { $page } of { $total }
+
 # What a screen reader hears after a file's name in a window choosing folders for another program's dialog: it is shown dimmed, to say where one is, and cannot be chosen.
 views_entry_untaken = cannot be chosen here
 
@@ -9989,6 +10001,12 @@ views_grid = Grid
 # Where a group's heading counts its files, for a group whose files a copy brings and none has arrived yet.
 views_group_arriving = arriving
 
+# A parent-directory super-group heading's count: how many child folder groups and total items it holds.
+views_group_bucket_count = { $groups ->
+        [one] { $groups } group
+       *[other] { $groups } groups
+    } · { $items }
+
 # What a screen reader hears of a group's heading: its label (Today, Images), then how many it holds.
 views_group_said = { $group }, { $count ->
         [one] { $count } item
@@ -10003,6 +10021,12 @@ views_group_unknown = Unknown
 
 # A view's name: the files of a folder in rows, one under the other.
 views_list = List
+
+# Tooltip on a clickable pill or badge showing how many pages inside an archive match the active search filter.
+views_matched_open_subset = Click to view only matching pages
+
+# On a pill beside a file that has already been opened or read.
+views_read = read
 
 # A view's name: search results laid flat or grouped into folder swimlanes side by side.
 views_swimlanes = Swimlanes

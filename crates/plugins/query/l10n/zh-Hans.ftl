@@ -1330,3 +1330,56 @@ query_where_subfolders = 此文件夹及其子文件夹
 
 # draft
 query_which_saved = 哪个已保存的搜索？请传入其 `expr` 或 `name`
+# draft
+query_group_menu = 分组预设菜单项
+
+# draft
+query_group_menu_description = 为分组标题右键菜单提供保存或更新搜索预设的菜单项
+
+# draft
+query_group_save_new_preset = 另存为新预设…
+
+# draft
+query_group_save_preset_menu = 保存折叠状态到预设
+
+# draft
+query_group_update_preset = 更新“{ $name }”
+
+# draft
+query_no_preset_to_update = 未找到可更新的已保存预设
+
+# draft
+query_preset_default_cleared = 已取消默认搜索折叠预设“{ $name }”
+
+# draft
+query_preset_default_search_menu = 设为默认搜索折叠预设
+
+# draft
+query_preset_default_set = 已将“{ $name }”设为默认搜索折叠预设
+
+# draft
+query_preset_folds_updated = 已更新搜索预设“{ $name }”的折叠状态
+
+# draft
+query_preset_update_folds_menu = 用当前分组折叠更新此预设
+
+# draft
+query_save_new_preset_accept = 保存
+
+# draft
+query_save_new_preset_title = 保存搜索预设
+
+# draft
+query_search_folds_updated = 已更新“{ $name }”的折叠分组
+
+# draft
+query_set_default_preset = 设为默认搜索折叠预设
+
+# draft
+query_set_default_preset_description = 标记或取消某个已保存搜索预设，使其折叠分组与上级目录大组在普通搜索时自动生效
+
+# draft
+query_update_preset = 更新搜索预设
+
+# draft
+query_update_preset_description = 用当前面板的分组与折叠状态（含上级目录大组）更新已有搜索预设

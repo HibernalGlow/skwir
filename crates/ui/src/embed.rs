@@ -8,6 +8,8 @@
 //! loop active while yielding window ownership, `rem_size`, backdrop styling,
 //! and close/quit lifecycle to the host window.
 
+mod visibility;
+
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -116,6 +118,14 @@ pub struct EmbeddedHandle {
 impl EmbeddedHandle {
     /// Navigate the embedded shell's active pane to `location`.
     pub fn navigate(&self, location: Location, window: &mut Window, cx: &mut gpui::App) {
+        if let Some(next) = cx
+            .global_mut::<EmbeddedViews>()
+            .suspended
+            .get_mut(&self.window_id)
+        {
+            *next = Some(location);
+            return;
+        }
         self.shell.update(cx, |shell, cx| {
             shell.navigate_embedded(location, window, cx);
         });
@@ -130,9 +140,13 @@ impl EmbeddedHandle {
         window: &mut Window,
         cx: &mut gpui::App,
     ) -> bool {
-        self.shell.update(cx, |shell, cx| {
+        let opened = self.shell.update(cx, |shell, cx| {
             shell.open_tab_embedded(location, reveal_name, window, cx)
-        })
+        });
+        if opened && self.is_suspended(cx) {
+            visibility::set_panes_visible(&self.app, self.window_id, false, cx);
+        }
+        opened
     }
 
     /// Queue a Skwir command invocation (e.g. `"nav.back"`, `"ui.toggle_sidebar"`).
@@ -159,7 +173,9 @@ impl EmbeddedHandle {
 
     /// Cleanly detach the embedded shell before unmounting it from a host view.
     pub fn detach(&self, window: &mut Window, cx: &mut gpui::App) {
+        self.set_suspended(true, window, cx);
         let shared = cx.global_mut::<EmbeddedViews>();
+        shared.suspended.remove(&self.window_id);
         shared.views.retain(|(id, _, _)| *id != self.window_id);
         let another = !shared.views.is_empty();
         self.shell.update(cx, |shell, cx| {
@@ -291,6 +307,9 @@ pub fn mount_embedded_shell(
     };
 
     let shell = cx.new(|cx| {
+        let entity = cx.entity_id();
+        cx.on_release(move |shell, cx| visibility::released(entity, shell, cx))
+            .detach();
         Shell::new(
             Arc::clone(&app),
             window_id,
@@ -308,6 +327,9 @@ pub fn mount_embedded_shell(
         shell.downgrade(),
     ));
 
+    if first {
+        visibility::set_panes_visible(&app, window_id, true, cx);
+    }
     // Kick an initial wake so the first directory listing pumps promptly.
     app.wake();
 
@@ -322,6 +344,7 @@ pub fn mount_embedded_shell(
 type View = (WindowId, gpui::AnyWindowHandle, gpui::WeakEntity<Shell>);
 struct EmbeddedViews {
     views: Vec<View>,
+    suspended: std::collections::HashMap<WindowId, Option<Location>>,
     work: Rc<RefCell<crate::work::Work>>,
 }
 impl gpui::Global for EmbeddedViews {}
@@ -340,6 +363,7 @@ fn install_pump(app: &Arc<App>, cx: &mut gpui::App) {
     cx.set_global(EmbeddedViews {
         work: Rc::new(RefCell::new(crate::work::Work::new(app))),
         views: Vec::new(),
+        suspended: Default::default(),
     });
     let app = app.clone();
     cx.spawn(async move |cx| {
@@ -352,6 +376,11 @@ fn install_pump(app: &Arc<App>, cx: &mut gpui::App) {
         }
     })
     .detach();
+}
+
+pub(crate) fn suspended(id: WindowId, cx: &gpui::App) -> bool {
+    cx.try_global::<EmbeddedViews>()
+        .is_some_and(|views| views.suspended.contains_key(&id))
 }
 
 fn pump(app: &Arc<App>, cx: &mut gpui::App) -> bool {
@@ -427,6 +456,12 @@ fn pump(app: &Arc<App>, cx: &mut gpui::App) -> bool {
         let Some(shell) = weak.upgrade() else {
             continue;
         };
+        if suspended(id, cx) {
+            if let Some(inbox) = inboxes.remove(&id) {
+                shell.update(cx, |shell, _| shell.inbox.take_in(inbox));
+            }
+            continue;
+        }
         let _ = cx.update_window(handle, |_, window, cx| {
             shell.update(cx, |shell, cx| {
                 if let Some(inbox) = inboxes.remove(&id) {

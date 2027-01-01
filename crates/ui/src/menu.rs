@@ -10,7 +10,10 @@ use crate::sizes::TextSizes;
 use crate::sizes::sized;
 use crate::theme::Chosen;
 
-use gpui::{AnyElement, Context, FocusHandle, MouseButton, Pixels, Point, ScrollHandle, Window, div, prelude::*, px};
+use gpui::{
+    AnyElement, Context, FocusHandle, MouseButton, Pixels, Point, ScrollHandle, Window, div,
+    prelude::*, px,
+};
 use skwir_core::registry::{Check, ChoiceLook, MenuItem, MenuSource};
 use skwir_core::words;
 use skwir_core::words::Words;
@@ -1705,6 +1708,12 @@ impl Shell {
         };
         let pane = self.pane;
         let folded = rows.folded(group);
+        let is_bucket = span.group.as_ref().is_some_and(|g| g.bucket.is_some());
+        let folder_path = span
+            .group
+            .as_ref()
+            .and_then(|g| g.folder_path.as_ref())
+            .map(|p| p.as_ref().clone());
         let fold = |title: Words, order, mode: &str| {
             MenuItem::new(
                 "group",
@@ -1746,6 +1755,25 @@ impl Shell {
                 "fold_others",
             ),
         ];
+        if is_bucket && let Some(ref bucket_path) = folder_path {
+            items.push(MenuItem::new(
+                "group",
+                words!(
+                    menu_group_ungroup_parent = "Ungroup parent folder",
+                    note = "An item of a parent-directory super-group's menu: dissolve the super-group while keeping each inner folder group's fold state."
+                ),
+                "folder",
+                405,
+                skwir_core::command::Invocation::with_args(
+                    "group_bucket",
+                    &serde_json::json!({
+                        "path": skwir_core::os_path::PathArg::from(bucket_path.as_path()),
+                        "action": "remove",
+                        "pane": pane,
+                    }),
+                ),
+            ));
+        }
         if (0..rows.spans().len()).any(|n| rows.folded(n)) {
             items.push(fold(
                 words!(
@@ -1758,7 +1786,7 @@ impl Shell {
             ));
         }
         // A folded group's entries are not shown: nothing to select.
-        if !folded {
+        if !folded && !is_bucket {
             items.push(MenuItem::new(
                 "group",
                 words!(
@@ -1772,6 +1800,60 @@ impl Shell {
                     &serde_json::json!({ "group": group, "pane": pane }),
                 ),
             ));
+        }
+        // Walk up ancestor directories for folder groups so the user can
+        // aggregate all sub-groups under a parent directory into one foldable
+        // super-group without destroying the inner sub-groups.
+        if let Some(ref folder) = folder_path {
+            let active_buckets: Vec<std::path::PathBuf> = self
+                .app
+                .workspace
+                .read()
+                .pane(pane)
+                .map(|p| {
+                    p.folder_buckets()
+                        .iter()
+                        .map(|b| skwir_core::os_path::as_compared(b).into_owned())
+                        .collect()
+                })
+                .unwrap_or_default();
+            let submenu = skwir_core::registry::Submenu::new(
+                "group.parent_bucket",
+                words!(
+                    menu_group_by_parent = "Group & fold by parent folder",
+                    note = "Submenu on a folder group heading: pick an ancestor directory to group and fold all sub-groups under it without disturbing inner groups."
+                ),
+            );
+            let mut order = 450;
+            for anc in folder.ancestors().skip(1).take(8) {
+                // Skip bare filesystem root (`/` or `C:\`).
+                if anc.parent().is_none() {
+                    break;
+                }
+                let cmp = skwir_core::os_path::as_compared(anc);
+                if active_buckets.iter().any(|b| b.as_path() == cmp.as_ref()) {
+                    continue;
+                }
+                let label = skwir_core::os_path::from_home(anc).controls_shown();
+                items.push(
+                    MenuItem::new(
+                        "group",
+                        Words::as_written(label),
+                        "folder",
+                        order,
+                        skwir_core::command::Invocation::with_args(
+                            "group_bucket",
+                            &serde_json::json!({
+                                "path": skwir_core::os_path::PathArg::from(anc),
+                                "action": "add_and_fold",
+                                "pane": pane,
+                            }),
+                        ),
+                    )
+                    .submenu(submenu.clone()),
+                );
+                order += 1;
+            }
         }
         // The term is kept besides what filters the pane by the reader of
         // its words (`query.filter`'s `also`), which knows their grammar:
@@ -1793,6 +1875,24 @@ impl Shell {
                 ),
             ));
         }
+        // Allow plugins to extend the `"group"` context menu via static menu
+        // items or dynamic `MenuSource` providers.
+        let mut group_args = serde_json::json!({
+            "pane": pane,
+            "group": group,
+            "folded": folded,
+            "bucket": is_bucket,
+        });
+        if let Some(ref folder) = folder_path {
+            group_args["folder"] =
+                serde_json::json!(skwir_core::os_path::PathArg::from(folder.as_path()));
+        }
+        for item in self.app.registry.menus.all() {
+            if item.menu == "group" {
+                items.push(item);
+            }
+        }
+        items.extend(self.sourced("group", group_args));
         self.open_menu(position, items, window, cx);
     }
 

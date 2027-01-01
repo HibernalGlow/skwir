@@ -519,6 +519,8 @@ mod tests {
             expr: "ext:pdf".into(),
             at: None,
             preset: true,
+            folds: crate::saved::SavedFolds::default(),
+            default_on_search: false,
         }];
         cache.retain_saved(&saved);
         assert!(cache.get("ext:pdf", &docs).is_some());

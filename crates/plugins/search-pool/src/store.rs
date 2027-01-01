@@ -15,6 +15,8 @@ use parking_lot::Mutex;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
+mod summary;
+
 /// A saved incremental search preset.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SearchPreset {
@@ -68,6 +70,20 @@ pub struct PresetSummary {
     pub preset: SearchPreset,
     pub item_count: usize,
     pub sample_names: Vec<String>,
+}
+
+/// The last opened file and pane sort state recorded for a search preset.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PresetResume {
+    pub preset_id: String,
+    pub path: PathBuf,
+    pub file_name: String,
+    pub sort_key: String,
+    pub sort_ascending: bool,
+    pub folders_first: bool,
+    pub group_by: Option<String>,
+    pub group_ascending: bool,
+    pub opened_at: i64,
 }
 
 impl PresetSummary {
@@ -210,6 +226,19 @@ impl PoolStore {
                 page_num INTEGER NOT NULL,
                 hit_rank INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (preset_id, archive_path, member_index),
+                FOREIGN KEY (preset_id) REFERENCES search_presets(preset_id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS pool_preset_resume (
+                preset_id TEXT PRIMARY KEY,
+                path TEXT NOT NULL,
+                file_name TEXT NOT NULL,
+                sort_key TEXT NOT NULL,
+                sort_ascending INTEGER NOT NULL DEFAULT 1,
+                folders_first INTEGER NOT NULL DEFAULT 1,
+                group_by TEXT,
+                group_ascending INTEGER NOT NULL DEFAULT 1,
+                opened_at INTEGER NOT NULL DEFAULT 0,
                 FOREIGN KEY (preset_id) REFERENCES search_presets(preset_id) ON DELETE CASCADE
             );
 
@@ -878,6 +907,74 @@ impl PoolStore {
         tx.commit()?;
         Ok(removed)
     }
+
+    /// Persist the last opened file and sort state for a search preset.
+    pub fn record_preset_resume(&self, resume: &PresetResume) -> anyhow::Result<()> {
+        let conn = self.conn.lock();
+        let opened_at = if resume.opened_at > 0 {
+            resume.opened_at
+        } else {
+            now_secs()
+        };
+        conn.execute(
+            "
+            INSERT INTO pool_preset_resume (
+                preset_id, path, file_name, sort_key, sort_ascending,
+                folders_first, group_by, group_ascending, opened_at
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+            ON CONFLICT(preset_id) DO UPDATE SET
+                path = excluded.path,
+                file_name = excluded.file_name,
+                sort_key = excluded.sort_key,
+                sort_ascending = excluded.sort_ascending,
+                folders_first = excluded.folders_first,
+                group_by = excluded.group_by,
+                group_ascending = excluded.group_ascending,
+                opened_at = excluded.opened_at
+            ",
+            params![
+                resume.preset_id,
+                path_to_str(&resume.path),
+                resume.file_name,
+                resume.sort_key,
+                i64::from(resume.sort_ascending),
+                i64::from(resume.folders_first),
+                resume.group_by,
+                i64::from(resume.group_ascending),
+                opened_at,
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Load the last opened file and sort state for a search preset, if any.
+    pub fn get_preset_resume(&self, preset_id: &str) -> anyhow::Result<Option<PresetResume>> {
+        let conn = self.conn.lock();
+        conn.query_row(
+            "
+            SELECT preset_id, path, file_name, sort_key, sort_ascending,
+                   folders_first, group_by, group_ascending, opened_at
+            FROM pool_preset_resume
+            WHERE preset_id = ?1
+            ",
+            params![preset_id],
+            |row| {
+                Ok(PresetResume {
+                    preset_id: row.get(0)?,
+                    path: PathBuf::from(row.get::<_, String>(1)?),
+                    file_name: row.get(2)?,
+                    sort_key: row.get(3)?,
+                    sort_ascending: row.get::<_, i64>(4)? != 0,
+                    folders_first: row.get::<_, i64>(5)? != 0,
+                    group_by: row.get(6)?,
+                    group_ascending: row.get::<_, i64>(7)? != 0,
+                    opened_at: row.get(8)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(Into::into)
+    }
 }
 
 fn row_to_preset(row: &rusqlite::Row<'_>) -> rusqlite::Result<SearchPreset> {
@@ -933,6 +1030,32 @@ mod tests {
             created_at: 100,
             updated_at: 100,
         }
+    }
+
+    #[test]
+    fn first_match_keeps_rank_and_count_without_expanding_the_archive() {
+        let store = PoolStore::open_in_memory().unwrap();
+        store.upsert_preset(&sample_preset("p1", "books")).unwrap();
+        let path = Path::new("books/large.cbz");
+        let hits: Vec<_> = (1..=4096)
+            .rev()
+            .map(|page| ArchiveHit {
+                archive_path: path.to_owned(),
+                member_index: u64::from(page - 1),
+                member_path: format!("{page}.png"),
+                page_num: page,
+            })
+            .collect();
+        store.replace_preset_archive_hits("p1", path, &hits).unwrap();
+        assert_eq!(store.first_match("p2", path).unwrap(), None);
+        let summaries = store.listed_matches("p1").unwrap();
+        assert_eq!(summaries.len(), 1);
+        assert_eq!(summaries.get(path), Some(&(4096, 4096)));
+        assert_eq!(
+            store.first_match("p1", path).unwrap(),
+            Some((hits[0].clone(), 4096))
+        );
+        assert_eq!(store.preset_archive_hits_for("p1", path).unwrap(), hits);
     }
 
     #[test]
@@ -1020,5 +1143,26 @@ mod tests {
             store.preset_archive_hits("p1").unwrap().get(arch),
             Some(&hits)
         );
+    }
+
+    #[test]
+    fn preset_resume_round_trip() {
+        let store = PoolStore::open_in_memory().unwrap();
+        store.upsert_preset(&sample_preset("p1", "/lib")).unwrap();
+        assert_eq!(store.get_preset_resume("p1").unwrap(), None);
+
+        let resume = PresetResume {
+            preset_id: "p1".into(),
+            path: PathBuf::from("/lib/cover_02.avif"),
+            file_name: "cover_02.avif".into(),
+            sort_key: "modified".into(),
+            sort_ascending: false,
+            folders_first: true,
+            group_by: Some("kind".into()),
+            group_ascending: true,
+            opened_at: 42,
+        };
+        store.record_preset_resume(&resume).unwrap();
+        assert_eq!(store.get_preset_resume("p1").unwrap(), Some(resume));
     }
 }

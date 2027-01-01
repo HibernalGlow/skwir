@@ -15,10 +15,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Weak};
 
 use parking_lot::Mutex;
-use skwir_core::app::{App, NotifyLevel};
+use skwir_core::app::{App, NotifyAction, NotifyLevel};
 use skwir_core::cancel::CancelToken;
 use skwir_core::command::{Invocation, Outcome, Topic};
-use skwir_core::os_path::PathArg;
+use skwir_core::grouping::GroupBy;
+use skwir_core::location::{SortKey, SortSpec};
+use skwir_core::os_path::{PathArg, as_compared};
 use skwir_core::permissions::{Capabilities, Capability};
 use skwir_core::plugin::{Group, Plugin};
 use skwir_core::registry::{MenuItem, Opens, Place, groups};
@@ -30,9 +32,12 @@ use skwir_core::workspace::PaneId;
 pub use archive_index::is_archive_path;
 pub use provider::{SCHEME, location_of, preset_id_of};
 pub use refresh::{RefreshReport, matches_preset};
-pub use store::{ArchiveHit, ArchiveMember, PoolItem, PoolStore, PresetSummary, SearchPreset};
+pub use store::{
+    ArchiveHit, ArchiveMember, PoolItem, PoolStore, PresetResume, PresetSummary, SearchPreset,
+};
 
 pub const ID: &str = "search_pool";
+pub(crate) const RESUME_PROMPT_OWNER: &str = "search_pool.resume";
 
 /// Process-local registry mapping each active `App` address to its `PoolStore`
 /// so sibling plugins (such as `skwir-plugin-light-reader`) can query active
@@ -130,6 +135,44 @@ struct RenameArgs {
 
 #[derive(Debug, Default, serde::Deserialize, schemars::JsonSchema)]
 struct EmptyArgs {}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+struct RecordOpenedArgs {
+    path: PathArg,
+    #[serde(default)]
+    pane: Option<PaneId>,
+}
+
+#[derive(Debug, Default, serde::Deserialize, schemars::JsonSchema)]
+struct ResumePromptArgs {
+    #[serde(default)]
+    preset_id: Option<String>,
+    #[serde(default)]
+    pane: Option<PaneId>,
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+struct ResumeJumpArgs {
+    preset_id: String,
+    #[serde(default)]
+    pane: Option<PaneId>,
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+struct ResumeApplyArgs {
+    preset_id: String,
+    #[serde(default)]
+    restore_sort: bool,
+    #[serde(default)]
+    pane: Option<PaneId>,
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+struct MatchedHitsArgs {
+    path: PathArg,
+    #[serde(default)]
+    pane: Option<PaneId>,
+}
 
 #[derive(Clone)]
 struct Runtime {
@@ -361,6 +404,67 @@ fn active_folder(app: &App, pane: Option<PaneId>) -> Option<PathBuf> {
         .or_else(std::env::home_dir)
 }
 
+fn sort_key_to_str(key: SortKey) -> String {
+    serde_json::to_value(key)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .unwrap_or_else(|| "name".to_owned())
+}
+
+fn parse_sort_key(raw: &str) -> Option<SortKey> {
+    serde_json::from_value(serde_json::Value::String(raw.to_owned())).ok()
+}
+
+fn group_by_to_opt(group: GroupBy) -> Option<String> {
+    match group {
+        GroupBy::None => None,
+        other => serde_json::to_value(other)
+            .ok()
+            .and_then(|v| v.as_str().map(str::to_owned)),
+    }
+}
+
+fn parse_group_by(raw: Option<&str>) -> GroupBy {
+    raw.and_then(|s| serde_json::from_value(serde_json::Value::String(s.to_owned())).ok())
+        .unwrap_or(GroupBy::None)
+}
+
+fn same_sort_spec(current: SortSpec, resume: &PresetResume) -> bool {
+    sort_key_to_str(current.key) == resume.sort_key
+        && current.ascending == resume.sort_ascending
+        && current.folders_first == resume.folders_first
+        && group_by_to_opt(current.group) == resume.group_by
+        && (current.group == GroupBy::None || current.group_ascending == resume.group_ascending)
+}
+
+fn describe_sort(key: &str, ascending: bool, group_by: Option<&str>) -> String {
+    let dir = if ascending { "↑" } else { "↓" };
+    match group_by {
+        Some(group) if !group.is_empty() && group != "none" => {
+            format!("{key} {dir} · group:{group}")
+        }
+        _ => format!("{key} {dir}"),
+    }
+}
+
+fn jump_to_resume_entry(app: &App, pane_id: PaneId, resume: &PresetResume) {
+    let target_cmp = as_compared(&resume.path);
+    let mut ws = app.workspace.write();
+    if let Some(pane) = ws.pane_mut(pane_id) {
+        let matched = pane.listing.iter().find_map(|entry| {
+            let entry_path = pane.path_of(entry.id)?;
+            (as_compared(&entry_path) == target_cmp).then_some(entry.id)
+        });
+        if let Some(id) = matched {
+            pane.select_revealed(&[id]);
+        } else {
+            pane.reveal(std::ffi::OsString::from(&resume.file_name));
+        }
+    }
+    drop(ws);
+    app.wake();
+}
+
 /// The incremental search preset pool plugin.
 #[derive(Default)]
 pub struct SearchPoolPlugin {
@@ -398,6 +502,7 @@ impl Plugin for SearchPoolPlugin {
     }
 
     fn on_disable(&self, app: &App) {
+        app.take_back_question(RESUME_PROMPT_OWNER);
         unregister_active_store(app);
         if let Some(lifetime) = self.lifetime.lock().take() {
             lifetime.cancel();
@@ -693,6 +798,313 @@ impl Plugin for SearchPoolPlugin {
                 .data();
         }
 
+        // Real-time preset resume tracking & two-step sort-aware jump commands.
+        {
+            let rt = runtime.clone();
+            app.commands.register::<RecordOpenedArgs, _>(
+                ID,
+                Topic::Find,
+                "pool.record_opened",
+                words!(search_pool_record_opened_title = "Record last opened file in search preset"),
+                words!(
+                    search_pool_record_opened_description =
+                        "Remember the last opened file and current sort order for the active search preset"
+                ),
+                move |a, app| {
+                    let pane_id = app.pane_or_active(a.pane);
+                    let (preset_id, sort) = {
+                        let ws = app.workspace.read();
+                        let Some(pane) = ws.pane(pane_id) else {
+                            return Ok(Outcome::Done);
+                        };
+                        let Some(id) = pane.location().and_then(preset_id_of) else {
+                            return Ok(Outcome::Done);
+                        };
+                        (id, pane.sort)
+                    };
+                    let path = a.path.into_inner();
+                    let file_name = path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    let resume = PresetResume {
+                        preset_id,
+                        path,
+                        file_name,
+                        sort_key: sort_key_to_str(sort.key),
+                        sort_ascending: sort.ascending,
+                        folders_first: sort.folders_first,
+                        group_by: group_by_to_opt(sort.group),
+                        group_ascending: sort.group_ascending,
+                        opened_at: store::now_secs(),
+                    };
+                    rt.store.record_preset_resume(&resume)?;
+                    app.take_back_question(RESUME_PROMPT_OWNER);
+                    Ok(Outcome::Done)
+                },
+            );
+        }
+
+        {
+            let rt = runtime.clone();
+            app.commands.register::<ResumePromptArgs, _>(
+                ID,
+                Topic::Find,
+                "pool.resume_prompt",
+                words!(search_pool_resume_prompt_title = "Offer jumping to last opened file"),
+                words!(
+                    search_pool_resume_prompt_description =
+                        "Show a quiet prompt to jump to the last opened file in the active search preset"
+                ),
+                move |a, app| {
+                    let pane_id = app.pane_or_active(a.pane);
+                    let active_preset = {
+                        let ws = app.workspace.read();
+                        ws.pane(pane_id)
+                            .and_then(|p| p.location())
+                            .and_then(preset_id_of)
+                    };
+                    let Some(preset_id) = active_preset else {
+                        app.take_back_question(RESUME_PROMPT_OWNER);
+                        return Ok(Outcome::Done);
+                    };
+                    if let Some(expected) = a.preset_id.as_deref()
+                        && expected != preset_id
+                    {
+                        return Ok(Outcome::Done);
+                    }
+                    let Some(resume) = rt.store.get_preset_resume(&preset_id)? else {
+                        app.take_back_question(RESUME_PROMPT_OWNER);
+                        return Ok(Outcome::Done);
+                    };
+                    let preset_name = rt
+                        .store
+                        .get_preset(&preset_id)?
+                        .map_or_else(|| preset_id.clone(), |p| p.name);
+                    let buttons = vec![
+                        NotifyAction {
+                            label: words!(search_pool_resume_jump = "Jump to file"),
+                            command: Invocation::with_args(
+                                "pool.resume_jump",
+                                &serde_json::json!({
+                                    "preset_id": preset_id,
+                                    "pane": pane_id,
+                                }),
+                            ),
+                            answers: false,
+                        },
+                        NotifyAction {
+                            label: words!(search_pool_resume_dismiss = "Dismiss"),
+                            command: Invocation::new("pool.resume_dismiss"),
+                            answers: true,
+                        },
+                    ];
+                    app.ask_quietly(
+                        RESUME_PROMPT_OWNER,
+                        words!(
+                            search_pool_resume_question =
+                                "Continue from { $file } in { $preset }?",
+                            file = resume.file_name.as_str(),
+                            preset = preset_name.as_str()
+                        ),
+                        buttons,
+                    );
+                    Ok(Outcome::Done)
+                },
+            );
+        }
+
+        {
+            let rt = runtime.clone();
+            app.commands.register::<ResumeJumpArgs, _>(
+                ID,
+                Topic::Find,
+                "pool.resume_jump",
+                words!(search_pool_resume_jump_title = "Jump to last opened file in search preset"),
+                words!(
+                    search_pool_resume_jump_description =
+                        "Jump to the last opened file in the search preset, prompting again if the sort order differs"
+                ),
+                move |a, app| {
+                    let pane_id = app.pane_or_active(a.pane);
+                    let Some(resume) = rt.store.get_preset_resume(&a.preset_id)? else {
+                        app.take_back_question(RESUME_PROMPT_OWNER);
+                        return Ok(Outcome::Done);
+                    };
+                    let current_sort = {
+                        let ws = app.workspace.read();
+                        ws.pane(pane_id).map(|p| p.sort).unwrap_or_default()
+                    };
+                    if same_sort_spec(current_sort, &resume) {
+                        jump_to_resume_entry(app, pane_id, &resume);
+                        app.take_back_question(RESUME_PROMPT_OWNER);
+                        return Ok(Outcome::Done);
+                    }
+                    let saved_desc = describe_sort(
+                        &resume.sort_key,
+                        resume.sort_ascending,
+                        resume.group_by.as_deref(),
+                    );
+                    let current_key = sort_key_to_str(current_sort.key);
+                    let current_group = group_by_to_opt(current_sort.group);
+                    let current_desc = describe_sort(
+                        &current_key,
+                        current_sort.ascending,
+                        current_group.as_deref(),
+                    );
+                    let buttons = vec![
+                        NotifyAction {
+                            label: words!(search_pool_resume_restore_sort = "Restore sort & jump"),
+                            command: Invocation::with_args(
+                                "pool.resume_apply",
+                                &serde_json::json!({
+                                    "preset_id": a.preset_id,
+                                    "restore_sort": true,
+                                    "pane": pane_id,
+                                }),
+                            ),
+                            answers: true,
+                        },
+                        NotifyAction {
+                            label: words!(search_pool_resume_keep_sort = "Keep current sort & jump"),
+                            command: Invocation::with_args(
+                                "pool.resume_apply",
+                                &serde_json::json!({
+                                    "preset_id": a.preset_id,
+                                    "restore_sort": false,
+                                    "pane": pane_id,
+                                }),
+                            ),
+                            answers: true,
+                        },
+                        NotifyAction {
+                            label: words!(search_pool_resume_cancel = "Cancel"),
+                            command: Invocation::new("pool.resume_dismiss"),
+                            answers: true,
+                        },
+                    ];
+                    app.ask_quietly(
+                        RESUME_PROMPT_OWNER,
+                        words!(
+                            search_pool_resume_sort_changed =
+                                "Sort order changed (was { $saved }, now { $current }). Restore previous sort before jumping to { $file }?",
+                            saved = saved_desc.as_str(),
+                            current = current_desc.as_str(),
+                            file = resume.file_name.as_str()
+                        ),
+                        buttons,
+                    );
+                    Ok(Outcome::Done)
+                },
+            );
+        }
+
+        {
+            let rt = runtime.clone();
+            app.commands.register::<ResumeApplyArgs, _>(
+                ID,
+                Topic::Find,
+                "pool.resume_apply",
+                words!(search_pool_resume_apply_title = "Apply resume jump"),
+                words!(
+                    search_pool_resume_apply_description =
+                        "Optionally restore the saved sort order and jump to the last opened file"
+                ),
+                move |a, app| {
+                    let pane_id = app.pane_or_active(a.pane);
+                    let Some(resume) = rt.store.get_preset_resume(&a.preset_id)? else {
+                        app.take_back_question(RESUME_PROMPT_OWNER);
+                        return Ok(Outcome::Done);
+                    };
+                    if a.restore_sort {
+                        if let Some(key) = parse_sort_key(&resume.sort_key) {
+                            let _ = app.dispatch(&Invocation::with_args(
+                                "sort",
+                                &serde_json::json!({
+                                    "key": key,
+                                    "ascending": resume.sort_ascending,
+                                    "folders_first": resume.folders_first,
+                                    "pane": pane_id,
+                                }),
+                            ));
+                        }
+                        let group = parse_group_by(resume.group_by.as_deref());
+                        let _ = app.dispatch(&Invocation::with_args(
+                            "group",
+                            &serde_json::json!({
+                                "by": group,
+                                "ascending": resume.group_ascending,
+                                "pane": pane_id,
+                            }),
+                        ));
+                    }
+                    jump_to_resume_entry(app, pane_id, &resume);
+                    app.take_back_question(RESUME_PROMPT_OWNER);
+                    Ok(Outcome::Done)
+                },
+            );
+        }
+
+        app.commands.register::<EmptyArgs, _>(
+            ID,
+            Topic::Find,
+            "pool.resume_dismiss",
+            words!(search_pool_resume_dismiss_title = "Dismiss search preset resume prompt"),
+            words!(
+                search_pool_resume_dismiss_description =
+                    "Close the active search preset resume prompt without jumping"
+            ),
+            move |_, app| {
+                app.take_back_question(RESUME_PROMPT_OWNER);
+                Ok(Outcome::Done)
+            },
+        );
+
+        {
+            let rt = runtime.clone();
+            app.commands
+                .register::<MatchedHitsArgs, _>(
+                    ID,
+                    Topic::Find,
+                    "pool.matched_hits",
+                    words!(search_pool_matched_hits_title = "Get matched archive pages"),
+                    words!(
+                        search_pool_matched_hits_description =
+                            "Return the ordered archive member paths matching the active search preset"
+                    ),
+                    move |a, app| {
+                        let pane_id = app.pane_or_active(a.pane);
+                        let preset_id = {
+                            let ws = app.workspace.read();
+                            ws.pane(pane_id)
+                                .and_then(|p| p.location())
+                                .and_then(preset_id_of)
+                        };
+                        let Some(preset_id) = preset_id else {
+                            return Ok(Outcome::Value(serde_json::json!({
+                                "pages": [],
+                                "first": null,
+                            })));
+                        };
+                        let path = a.path.into_inner();
+                        let hits = rt
+                            .store
+                            .preset_archive_hits_for(&preset_id, &path)
+                            .unwrap_or_default();
+                        let pages: Vec<String> = hits
+                            .into_iter()
+                            .map(|h| h.member_path)
+                            .collect();
+                        let first = pages.first().cloned();
+                        Ok(Outcome::Value(serde_json::json!({
+                            "pages": pages,
+                            "first": first,
+                        })))
+                    },
+                )
+                .data();
+        }
+
         // Sidebar heading action (`sidebar:searches`) & folder context menu entry.
         let ask_new = Invocation::with_args(
             "ui.ask",
@@ -838,5 +1250,104 @@ mod tests {
         let shown = ws.pane(pane).unwrap();
         assert_eq!(shown.listing.len(), 2);
         assert!(shown.listing.is_complete());
+    }
+
+    #[test]
+    fn preset_resume_prompt_and_sort_mismatch_flow() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("gallery");
+        std::fs::create_dir_all(&root).unwrap();
+        let file_a = root.join("cover_a.avif");
+        let file_b = root.join("cover_b.png");
+        std::fs::write(&file_a, b"aaaa").unwrap();
+        std::fs::write(&file_b, b"bb").unwrap();
+
+        let app = App::new(AppConfig::ephemeral(tmp.path().join("state"))).unwrap();
+        app.plugins.add(Arc::new(SearchPoolPlugin::default()), &app);
+
+        app.dispatch(&Invocation::with_args(
+            "pool.save",
+            &serde_json::json!({
+                "name": "封面池",
+                "preset_id": "covers",
+                "root": PathArg::from(root.as_path()),
+                "spec": "ext:avif,png cover"
+            }),
+        ))
+        .unwrap();
+        assert!(app.scheduler.wait_idle_here(Duration::from_secs(5)));
+
+        let pane = app.workspace.read().active_id();
+        app.navigate(pane, &location_of("covers")).unwrap();
+        assert!(app.pump_until_complete(pane, Duration::from_secs(5)));
+
+        // Record opening file_b under default sort (name ascending).
+        app.dispatch(&Invocation::with_args(
+            "pool.record_opened",
+            &serde_json::json!({
+                "path": PathArg::from(file_b.as_path()),
+                "pane": pane,
+            }),
+        ))
+        .unwrap();
+
+        // Trigger prompt explicitly and verify a quiet question is posted.
+        app.dispatch(&Invocation::with_args(
+            "pool.resume_prompt",
+            &serde_json::json!({ "preset_id": "covers", "pane": pane }),
+        ))
+        .unwrap();
+        let notes = app.take_notifications();
+        let prompt = notes
+            .iter()
+            .find(|n| n.owner.as_deref() == Some(RESUME_PROMPT_OWNER))
+            .expect("resume prompt posted");
+        assert_eq!(prompt.actions.len(), 2);
+        assert_eq!(&*prompt.actions[0].command.name, "pool.resume_jump");
+
+        // Jump with matching sort selects cover_b.png directly.
+        app.dispatch(&prompt.actions[0].command).unwrap();
+        {
+            let ws = app.workspace.read();
+            let p = ws.pane(pane).unwrap();
+            let selected: Vec<_> = p
+                .listing
+                .iter()
+                .filter(|e| p.selection.contains(e.id))
+                .map(|e| e.name.to_string_lossy().into_owned())
+                .collect();
+            assert_eq!(selected, ["cover_b.png"]);
+        }
+
+        // Change sort order to size descending, then request jump again.
+        app.dispatch(&Invocation::with_args(
+            "sort",
+            &serde_json::json!({
+                "key": "size",
+                "ascending": false,
+                "pane": pane,
+            }),
+        ))
+        .unwrap();
+        let _ = app.take_notifications();
+        app.dispatch(&Invocation::with_args(
+            "pool.resume_jump",
+            &serde_json::json!({ "preset_id": "covers", "pane": pane }),
+        ))
+        .unwrap();
+        let notes = app.take_notifications();
+        let secondary = notes
+            .iter()
+            .find(|n| n.owner.as_deref() == Some(RESUME_PROMPT_OWNER))
+            .expect("secondary sort-mismatch prompt posted");
+        assert_eq!(secondary.actions.len(), 3);
+        assert_eq!(&*secondary.actions[0].command.name, "pool.resume_apply");
+
+        // Apply with restore_sort = true restores name ascending and selects cover_b.png.
+        app.dispatch(&secondary.actions[0].command).unwrap();
+        let ws = app.workspace.read();
+        let p = ws.pane(pane).unwrap();
+        assert_eq!(p.sort.key, SortKey::Name);
+        assert!(p.sort.ascending);
     }
 }

@@ -49,11 +49,21 @@ impl GroupBy {
     }
 }
 
+/// Metadata for a parent-directory super-group ("bucket") that aggregates
+/// child folder groups without destroying their individual fold state.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BucketInfo {
+    /// Whether the parent bucket itself is currently folded.
+    pub folded: bool,
+    /// How many child folder groups currently fall under this bucket.
+    pub member_groups: usize,
+}
+
 /// A group, or a criterion's value in words (a kind, a type's name, an
 /// owner's): where it stands among the others, and what it is called.
 /// Made once per value by whoever makes keys, and shared by every entry
 /// that has it, so an order compares pointers first.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Group {
     /// Orders before `key`: a day's start, a size's bound, Other before
     /// 0–9 before the letters. What has none is the lowest (ADR-130, 6).
@@ -78,6 +88,14 @@ pub struct Group {
     /// `label` says its path; none where the heading is short already
     /// ([`Group::short_heading`]).
     pub short: Option<Arc<str>>,
+    /// Raw folder path for folder groups (`SortKey::Folder`) and parent-directory
+    /// buckets; `None` for non-folder groups.
+    pub folder_path: Option<Arc<std::path::PathBuf>>,
+    /// Present when this heading is a parent-directory super-group container.
+    pub bucket: Option<BucketInfo>,
+    /// True when this child group is currently shown inside an expanded parent
+    /// bucket (visual nesting cue; its own fold state stays independent).
+    pub in_bucket: bool,
 }
 
 impl Group {
@@ -92,6 +110,9 @@ impl Group {
             term: None,
             tags: false,
             short: None,
+            folder_path: None,
+            bucket: None,
+            in_bucket: false,
         }
     }
 
@@ -105,7 +126,50 @@ impl Group {
             term: None,
             tags: false,
             short: None,
+            folder_path: None,
+            bucket: None,
+            in_bucket: false,
         }
+    }
+
+    /// Attach a folder path to this group.
+    #[must_use]
+    pub fn with_folder_path(mut self, path: std::path::PathBuf) -> Self {
+        self.folder_path = Some(Arc::new(path));
+        self
+    }
+
+    /// Construct a parent-directory super-group ("bucket") heading for `path`.
+    pub fn for_bucket(path: std::path::PathBuf, folded: bool, member_groups: usize) -> Self {
+        let label = crate::os_path::from_home(&path).controls_shown();
+        let short = path
+            .file_name()
+            .map(|name| crate::words::shown_controls(&name.to_string_lossy()).into_owned())
+            .filter(|name| *name != label && label != "~");
+        let key = Arc::from(crate::collate::sort_key(path.as_os_str()));
+        Group {
+            rank: 1,
+            key,
+            label: Arc::from(label),
+            folders: false,
+            term: None,
+            tags: false,
+            short: short.map(Arc::from),
+            folder_path: Some(Arc::new(path)),
+            bucket: Some(BucketInfo {
+                folded,
+                member_groups,
+            }),
+            in_bucket: false,
+        }
+    }
+
+    /// Clone this group marked as nested inside an expanded parent bucket.
+    #[must_use]
+    pub fn nested_in_bucket(&self) -> Self {
+        let mut copy = self.clone();
+        copy.in_bucket = true;
+        copy
     }
 
     /// One that holds only folders.
@@ -423,7 +487,10 @@ pub fn spans_of(
 /// Whether two groups are one: the same, or ordered alike.
 pub fn same(a: Option<&Arc<Group>>, b: Option<&Arc<Group>>) -> bool {
     match (a, b) {
-        (Some(a), Some(b)) => Arc::ptr_eq(a, b) || a.standing(b) == Ordering::Equal,
+        (Some(a), Some(b)) => {
+            Arc::ptr_eq(a, b)
+                || (a.bucket.is_some() == b.bucket.is_some() && a.standing(b) == Ordering::Equal)
+        }
         (None, None) => true,
         _ => false,
     }

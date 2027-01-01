@@ -161,6 +161,7 @@ fn card_picture(
     look: &crate::views::entry::Look,
     metrics: CardMetrics,
     theme: &Theme,
+    cx: &mut Context<Shell>,
 ) -> AnyElement {
     let pic_size = metrics.pic_size;
     let (pictures, matched_cover) = shell
@@ -220,11 +221,13 @@ fn card_picture(
         }
         None if !look.is_dir && matched_cover.is_some() => grid::archive_match_cover(
             shell,
+            look.id,
             matched_cover.unwrap(),
             pic_size,
             metrics.thumb_size,
             theme,
             fallback,
+            cx,
         ),
         _ => fallback,
     };
@@ -256,7 +259,7 @@ pub(super) fn card_element(
             )
         } else {
             let scale = crate::views::list::files_scale(theme);
-            let picture = card_picture(shell, look, metrics, theme);
+            let picture = card_picture(shell, look, metrics, theme, cx);
             let act = card
                 .ix
                 .map(|_| Shell::tag_act(shell.pane, Some(look.id), false, cx));
@@ -303,9 +306,21 @@ pub(super) fn card_element(
                                     div().id("card-name").text_body(),
                                     look,
                                 ))
-                                .children(look.writing.then(|| {
-                                    crate::views::arriving::writing_pill(PillOn::Row, theme)
-                                })),
+                                .children(
+                                    look.writing
+                                        .then(|| {
+                                            crate::views::arriving::writing_pill(PillOn::Row, theme)
+                                        })
+                                        .or_else(|| {
+                                            look.read_progress.map(|p| {
+                                                crate::views::arriving::read_progress_pill(
+                                                    p,
+                                                    PillOn::Row,
+                                                    theme,
+                                                )
+                                            })
+                                        }),
+                                ),
                         )
                         .when(!look.tags.is_empty(), |d| {
                             d.child(
