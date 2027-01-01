@@ -12,12 +12,18 @@
 //!    opens image-bearing `.zip`/`.7z`/`.rar`/`.tar`/`.tgz`/`.lzh`/`.lha`
 //!    archives directly in Skwir's built-in GPU `DocumentSession` reader,
 //!    skipping `.ts/`, `tsm.json`, `__MACOSX`, and dot-file clutter.
-//! 4. When the active pane is viewing a `pool:/<preset_id>` search preset and
-//!    the selected archive (including `.cbz`/`.cbr`/`.cb7`) has internal page
-//!    hits, pins all matched pages to the front of the `DocumentSession`,
-//!    labels them (`★ P.<n>`), and populates clickable `DocumentInfo.outlines`.
+//! 4. When the active pane is viewing a native `query:` tag search (or a
+//!    `pool:/<preset_id>` preset) and the selected archive (including
+//!    `.cbz`/`.cbr`/`.cb7`) has internal page hits, pins all matched pages to
+//!    the front of the `DocumentSession`, labels them (`★ P.<n>`), and
+//!    populates clickable `DocumentInfo.outlines`.
 //! 5. Registers two companion `Way` views: `ArchiveTreeWay` (`文件列表`) and
 //!    `FolderGalleryWay` (`图集`).
+
+mod copy_matched;
+mod query_hits;
+
+pub use copy_matched::copy_matched_pages_to_folder;
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
@@ -49,10 +55,29 @@ use skwir_plugin_search_pool::ArchiveHit;
 pub const ID: &str = "light_reader";
 pub const VENIRE_MENU_OWNER: &str = "light_reader.venire";
 pub const CMD_OPEN_IN_VENIRE: &str = "venire.open";
+pub const CMD_COPY_MATCHED_PAGES: &str = "light_reader.copy_matched_pages";
 
 const ARCHIVE_READER_ID: &str = "light_reader.archive";
 const ARCHIVE_TREE_WAY_ID: &str = "light_reader.archive_tree";
 const FOLDER_GALLERY_WAY_ID: &str = "light_reader.folder_gallery";
+const COPY_MATCHED_WHEN: &str = "selection single kind:archive|kind:application/x-cd-image !place";
+
+/// Return ordered matched archive hits from the active `pool:` preset or
+/// native `query:` tag search (used by preview, copy-matched, and embedded
+/// Rossi Reader).
+pub fn active_matched_hits(
+    app: &App,
+    archive_path: &Path,
+    cancel: &CancelToken,
+) -> Option<Vec<ArchiveHit>> {
+    if let Some(hits) = skwir_plugin_search_pool::active_archive_hits(app, archive_path) {
+        return Some(hits);
+    }
+    let filter = query_hits::active_query_tag_filter(app)?;
+    static SHARED_CACHE: std::sync::LazyLock<query_hits::QueryHitCache> =
+        std::sync::LazyLock::new(query_hits::QueryHitCache::default);
+    SHARED_CACHE.hits_for(archive_path, &filter, cancel)
+}
 
 /// Setting key & upstream defaults from `skwir-ui::settings` (kept as literals
 /// so `skwir-plugin-light-reader` stays a pure core plugin without depending on
@@ -157,6 +182,74 @@ impl Plugin for LightReaderPlugin {
             },
         );
 
+        app.commands.register::<OpenInVenireArgs, _>(
+            ID,
+            Topic::View,
+            CMD_COPY_MATCHED_PAGES,
+            Words::as_written("复制命中页到副本文件夹（含 TagSpaces JSON）"),
+            Words::as_written(
+                "从选中压缩包提取当前搜索匹配的页面及对应 .ts/*.json 标签侧车到新文件夹",
+            ),
+            |args, app| {
+                let refs = EntryArg::refs(args.entries)?;
+                let Some(first) = refs.into_iter().next() else {
+                    return Ok(Outcome::Done);
+                };
+                let cancel = CancelToken::new();
+                let Some(hits) = active_matched_hits(app, &first.path, &cancel) else {
+                    app.notify(
+                        NotifyLevel::Warning,
+                        Words::as_written("当前搜索下没有匹配的压缩包内页"),
+                    );
+                    return Ok(Outcome::Done);
+                };
+                match copy_matched_pages_to_folder(&first.path, &hits, &cancel) {
+                    Ok((dest, count)) => {
+                        let name = dest
+                            .file_name()
+                            .map(|n| n.to_string_lossy().into_owned())
+                            .unwrap_or_else(|| dest.display().to_string());
+                        app.notify(
+                            NotifyLevel::Info,
+                            Words::as_written(format!(
+                                "已提取 {count} 页命中内容到副本文件夹：{name}"
+                            )),
+                        );
+                    }
+                    Err(err) => {
+                        app.notify(
+                            NotifyLevel::Warning,
+                            Words::as_written(format!("提取命中页失败：{err}")),
+                        );
+                    }
+                }
+                Ok(Outcome::Done)
+            },
+        );
+
+        app.registry.menus.add(
+            ID,
+            MenuItem::new(
+                "preview",
+                Words::as_written("复制命中页到副本文件夹（含 JSON）"),
+                "copy",
+                -9,
+                Invocation::new(CMD_COPY_MATCHED_PAGES),
+            )
+            .when("!place"),
+        );
+        app.registry.menus.add(
+            ID,
+            MenuItem::new(
+                "context",
+                Words::as_written("复制命中页到副本文件夹（含 JSON）"),
+                "copy",
+                109,
+                Invocation::new(CMD_COPY_MATCHED_PAGES),
+            )
+            .when(COPY_MATCHED_WHEN),
+        );
+
         app.registry.menus.add(
             VENIRE_MENU_OWNER,
             MenuItem::new(
@@ -170,11 +263,13 @@ impl Plugin for LightReaderPlugin {
         );
 
         let probe_cache = Arc::new(ArchiveProbeCache::default());
+        let query_hit_cache = Arc::new(query_hits::QueryHitCache::default());
         app.previews.register(
             ID,
             Arc::new(ArchiveLightReader {
                 app: app.weak(),
                 probe_cache: Arc::clone(&probe_cache),
+                query_hit_cache,
             }),
         );
         app.previews
@@ -564,12 +659,17 @@ impl ArchiveProbeCache {
 struct ArchiveLightReader {
     app: Weak<App>,
     probe_cache: Arc<ArchiveProbeCache>,
+    query_hit_cache: Arc<query_hits::QueryHitCache>,
 }
 
 impl ArchiveLightReader {
-    fn active_hits(&self, path: &Path) -> Option<Vec<ArchiveHit>> {
+    fn active_hits(&self, path: &Path, cancel: &CancelToken) -> Option<Vec<ArchiveHit>> {
         let app = self.app.upgrade()?;
-        skwir_plugin_search_pool::active_archive_hits(&app, path)
+        if let Some(hits) = skwir_plugin_search_pool::active_archive_hits(&app, path) {
+            return Some(hits);
+        }
+        let filter = query_hits::active_query_tag_filter(&app)?;
+        self.query_hit_cache.hits_for(path, &filter, cancel)
     }
 }
 
@@ -590,7 +690,8 @@ impl PreviewProvider for ArchiveLightReader {
             return self.probe_cache.is_image_archive(&path);
         }
         if is_comic_archive_path(&path) {
-            return self.active_hits(&path).is_some();
+            let cancel = CancelToken::new();
+            return self.active_hits(&path, &cancel).is_some();
         }
         false
     }
@@ -609,7 +710,9 @@ impl PreviewProvider for ArchiveLightReader {
             return Ok(None);
         }
 
-        let hits = archive_path.as_deref().and_then(|p| self.active_hits(p));
+        let hits = archive_path
+            .as_deref()
+            .and_then(|p| self.active_hits(p, lifetime));
         let (pages, labels, outlines) = apply_hit_pinning(pages, hits.as_deref());
         let count = u32::try_from(pages.len())?;
         let mut reader = ArchiveImageDocument {

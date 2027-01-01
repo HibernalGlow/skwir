@@ -127,6 +127,13 @@ fn ensure_archive_members(
     if !force && store.archive_watermark(archive_path)? == Some((mtime_secs, size)) {
         return Ok((store.archive_members(archive_path)?, false));
     }
+    if skwir_platform::archive::worker_path().is_none() {
+        tracing::warn!(
+            path = %archive_path.display(),
+            "search_pool: skwir-archive-worker unavailable; leaving archive watermark unset"
+        );
+        return Ok((Vec::new(), false));
+    }
     let members = match archive_index::scan_archive_members(archive_path, cancel) {
         Ok(m) => m,
         Err(err) => {

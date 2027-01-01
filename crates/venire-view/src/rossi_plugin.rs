@@ -27,6 +27,7 @@ use crate::rossi_penetration::{
 pub const PLUGIN_ID: &str = "rossi-archive";
 pub const MODES_OWNER: &str = "rossi-modes";
 pub const CMD_OPEN_IN_READER: &str = "rossi.open_in_reader";
+pub const CMD_OPEN_MATCHED_IN_READER: &str = "rossi.open_matched_in_reader";
 pub const CMD_BROWSE_ARCHIVE: &str = "rossi.browse_archive";
 pub const CMD_FORCE_ENTER_DIR: &str = "rossi.force_enter_dir";
 pub const CMD_TOGGLE_FAVORITE: &str = "rossi.toggle_favorite";
@@ -223,6 +224,7 @@ pub enum RossiHostEvent {
         initial_page_name: Option<String>,
         penetrated_from: Option<PathBuf>,
         book_navigation_json: Option<String>,
+        matched_pages: Option<Vec<String>>,
     },
     ToggleFavorite {
         path: PathBuf,
@@ -240,6 +242,7 @@ impl RossiHostEvent {
                 initial_page_name,
                 penetrated_from,
                 book_navigation_json,
+                matched_pages,
             } => {
                 let mut payload = json!({
                     "type": "open",
@@ -259,6 +262,13 @@ impl RossiHostEvent {
                     && !nav_json.is_empty()
                 {
                     payload["bookNavigationJson"] = JsonValue::String(nav_json.clone());
+                }
+                if let Some(pages) = matched_pages
+                    && !pages.is_empty()
+                {
+                    payload["matchedPages"] = JsonValue::Array(
+                        pages.iter().cloned().map(JsonValue::String).collect(),
+                    );
                 }
                 payload
             }
@@ -362,6 +372,28 @@ pub fn register(app: &Arc<SkwirApp>, modes: &Arc<RossiModeController>) {
             Invocation::new(CMD_OPEN_IN_READER),
         )
         .when("selection single !place"),
+    );
+    app.registry.menus.add(
+        PLUGIN_ID,
+        MenuItem::new(
+            "preview",
+            Words::as_written("仅在 Venire 中打开命中页"),
+            "image",
+            -9,
+            Invocation::new(CMD_OPEN_MATCHED_IN_READER),
+        )
+        .when("!place"),
+    );
+    app.registry.menus.add(
+        PLUGIN_ID,
+        MenuItem::new(
+            "context",
+            Words::as_written("仅在 Venire 中打开命中页"),
+            "image",
+            106,
+            Invocation::new(CMD_OPEN_MATCHED_IN_READER),
+        )
+        .when(ROSSI_ARCHIVES_WHEN),
     );
     app.registry.menus.add(
         PLUGIN_ID,
@@ -498,6 +530,7 @@ pub fn handle_entry(
                 initial_page_name: Some(inner),
                 penetrated_from: None,
                 book_navigation_json: Some(nav_json),
+                matched_pages: None,
             });
             return (OpenEntryOutcome::Consumed, events);
         }
@@ -549,6 +582,24 @@ pub fn handle_entry(
                 (OpenEntryOutcome::PassThrough, events)
             }
         }
+        OpenEntryKind::Custom(cmd) if cmd == CMD_OPEN_MATCHED_IN_READER => {
+            let nav_json = build_book_navigation_json(
+                listing.directory.as_deref(),
+                &listing.entries,
+                &path,
+                &path,
+                options.penetration_enabled,
+                listing.show_hidden,
+            );
+            events.push(RossiHostEvent::Open {
+                source: path,
+                initial_page_name: None,
+                penetrated_from: None,
+                book_navigation_json: Some(nav_json),
+                matched_pages: None,
+            });
+            (OpenEntryOutcome::Consumed, events)
+        }
         OpenEntryKind::Custom(cmd) if cmd == CMD_OPEN_IN_READER => {
             if path.is_file() && is_image_path(&path) {
                 if let Some(parent) = path.parent() {
@@ -566,6 +617,7 @@ pub fn handle_entry(
                         initial_page_name: name,
                         penetrated_from: None,
                         book_navigation_json: Some(nav_json),
+                        matched_pages: None,
                     });
                     return (OpenEntryOutcome::Consumed, events);
                 }
@@ -583,6 +635,7 @@ pub fn handle_entry(
                 initial_page_name: None,
                 penetrated_from: None,
                 book_navigation_json: Some(nav_json),
+                matched_pages: None,
             });
             (OpenEntryOutcome::Consumed, events)
         }
@@ -626,6 +679,7 @@ pub fn handle_entry(
                         initial_page_name,
                         penetrated_from,
                         book_navigation_json: Some(nav_json),
+                        matched_pages: None,
                     });
                     (OpenEntryOutcome::Consumed, events)
                 }

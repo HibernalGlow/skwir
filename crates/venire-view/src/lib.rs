@@ -253,8 +253,33 @@ impl EmbeddedSkwirRoot {
         let app_for_open = Arc::clone(&skwir_app);
         let on_open_entry: skwir_ui::embed::OpenEntryCallback =
             Rc::new(move |location, kind, listing, _window, _cx| {
-                let (mut outcome, events) =
+                let (mut outcome, mut events) =
                     rossi_plugin::handle_entry(location, kind, listing, modes_for_open.get());
+                if matches!(kind, skwir_ui::embed::OpenEntryKind::Custom(cmd) if cmd == rossi_plugin::CMD_OPEN_MATCHED_IN_READER)
+                    && let Some(arch_path) = location.path()
+                {
+                    let cancel = skwir_core::cancel::CancelToken::new();
+                    let matched: Option<Vec<String>> =
+                        skwir_plugin_light_reader::active_matched_hits(
+                            &app_for_open,
+                            &arch_path,
+                            &cancel,
+                        )
+                        .map(|hits| hits.into_iter().map(|h| h.member_path).collect());
+                    if let Some(pages) = matched.filter(|p| !p.is_empty()) {
+                        for event in &mut events {
+                            if let rossi_plugin::RossiHostEvent::Open { matched_pages, .. } = event
+                            {
+                                *matched_pages = Some(pages.clone());
+                            }
+                        }
+                    } else {
+                        events.clear();
+                        events.push(rossi_plugin::RossiHostEvent::Status(
+                            "当前搜索下没有匹配的压缩包内页".into(),
+                        ));
+                    }
+                }
                 if let skwir_ui::embed::OpenEntryOutcome::Navigate(dest) = outcome {
                     let active_pane = app_for_open.workspace.read().active_id();
                     if app_for_open.opens_search_in_new_tab(active_pane) {

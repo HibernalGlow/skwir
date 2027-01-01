@@ -29,7 +29,7 @@ use skwir_core::words;
 use skwir_core::words::Words;
 use skwir_core::workspace::PaneId;
 
-pub use archive_index::is_archive_path;
+pub use archive_index::{is_archive_path, scan_archive_members};
 pub use provider::{SCHEME, location_of, preset_id_of};
 pub use refresh::{RefreshReport, matches_preset};
 pub use store::{
