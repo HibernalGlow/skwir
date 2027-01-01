@@ -35,6 +35,7 @@ pub const CMD_TOGGLE_PENETRATION: &str = "rossi.toggle_penetration";
 pub const CMD_TOGGLE_NEW_TAB: &str = "rossi.toggle_open_folder_in_new_tab";
 pub const CMD_TOGGLE_ARCHIVE_MODE: &str = "rossi.toggle_archive_mode";
 pub const CMD_TOGGLE_SINGLE_CLICK: &str = "rossi.toggle_single_click";
+pub const CMD_TOGGLE_MATCHED_PAGES_ONLY: &str = "rossi.toggle_matched_pages_only";
 
 const ROSSI_ARCHIVES_WHEN: &str =
     "selection single kind:archive|kind:application/x-cd-image !place";
@@ -47,6 +48,7 @@ pub struct RossiPluginOptions {
     pub archive_action: ArchiveAction,
     pub open_folder_in_new_tab: bool,
     pub single_click: bool,
+    pub matched_pages_only: bool,
 }
 
 impl Default for RossiPluginOptions {
@@ -56,6 +58,7 @@ impl Default for RossiPluginOptions {
             archive_action: ArchiveAction::OpenInReader,
             open_folder_in_new_tab: false,
             single_click: false,
+            matched_pages_only: false,
         }
     }
 }
@@ -80,6 +83,9 @@ impl RossiPluginOptions {
         if let Some(single_click) = obj.get("singleClick").and_then(JsonValue::as_bool) {
             self.single_click = single_click;
         }
+        if let Some(only_matched) = obj.get("matchedPagesOnly").and_then(JsonValue::as_bool) {
+            self.matched_pages_only = only_matched;
+        }
     }
 
     pub fn archive_action_str(self) -> &'static str {
@@ -96,6 +102,7 @@ impl RossiPluginOptions {
             "openFolderInNewTab": self.open_folder_in_new_tab,
             "archiveAction": self.archive_action_str(),
             "singleClick": self.single_click,
+            "matchedPagesOnly": self.matched_pages_only,
         })
     }
 }
@@ -188,6 +195,9 @@ impl RossiModeController {
                 }
                 CMD_TOGGLE_SINGLE_CLICK => {
                     guard.single_click = !guard.single_click;
+                }
+                CMD_TOGGLE_MATCHED_PAGES_ONLY => {
+                    guard.matched_pages_only = !guard.matched_pages_only;
                 }
                 _ => return *guard,
             }
@@ -316,6 +326,12 @@ fn mode_menu_items(opts: RossiPluginOptions) -> Vec<MenuItem> {
             "单击直接打开 / 穿透",
             CMD_TOGGLE_SINGLE_CLICK,
             opts.single_click,
+        ),
+        (
+            804,
+            "仅向阅读器传输命中页",
+            CMD_TOGGLE_MATCHED_PAGES_ONLY,
+            opts.matched_pages_only,
         ),
     ];
     let mut items = Vec::with_capacity(specs.len() * 2);
@@ -449,6 +465,11 @@ pub fn register(app: &Arc<SkwirApp>, modes: &Arc<RossiModeController>) {
             CMD_TOGGLE_SINGLE_CLICK,
             "Rossi: 切换单击直接打开 / 穿透",
             "开启后左键单击直接打开文件或穿透单层漫画目录，按住 Alt 单击强制进入目录",
+        ),
+        (
+            CMD_TOGGLE_MATCHED_PAGES_ONLY,
+            "Rossi: 切换仅向阅读器传输命中页",
+            "开启后在标签搜索下打开压缩包时，只将命中的内页传给 Rossi 阅读器",
         ),
     ];
     for (cmd_name, title, desc) in toggle_specs {
@@ -968,7 +989,7 @@ mod tests {
                 .filter(|item| item.menu == "view_options")
                 .collect()
         };
-        assert_eq!(view_items().len(), 4);
+        assert_eq!(view_items().len(), 5);
         assert_eq!(
             view_items()
                 .iter()
@@ -985,12 +1006,15 @@ mod tests {
             .unwrap();
         app.dispatch(&Invocation::new(CMD_TOGGLE_SINGLE_CLICK))
             .unwrap();
+        app.dispatch(&Invocation::new(CMD_TOGGLE_MATCHED_PAGES_ONLY))
+            .unwrap();
 
         let opts = modes.get();
         assert!(!opts.penetration_enabled);
         assert!(opts.open_folder_in_new_tab);
         assert_eq!(opts.archive_action, ArchiveAction::BrowseVirtual);
         assert!(opts.single_click);
+        assert!(opts.matched_pages_only);
         assert_eq!(
             app.settings.get::<bool>(skwir_ui::settings::SINGLE_CLICK_KEY),
             Some(true)
@@ -1023,12 +1047,13 @@ mod tests {
         );
 
         let events = received.lock().unwrap();
-        assert_eq!(events.len(), 4);
-        assert_eq!(events[3]["type"], "optionChanged");
-        assert_eq!(events[3]["penetrationEnabled"], false);
-        assert_eq!(events[3]["openFolderInNewTab"], true);
-        assert_eq!(events[3]["archiveAction"], "browse_virtual");
-        assert_eq!(events[3]["singleClick"], true);
+        assert_eq!(events.len(), 5);
+        assert_eq!(events[4]["type"], "optionChanged");
+        assert_eq!(events[4]["penetrationEnabled"], false);
+        assert_eq!(events[4]["openFolderInNewTab"], true);
+        assert_eq!(events[4]["archiveAction"], "browse_virtual");
+        assert_eq!(events[4]["singleClick"], true);
+        assert_eq!(events[4]["matchedPagesOnly"], true);
 
         let _ = fs::remove_dir_all(&root);
     }

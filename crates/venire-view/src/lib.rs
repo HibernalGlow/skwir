@@ -253,31 +253,60 @@ impl EmbeddedSkwirRoot {
         let app_for_open = Arc::clone(&skwir_app);
         let on_open_entry: skwir_ui::embed::OpenEntryCallback =
             Rc::new(move |location, kind, listing, _window, _cx| {
+                let modes_snapshot = modes_for_open.get();
                 let (mut outcome, mut events) =
-                    rossi_plugin::handle_entry(location, kind, listing, modes_for_open.get());
-                if matches!(kind, skwir_ui::embed::OpenEntryKind::Custom(cmd) if cmd == rossi_plugin::CMD_OPEN_MATCHED_IN_READER)
-                    && let Some(arch_path) = location.path()
-                {
-                    let cancel = skwir_core::cancel::CancelToken::new();
-                    let matched: Option<Vec<String>> =
-                        skwir_plugin_light_reader::active_matched_hits(
-                            &app_for_open,
-                            &arch_path,
-                            &cancel,
-                        )
-                        .map(|hits| hits.into_iter().map(|h| h.member_path).collect());
-                    if let Some(pages) = matched.filter(|p| !p.is_empty()) {
-                        for event in &mut events {
-                            if let rossi_plugin::RossiHostEvent::Open { matched_pages, .. } = event
-                            {
-                                *matched_pages = Some(pages.clone());
-                            }
-                        }
+                    rossi_plugin::handle_entry(location, kind, listing, modes_snapshot);
+                let explicit_matched = matches!(
+                    kind,
+                    skwir_ui::embed::OpenEntryKind::Custom(cmd)
+                        if cmd == rossi_plugin::CMD_OPEN_MATCHED_IN_READER
+                );
+                let should_filter_matched = explicit_matched
+                    || (modes_snapshot.matched_pages_only
+                        && events.iter().any(|event| {
+                            matches!(
+                                event,
+                                rossi_plugin::RossiHostEvent::Open { source, .. }
+                                    if rossi_penetration::is_archive_path(source)
+                            )
+                        }));
+                if should_filter_matched {
+                    let archive_source = if explicit_matched {
+                        location.path()
                     } else {
-                        events.clear();
-                        events.push(rossi_plugin::RossiHostEvent::Status(
-                            "当前搜索下没有匹配的压缩包内页".into(),
-                        ));
+                        events.iter().find_map(|event| match event {
+                            rossi_plugin::RossiHostEvent::Open { source, .. }
+                                if rossi_penetration::is_archive_path(source) =>
+                            {
+                                Some(source.clone())
+                            }
+                            _ => None,
+                        })
+                    };
+                    if let Some(arch_path) = archive_source {
+                        let cancel = skwir_core::cancel::CancelToken::new();
+                        let matched: Option<Vec<String>> =
+                            skwir_plugin_light_reader::active_matched_hits(
+                                &app_for_open,
+                                &arch_path,
+                                &cancel,
+                            )
+                            .map(|hits| hits.into_iter().map(|h| h.member_path).collect());
+                        if let Some(pages) = matched.filter(|p| !p.is_empty()) {
+                            for event in &mut events {
+                                if let rossi_plugin::RossiHostEvent::Open {
+                                    matched_pages, ..
+                                } = event
+                                {
+                                    *matched_pages = Some(pages.clone());
+                                }
+                            }
+                        } else if explicit_matched {
+                            events.clear();
+                            events.push(rossi_plugin::RossiHostEvent::Status(
+                                "当前搜索下没有匹配的压缩包内页".into(),
+                            ));
+                        }
                     }
                 }
                 if let skwir_ui::embed::OpenEntryOutcome::Navigate(dest) = outcome {
