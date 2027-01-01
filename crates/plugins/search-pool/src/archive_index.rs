@@ -476,7 +476,7 @@ fn matched_cover_value(cover_path: &Path) -> Option<Value> {
 }
 
 /// Retain just the first page and the number of matches in a bare row.
-pub(super) fn mark_match(entry: &mut skwir_core::entry::Entry, page: u32, parts: u32) {
+pub fn mark_match(entry: &mut skwir_core::entry::Entry, page: u32, parts: u32) {
     // ADR-178 owns the page and count even if no thumbnail can be made.
     let matched = skwir_core::fields::Matched {
         part: page,
@@ -493,7 +493,7 @@ pub(super) fn mark_match(entry: &mut skwir_core::entry::Entry, page: u32, parts:
 }
 
 /// Only extract a cover for rows that have been requested.
-pub(super) fn attach_matched_cover(
+pub fn attach_matched_cover(
     app: &App,
     entry: &mut skwir_core::entry::Entry,
     first: &ArchiveHit,

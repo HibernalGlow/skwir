@@ -116,7 +116,7 @@ fn item_from_path(app: &App, path: &Path, read_tags: bool) -> Option<PoolItem> {
 
 /// Load an archive's image members, re-scanning only when `(mtime_secs, size)`
 /// changed since the last scan or when `force` is true.
-fn ensure_archive_members(
+pub fn ensure_archive_members(
     store: &PoolStore,
     archive_path: &Path,
     mtime_secs: i64,

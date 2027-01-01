@@ -176,12 +176,19 @@ struct MemberCache {
 impl QueryHitCache {
     pub(crate) fn hits_for(
         &self,
+        app: &App,
         archive_path: &Path,
         filter: &QueryTagFilter,
         cancel: &CancelToken,
     ) -> Option<Vec<ArchiveHit>> {
         if filter.is_empty() {
             return None;
+        }
+        if let Some(members) =
+            skwir_plugin_search_pool::cached_archive_members(app, archive_path, cancel)
+        {
+            let hits = match_members(archive_path, &members, filter);
+            return (!hits.is_empty()).then_some(hits);
         }
         let meta = fs::metadata(archive_path).ok()?;
         if !meta.is_file() {

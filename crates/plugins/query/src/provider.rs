@@ -593,6 +593,76 @@ pub struct Shared {
     counted: Counted,
 }
 
+/// Extract concrete `tag:`, `ai:`, and `manual:` include/exclude terms from a
+/// native `query:` criteria string so SQLite-cached inner archive pages can be
+/// surfaced in `query:` results without requiring the `pool:` protocol.
+fn extract_query_tag_filter(criteria: &str) -> Option<(Vec<String>, Vec<String>)> {
+    let mut tokens = Vec::new();
+    let mut cur = String::new();
+    let mut in_quotes = false;
+    let mut chars = criteria.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' if in_quotes => {
+                if let Some(next) = chars.next() {
+                    cur.push(next);
+                }
+            }
+            '"' => in_quotes = !in_quotes,
+            c if c.is_whitespace() && !in_quotes => {
+                if !cur.is_empty() {
+                    tokens.push(std::mem::take(&mut cur));
+                }
+            }
+            '(' | ')' if !in_quotes => {
+                if !cur.is_empty() {
+                    tokens.push(std::mem::take(&mut cur));
+                }
+            }
+            _ => cur.push(c),
+        }
+    }
+    if !cur.is_empty() {
+        tokens.push(cur);
+    }
+
+    let mut include = Vec::new();
+    let mut exclude = Vec::new();
+    let mut negate_next = false;
+    for raw in tokens {
+        if raw.eq_ignore_ascii_case("NOT") {
+            negate_next = true;
+            continue;
+        }
+        if raw.eq_ignore_ascii_case("AND") || raw.eq_ignore_ascii_case("OR") {
+            negate_next = false;
+            continue;
+        }
+        let (negated, token) = if let Some(rest) = raw.strip_prefix('-') {
+            (true, rest)
+        } else {
+            (negate_next, raw.as_str())
+        };
+        negate_next = false;
+        let value = ["tag:", "ai:", "manual:"].iter().find_map(|prefix| {
+            (token.len() >= prefix.len() && token[..prefix.len()].eq_ignore_ascii_case(prefix))
+                .then(|| token[prefix.len()..].trim())
+        });
+        let Some(value) = value.filter(|v| !v.is_empty() && *v != "*") else {
+            continue;
+        };
+        let list = if negated { &mut exclude } else { &mut include };
+        if !list.iter().any(|existing: &String| existing.eq_ignore_ascii_case(value)) {
+            list.push(value.to_owned());
+        }
+    }
+    if include.is_empty() {
+        None
+    } else {
+        Some((include, exclude))
+    }
+}
+
 #[cfg(test)]
 struct Counted {
     rechecks: std::sync::atomic::AtomicUsize,
@@ -747,6 +817,10 @@ struct Results {
     /// again with a row read again (a hydration), which evaluates nothing
     /// and replaces what the listing held of it.
     matched: HashMap<EntryId, skwir_core::fields::Matched>,
+    /// Inner-page archive matches discovered via `search-pool`'s SQLite
+    /// `pool_archive_members` index for the current `query:` tag search.
+    archive_matches: skwir_core::hashing::Map<EntryId, (skwir_plugin_search_pool::ArchiveHit, u32)>,
+    archive_matches_by_path: HashMap<PathBuf, (skwir_plugin_search_pool::ArchiveHit, u32)>,
     /// How many ranked paths plans' changes followed (`Results::rerank`).
     #[cfg(test)]
     reranked: usize,
@@ -967,6 +1041,7 @@ impl Results {
         self.moving.remove(&id);
         self.scores.remove(&id);
         self.matched.remove(&id);
+        self.archive_matches.remove(&id);
         Some(path)
     }
 
@@ -2996,6 +3071,12 @@ impl Shared {
                             return None;
                         }
                         results.score(&mut entry, &path);
+                        if let Some((first, parts)) =
+                            results.archive_matches_by_path.get(&path).cloned()
+                        {
+                            skwir_plugin_search_pool::mark_match(&mut entry, first.page_num, parts);
+                            results.archive_matches.insert(entry.id, (first, parts));
+                        }
                         results.project(&mut entry, self.ctx.reads);
                         results.insert(entry.id, path, entry.metadata.is_filled());
                         results.note(&entry);
@@ -3202,6 +3283,42 @@ impl Shared {
         // What a names index proves, considered instead of a walk; what it
         // does not cover walked (ADR-150, 5).
         let mut considered = hinted;
+        if let Some(app) = self.app.upgrade()
+            && let Some((include_tags, exclude_tags)) = self
+                .criteria
+                .as_deref()
+                .and_then(extract_query_tag_filter)
+            && let Some(matches) = skwir_plugin_search_pool::find_matching_archives(
+                &app,
+                Some(&q.root),
+                &include_tags,
+                &exclude_tags,
+            )
+            && !matches.is_empty()
+        {
+            let mut statter = Statter::default();
+            let mut by_path = HashMap::with_capacity(matches.len());
+            for (arch_path, hits) in matches {
+                let Some(first) = hits.first().cloned() else {
+                    continue;
+                };
+                let parts = u32::try_from(hits.len()).unwrap_or(u32::MAX);
+                by_path.insert(arch_path.clone(), (first.clone(), parts));
+                if considered.contains(&arch_path) {
+                    continue;
+                }
+                if let Some(known) = Known::stated(&arch_path, &mut statter)
+                    && let Some(mut entry) = known.entry(&arch_path, &mut statter)
+                {
+                    skwir_plugin_search_pool::mark_match(&mut entry, first.page_num, parts);
+                    considered.insert(arch_path.clone());
+                    batcher.push(entry, arch_path);
+                }
+            }
+            if !by_path.is_empty() {
+                self.results.lock().archive_matches_by_path = by_path;
+            }
+        }
         if let Some(Proven {
             rests_on,
             holes,
@@ -4428,6 +4545,17 @@ impl Shared {
                 results.filled.insert(entry.id);
                 if let Some(path) = asked.get(&entry.id) {
                     results.score(&mut entry, path);
+                }
+                if let Some((first, parts)) = results.archive_matches.get(&entry.id).cloned()
+                    && let Some(app) = self.app.upgrade()
+                {
+                    skwir_plugin_search_pool::attach_matched_cover(
+                        &app,
+                        &mut entry,
+                        &first,
+                        parts,
+                        cancel,
+                    );
                 }
                 results.noted(&mut entry);
                 updated.push(entry);

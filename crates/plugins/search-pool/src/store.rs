@@ -242,6 +242,18 @@ impl PoolStore {
                 FOREIGN KEY (preset_id) REFERENCES search_presets(preset_id) ON DELETE CASCADE
             );
 
+            CREATE TABLE IF NOT EXISTS location_resume (
+                location_key TEXT PRIMARY KEY,
+                path TEXT NOT NULL,
+                file_name TEXT NOT NULL,
+                sort_key TEXT NOT NULL,
+                sort_ascending INTEGER NOT NULL DEFAULT 1,
+                folders_first INTEGER NOT NULL DEFAULT 1,
+                group_by TEXT,
+                group_ascending INTEGER NOT NULL DEFAULT 1,
+                opened_at INTEGER NOT NULL DEFAULT 0
+            );
+
             CREATE INDEX IF NOT EXISTS idx_pool_items_dir ON pool_items(dir_path);
             CREATE INDEX IF NOT EXISTS idx_pool_preset_items_preset ON pool_preset_items(preset_id, linked_at DESC);
             CREATE INDEX IF NOT EXISTS idx_pool_preset_items_path ON pool_preset_items(path);
@@ -947,6 +959,135 @@ impl PoolStore {
         Ok(())
     }
 
+    /// Find cached archives under `root` (when given) that have at least one
+    /// member page matching all `include_tags` and none of `exclude_tags`.
+    pub fn find_archives_matching_tags(
+        &self,
+        root: Option<&Path>,
+        include_tags: &[String],
+        exclude_tags: &[String],
+    ) -> anyhow::Result<Vec<(PathBuf, Vec<ArchiveHit>)>> {
+        if include_tags.is_empty() {
+            return Ok(Vec::new());
+        }
+        let conn = self.conn.lock();
+        let mut stmt = conn.prepare(
+            "
+            SELECT archive_path, member_index, member_path, page_num, tags_json
+            FROM pool_archive_members
+            ORDER BY archive_path ASC, page_num ASC
+            ",
+        )?;
+        let mut by_archive: HashMap<PathBuf, Vec<ArchiveHit>> = HashMap::new();
+        let rows = stmt.query_map([], |r| {
+            let arch_str: String = r.get(0)?;
+            let idx: i64 = r.get(1)?;
+            let member_path: String = r.get(2)?;
+            let page: i64 = r.get(3)?;
+            let tags_json: String = r.get(4)?;
+            Ok((arch_str, idx, member_path, page, tags_json))
+        })?;
+        for row in rows {
+            let (arch_str, idx, member_path, page, tags_json) = row?;
+            let arch_path = PathBuf::from(arch_str);
+            if let Some(root) = root
+                && !arch_path.starts_with(root)
+            {
+                continue;
+            }
+            let tags: Vec<String> = serde_json::from_str(&tags_json).unwrap_or_default();
+            let has_tag = |wanted: &str| {
+                tags.iter()
+                    .any(|t| skwir_core::metadata::tag_within(t, wanted))
+            };
+            if include_tags.iter().all(|w| has_tag(w))
+                && !exclude_tags.iter().any(|b| has_tag(b))
+            {
+                by_archive
+                    .entry(arch_path.clone())
+                    .or_default()
+                    .push(ArchiveHit {
+                        archive_path: arch_path,
+                        member_index: u64::try_from(idx.max(0)).unwrap_or(0),
+                        member_path,
+                        page_num: u32::try_from(page.max(1)).unwrap_or(1),
+                    });
+            }
+        }
+        let mut out: Vec<(PathBuf, Vec<ArchiveHit>)> = by_archive.into_iter().collect();
+        out.sort_by(|a, b| a.0.cmp(&b.0));
+        Ok(out)
+    }
+
+    /// Persist the last opened file and sort state for an arbitrary location
+    /// key (such as a `query:` URI) without requiring a `search_presets` row.
+    pub fn record_location_resume(&self, resume: &PresetResume) -> anyhow::Result<()> {
+        let conn = self.conn.lock();
+        let opened_at = if resume.opened_at > 0 {
+            resume.opened_at
+        } else {
+            now_secs()
+        };
+        conn.execute(
+            "
+            INSERT INTO location_resume (
+                location_key, path, file_name, sort_key, sort_ascending,
+                folders_first, group_by, group_ascending, opened_at
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+            ON CONFLICT(location_key) DO UPDATE SET
+                path = excluded.path,
+                file_name = excluded.file_name,
+                sort_key = excluded.sort_key,
+                sort_ascending = excluded.sort_ascending,
+                folders_first = excluded.folders_first,
+                group_by = excluded.group_by,
+                group_ascending = excluded.group_ascending,
+                opened_at = excluded.opened_at
+            ",
+            params![
+                resume.preset_id,
+                path_to_str(&resume.path),
+                resume.file_name,
+                resume.sort_key,
+                i64::from(resume.sort_ascending),
+                i64::from(resume.folders_first),
+                resume.group_by,
+                i64::from(resume.group_ascending),
+                opened_at,
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Load the last opened file and sort state for an arbitrary location key.
+    pub fn get_location_resume(&self, location_key: &str) -> anyhow::Result<Option<PresetResume>> {
+        let conn = self.conn.lock();
+        conn.query_row(
+            "
+            SELECT location_key, path, file_name, sort_key, sort_ascending,
+                   folders_first, group_by, group_ascending, opened_at
+            FROM location_resume
+            WHERE location_key = ?1
+            ",
+            params![location_key],
+            |row| {
+                Ok(PresetResume {
+                    preset_id: row.get(0)?,
+                    path: PathBuf::from(row.get::<_, String>(1)?),
+                    file_name: row.get(2)?,
+                    sort_key: row.get(3)?,
+                    sort_ascending: row.get::<_, i64>(4)? != 0,
+                    folders_first: row.get::<_, i64>(5)? != 0,
+                    group_by: row.get(6)?,
+                    group_ascending: row.get::<_, i64>(7)? != 0,
+                    opened_at: row.get(8)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(Into::into)
+    }
+
     /// Load the last opened file and sort state for a search preset, if any.
     pub fn get_preset_resume(&self, preset_id: &str) -> anyhow::Result<Option<PresetResume>> {
         let conn = self.conn.lock();
@@ -1164,5 +1305,76 @@ mod tests {
         };
         store.record_preset_resume(&resume).unwrap();
         assert_eq!(store.get_preset_resume("p1").unwrap(), Some(resume));
+    }
+
+    #[test]
+    fn location_resume_and_find_archives_matching_tags() {
+        let store = PoolStore::open_in_memory().unwrap();
+        let loc_key = "query:in:/lib tag:alpha";
+        assert_eq!(store.get_location_resume(loc_key).unwrap(), None);
+        let resume = PresetResume {
+            preset_id: loc_key.into(),
+            path: PathBuf::from("/lib/book.zip"),
+            file_name: "book.zip".into(),
+            sort_key: "name".into(),
+            sort_ascending: true,
+            folders_first: true,
+            group_by: None,
+            group_ascending: true,
+            opened_at: 77,
+        };
+        store.record_location_resume(&resume).unwrap();
+        assert_eq!(store.get_location_resume(loc_key).unwrap(), Some(resume));
+
+        let arch_in = Path::new("/lib/match.zip");
+        let arch_out = Path::new("/other/match.zip");
+        let members = vec![
+            ArchiveMember {
+                member_index: 1,
+                member_path: "001.avif".into(),
+                page_num: 1,
+                file_name: "001.avif".into(),
+                tags: vec!["alpha".into()],
+            },
+            ArchiveMember {
+                member_index: 2,
+                member_path: "002.avif".into(),
+                page_num: 2,
+                file_name: "002.avif".into(),
+                tags: vec!["beta".into()],
+            },
+            ArchiveMember {
+                member_index: 3,
+                member_path: "003.avif".into(),
+                page_num: 3,
+                file_name: "003.avif".into(),
+                tags: vec!["alpha".into(), "beta".into()],
+            },
+            ArchiveMember {
+                member_index: 4,
+                member_path: "004.avif".into(),
+                page_num: 4,
+                file_name: "004.avif".into(),
+                tags: vec!["alpha".into(), "beta".into(), "wip".into()],
+            },
+        ];
+        store
+            .replace_archive_members(arch_in, 100, 200, &members)
+            .unwrap();
+        store
+            .replace_archive_members(arch_out, 100, 200, &members)
+            .unwrap();
+
+        let found = store
+            .find_archives_matching_tags(
+                Some(Path::new("/lib")),
+                &["alpha".into(), "beta".into()],
+                &["wip".into()],
+            )
+            .unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].0, arch_in);
+        assert_eq!(found[0].1.len(), 1);
+        assert_eq!(found[0].1[0].page_num, 3);
     }
 }

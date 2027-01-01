@@ -29,9 +29,11 @@ use skwir_core::words;
 use skwir_core::words::Words;
 use skwir_core::workspace::PaneId;
 
-pub use archive_index::{is_archive_path, scan_archive_members};
+pub use archive_index::{
+    attach_matched_cover, is_archive_path, mark_match, scan_archive_members,
+};
 pub use provider::{SCHEME, location_of, preset_id_of};
-pub use refresh::{RefreshReport, matches_preset};
+pub use refresh::{RefreshReport, ensure_archive_members, matches_preset};
 pub use store::{
     ArchiveHit, ArchiveMember, PoolItem, PoolStore, PresetResume, PresetSummary, SearchPreset,
 };
@@ -75,6 +77,79 @@ pub fn active_archive_hits(app: &App, archive_path: &Path) -> Option<Vec<Archive
         .preset_archive_hits_for(&preset_id, archive_path)
         .ok()?;
     (!hits.is_empty()).then_some(hits)
+}
+
+fn active_store(app: &App) -> Option<Arc<PoolStore>> {
+    let map = ACTIVE_STORES.lock();
+    map.get(&(std::ptr::from_ref(app) as usize))
+        .and_then(Weak::upgrade)
+}
+
+/// Load (or incrementally scan and persist into SQLite) the image members of
+/// `archive_path` using the active `App`'s `PoolStore`. Returns `None` when
+/// no store is registered or the archive worker is unavailable, allowing
+/// callers to fall back to an in-memory cache.
+pub fn cached_archive_members(
+    app: &App,
+    archive_path: &Path,
+    cancel: &CancelToken,
+) -> Option<Vec<ArchiveMember>> {
+    let store = active_store(app)?;
+    let meta = std::fs::metadata(archive_path).ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+    let mtime_secs = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
+    let size = i64::try_from(meta.len()).unwrap_or(0);
+    if !matches!(store.archive_watermark(archive_path), Ok(Some((m, s))) if m == mtime_secs && s == size)
+        && skwir_platform::archive::worker_path().is_none()
+    {
+        return None;
+    }
+    let (members, _) =
+        refresh::ensure_archive_members(&store, archive_path, mtime_secs, size, false, cancel)
+            .ok()?;
+    Some(members)
+}
+
+/// Find cached archives in SQLite whose inner pages match all `include_tags`
+/// and none of `exclude_tags`, optionally restricted to paths under `root`.
+pub fn find_matching_archives(
+    app: &App,
+    root: Option<&Path>,
+    include_tags: &[String],
+    exclude_tags: &[String],
+) -> Option<Vec<(PathBuf, Vec<ArchiveHit>)>> {
+    let store = active_store(app)?;
+    store
+        .find_archives_matching_tags(root, include_tags, exclude_tags)
+        .ok()
+}
+
+fn active_resume_target(loc: &skwir_core::location::Location) -> Option<(String, bool, String)> {
+    if let Some(id) = preset_id_of(loc) {
+        return Some((id.clone(), true, id));
+    }
+    if &*loc.scheme == "query" {
+        let label = if loc.rest.trim().is_empty() {
+            loc.to_string()
+        } else {
+            loc.rest.clone()
+        };
+        return Some((loc.to_string(), false, label));
+    }
+    None
+}
+
+fn load_resume(store: &PoolStore, key: &str) -> anyhow::Result<Option<PresetResume>> {
+    if let Some(r) = store.get_preset_resume(key)? {
+        return Ok(Some(r));
+    }
+    store.get_location_resume(key)
 }
 
 #[derive(Debug, Default, serde::Deserialize, schemars::JsonSchema)]
@@ -151,16 +226,18 @@ struct ResumePromptArgs {
     pane: Option<PaneId>,
 }
 
-#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+#[derive(Debug, Default, serde::Deserialize, schemars::JsonSchema)]
 struct ResumeJumpArgs {
-    preset_id: String,
+    #[serde(default)]
+    preset_id: Option<String>,
     #[serde(default)]
     pane: Option<PaneId>,
 }
 
-#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+#[derive(Debug, Default, serde::Deserialize, schemars::JsonSchema)]
 struct ResumeApplyArgs {
-    preset_id: String,
+    #[serde(default)]
+    preset_id: Option<String>,
     #[serde(default)]
     restore_sort: bool,
     #[serde(default)]
@@ -812,15 +889,17 @@ impl Plugin for SearchPoolPlugin {
                 ),
                 move |a, app| {
                     let pane_id = app.pane_or_active(a.pane);
-                    let (preset_id, sort) = {
+                    let (target_key, is_pool, sort) = {
                         let ws = app.workspace.read();
                         let Some(pane) = ws.pane(pane_id) else {
                             return Ok(Outcome::Done);
                         };
-                        let Some(id) = pane.location().and_then(preset_id_of) else {
+                        let Some((key, is_pool, _)) =
+                            pane.location().and_then(active_resume_target)
+                        else {
                             return Ok(Outcome::Done);
                         };
-                        (id, pane.sort)
+                        (key, is_pool, pane.sort)
                     };
                     let path = a.path.into_inner();
                     let file_name = path
@@ -828,7 +907,7 @@ impl Plugin for SearchPoolPlugin {
                         .map(|n| n.to_string_lossy().into_owned())
                         .unwrap_or_default();
                     let resume = PresetResume {
-                        preset_id,
+                        preset_id: target_key,
                         path,
                         file_name,
                         sort_key: sort_key_to_str(sort.key),
@@ -838,7 +917,11 @@ impl Plugin for SearchPoolPlugin {
                         group_ascending: sort.group_ascending,
                         opened_at: store::now_secs(),
                     };
-                    rt.store.record_preset_resume(&resume)?;
+                    if is_pool {
+                        rt.store.record_preset_resume(&resume)?;
+                    } else {
+                        rt.store.record_location_resume(&resume)?;
+                    }
                     app.take_back_question(RESUME_PROMPT_OWNER);
                     Ok(Outcome::Done)
                 },
@@ -858,13 +941,13 @@ impl Plugin for SearchPoolPlugin {
                 ),
                 move |a, app| {
                     let pane_id = app.pane_or_active(a.pane);
-                    let active_preset = {
+                    let active_target = {
                         let ws = app.workspace.read();
                         ws.pane(pane_id)
                             .and_then(|p| p.location())
-                            .and_then(preset_id_of)
+                            .and_then(active_resume_target)
                     };
-                    let Some(preset_id) = active_preset else {
+                    let Some((preset_id, is_pool, fallback_name)) = active_target else {
                         app.take_back_question(RESUME_PROMPT_OWNER);
                         return Ok(Outcome::Done);
                     };
@@ -873,14 +956,17 @@ impl Plugin for SearchPoolPlugin {
                     {
                         return Ok(Outcome::Done);
                     }
-                    let Some(resume) = rt.store.get_preset_resume(&preset_id)? else {
+                    let Some(resume) = load_resume(&rt.store, &preset_id)? else {
                         app.take_back_question(RESUME_PROMPT_OWNER);
                         return Ok(Outcome::Done);
                     };
-                    let preset_name = rt
-                        .store
-                        .get_preset(&preset_id)?
-                        .map_or_else(|| preset_id.clone(), |p| p.name);
+                    let preset_name = if is_pool {
+                        rt.store
+                            .get_preset(&preset_id)?
+                            .map_or(fallback_name, |p| p.name)
+                    } else {
+                        fallback_name
+                    };
                     let buttons = vec![
                         NotifyAction {
                             label: words!(search_pool_resume_jump = "Jump to file"),
@@ -927,7 +1013,24 @@ impl Plugin for SearchPoolPlugin {
                 ),
                 move |a, app| {
                     let pane_id = app.pane_or_active(a.pane);
-                    let Some(resume) = rt.store.get_preset_resume(&a.preset_id)? else {
+                    let target_key = match a.preset_id {
+                        Some(id) => id,
+                        None => {
+                            let ws = app.workspace.read();
+                            match ws
+                                .pane(pane_id)
+                                .and_then(|p| p.location())
+                                .and_then(active_resume_target)
+                            {
+                                Some((key, _, _)) => key,
+                                None => {
+                                    app.take_back_question(RESUME_PROMPT_OWNER);
+                                    return Ok(Outcome::Done);
+                                }
+                            }
+                        }
+                    };
+                    let Some(resume) = load_resume(&rt.store, &target_key)? else {
                         app.take_back_question(RESUME_PROMPT_OWNER);
                         return Ok(Outcome::Done);
                     };
@@ -958,7 +1061,7 @@ impl Plugin for SearchPoolPlugin {
                             command: Invocation::with_args(
                                 "pool.resume_apply",
                                 &serde_json::json!({
-                                    "preset_id": a.preset_id,
+                                    "preset_id": target_key,
                                     "restore_sort": true,
                                     "pane": pane_id,
                                 }),
@@ -970,7 +1073,7 @@ impl Plugin for SearchPoolPlugin {
                             command: Invocation::with_args(
                                 "pool.resume_apply",
                                 &serde_json::json!({
-                                    "preset_id": a.preset_id,
+                                    "preset_id": target_key,
                                     "restore_sort": false,
                                     "pane": pane_id,
                                 }),
@@ -1012,7 +1115,24 @@ impl Plugin for SearchPoolPlugin {
                 ),
                 move |a, app| {
                     let pane_id = app.pane_or_active(a.pane);
-                    let Some(resume) = rt.store.get_preset_resume(&a.preset_id)? else {
+                    let target_key = match a.preset_id {
+                        Some(id) => id,
+                        None => {
+                            let ws = app.workspace.read();
+                            match ws
+                                .pane(pane_id)
+                                .and_then(|p| p.location())
+                                .and_then(active_resume_target)
+                            {
+                                Some((key, _, _)) => key,
+                                None => {
+                                    app.take_back_question(RESUME_PROMPT_OWNER);
+                                    return Ok(Outcome::Done);
+                                }
+                            }
+                        }
+                    };
+                    let Some(resume) = load_resume(&rt.store, &target_key)? else {
                         app.take_back_question(RESUME_PROMPT_OWNER);
                         return Ok(Outcome::Done);
                     };
@@ -1349,5 +1469,76 @@ mod tests {
         let p = ws.pane(pane).unwrap();
         assert_eq!(p.sort.key, SortKey::Name);
         assert!(p.sort.ascending);
+    }
+
+    #[test]
+    fn cached_archive_members_reuses_sqlite_watermark() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("book.zip");
+        std::fs::write(&file, b"zipbytes").unwrap();
+        let meta = std::fs::metadata(&file).unwrap();
+        let mtime = meta
+            .modified()
+            .unwrap()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64;
+        let size = meta.len() as i64;
+
+        let app = App::new(AppConfig::ephemeral(tmp.path().join("state"))).unwrap();
+        app.plugins.add(Arc::new(SearchPoolPlugin::default()), &app);
+        let store = active_store(&app).expect("store registered");
+        let members = vec![ArchiveMember {
+            member_index: 5,
+            member_path: "005.avif".into(),
+            page_num: 5,
+            file_name: "005.avif".into(),
+            tags: vec!["fav".into()],
+        }];
+        store
+            .replace_archive_members(&file, mtime, size, &members)
+            .unwrap();
+
+        let loaded = cached_archive_members(&app, &file, &CancelToken::new()).unwrap();
+        assert_eq!(loaded, members);
+        let found = find_matching_archives(
+            &app,
+            Some(tmp.path()),
+            &["fav".into()],
+            &[],
+        )
+        .unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].0, file);
+        assert_eq!(found[0].1[0].page_num, 5);
+    }
+
+    #[test]
+    fn query_location_resume_works_without_pool_preset() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = tmp.path().join("state");
+        let app = App::new(AppConfig::ephemeral(state)).unwrap();
+        app.plugins.add(Arc::new(SearchPoolPlugin::default()), &app);
+        let store = active_store(&app).expect("store registered");
+
+        let loc = skwir_core::location::Location::new("query", "in:/lib tag:alpha");
+        let (key, is_pool, label) = active_resume_target(&loc).unwrap();
+        assert!(!is_pool);
+        assert_eq!(label, "in:/lib tag:alpha");
+        assert_eq!(key, loc.to_string());
+
+        let resume = PresetResume {
+            preset_id: key.clone(),
+            path: PathBuf::from("/lib/a.zip"),
+            file_name: "a.zip".into(),
+            sort_key: "name".into(),
+            sort_ascending: true,
+            folders_first: true,
+            group_by: None,
+            group_ascending: true,
+            opened_at: 99,
+        };
+        store.record_location_resume(&resume).unwrap();
+        assert_eq!(load_resume(&store, &key).unwrap(), Some(resume));
     }
 }

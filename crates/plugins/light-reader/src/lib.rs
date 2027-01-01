@@ -76,7 +76,7 @@ pub fn active_matched_hits(
     let filter = query_hits::active_query_tag_filter(app)?;
     static SHARED_CACHE: std::sync::LazyLock<query_hits::QueryHitCache> =
         std::sync::LazyLock::new(query_hits::QueryHitCache::default);
-    SHARED_CACHE.hits_for(archive_path, &filter, cancel)
+    SHARED_CACHE.hits_for(app, archive_path, &filter, cancel)
 }
 
 /// Setting key & upstream defaults from `skwir-ui::settings` (kept as literals
@@ -669,7 +669,7 @@ impl ArchiveLightReader {
             return Some(hits);
         }
         let filter = query_hits::active_query_tag_filter(&app)?;
-        self.query_hit_cache.hits_for(path, &filter, cancel)
+        self.query_hit_cache.hits_for(&app, path, &filter, cancel)
     }
 }
 

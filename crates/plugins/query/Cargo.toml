@@ -10,6 +10,7 @@ rust-version.workspace = true
 [dependencies]
 skwir-core.workspace = true
 skwir-platform.workspace = true
+skwir-plugin-search-pool = { path = "../search-pool" }
 ptilo-dictionary = { path = "../../ptilo-dictionary" }
 anyhow.workspace = true
 regex-syntax.workspace = true
