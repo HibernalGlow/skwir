@@ -7775,13 +7775,22 @@ impl Shell {
         }
     }
 
-    pub(crate) fn dismiss_preview_overlay(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.pins.preview && self.preview.panel_open() && !self.preview.peek
-            && !self.modal_open() && self.toolbar_menu.is_none() && self.preview.menu.is_none()
+    pub(crate) fn dismiss_preview_overlay(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.floating_preview_open(window)
+            && !self.modal_open()
+            && self.toolbar_menu.is_none()
+            && self.preview.menu.is_none()
         {
             self.preview.preview_on = false;
             self.preview.properties_on = false;
             self.panel_switched(window, cx);
+            true
+        } else {
+            false
         }
     }
 
@@ -7789,7 +7798,7 @@ impl Shell {
     /// the preview, the keyboard leaves a panel that went, and the
     /// window's shape is kept. What the preview read goes at the next
     /// sync (`sync_preview`).
-    fn panel_switched(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn panel_switched(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.preview.previews() {
             self.preview.menu = None;
         }

@@ -1264,6 +1264,10 @@ commands_dismiss = Cancel
 
 commands_dismiss_description = Answer no to the question asked
 
+commands_dismiss_floating_panel = Close floating panel
+
+commands_dismiss_floating_panel_description = Close a floating sidebar or preview panel and return the keyboard to the active pane
+
 # A family of keys, one row of F1's list: the preview's next or previous page.
 commands_family_preview_page = Preview: turn the page
 

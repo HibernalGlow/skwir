@@ -1388,6 +1388,11 @@ commands_focus_pane = Aller à la liste des fichiers
 commands_focus_pane_description = Donner le clavier au panneau actif
 
 # draft
+commands_dismiss_floating_panel = Fermer le panneau flottant
+# draft
+commands_dismiss_floating_panel_description = Fermer la barre latérale ou le panneau d’aperçu flottant et rendre le clavier au panneau actif
+
+# draft
 commands_focus_player = Aller au lecteur
 
 # draft

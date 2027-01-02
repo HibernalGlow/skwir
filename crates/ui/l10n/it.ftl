@@ -1402,6 +1402,11 @@ commands_focus_pane = Attiva l’elenco dei file
 commands_focus_pane_description = Dà la tastiera al riquadro attivo
 
 # draft
+commands_dismiss_floating_panel = Chiudi pannello mobile
+# draft
+commands_dismiss_floating_panel_description = Chiudi la barra laterale o il pannello di anteprima mobile e riporta la tastiera al riquadro attivo
+
+# draft
 commands_focus_player = Attiva il lettore
 
 # draft

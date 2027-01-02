@@ -1411,6 +1411,11 @@ commands_focus_pane = Focar a lista de arquivos
 commands_focus_pane_description = Dar o teclado ao painel ativo
 
 # draft
+commands_dismiss_floating_panel = Fechar painel flutuante
+# draft
+commands_dismiss_floating_panel_description = Fechar a barra lateral ou o painel de visualização flutuante e devolver o teclado ao painel ativo
+
+# draft
 commands_focus_player = Focar o reprodutor
 
 # draft

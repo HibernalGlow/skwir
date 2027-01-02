@@ -4,7 +4,7 @@
 use gpui::{AnyElement, Context, Window, div, prelude::*, px};
 
 use super::Shell;
-use crate::panel_layout::{Panels, Space};
+use crate::panel_layout::{Panels, Placement, Space};
 use crate::sides::Sides;
 use crate::sizes::Scale;
 use crate::theme::Theme;
@@ -46,10 +46,56 @@ impl Shell {
             )
     }
 
-    pub(crate) fn dismiss_sidebar_overlay(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn floating_sidebar_open(&self, window: &Window) -> bool {
+        self.panels(window).sidebar == Placement::Floating
+    }
+
+    pub(crate) fn floating_preview_open(&self, window: &Window) -> bool {
+        self.preview.panel_open() && !self.preview.peek && self.panels(window).preview_floats
+    }
+
+    pub(crate) fn dismiss_sidebar_overlay(&mut self, cx: &mut Context<Self>) -> bool {
         if self.sidebar_requested {
             self.sidebar_requested = false;
             self.ringed = None;
+            cx.notify();
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(crate) fn dismiss_floating_sidebar(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.dismiss_sidebar_overlay(cx) {
+            return true;
+        }
+        // A pinned sidebar forced to float by a narrow window still closes on Escape,
+        // without overwriting the saved docked preference for wider windows.
+        if self.pins.sidebar && !self.sidebar_hidden && self.floating_sidebar_open(window) {
+            self.sidebar_hidden = true;
+            self.ringed = None;
+            cx.notify();
+            return true;
+        }
+        false
+    }
+
+    pub(crate) fn dismiss_floating_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.modal_open()
+            || self.toolbar_menu.is_some()
+            || self.preview.menu.is_some()
+            || self.preview.peek
+        {
+            return;
+        }
+        let closed =
+            self.dismiss_floating_sidebar(window, cx) || self.dismiss_preview_overlay(window, cx);
+        if closed {
+            window.focus(&self.ui().focus, cx);
             cx.notify();
         }
     }
@@ -82,15 +128,22 @@ impl Shell {
                     },
                 ))
             })
-            .when(edge == Edge::End, |d| d.inset_end(px(0.)))
+            .when(edge == Edge::End, |d| {
+                d.inset_end(px(0.))
+                    .track_focus(&self.preview_panel_focus)
+                    .tab_stop(true)
+            })
             .when(edge == Edge::Bottom, |d| {
-                let left = if self.panels(window).sidebar == crate::panel_layout::Placement::Docked
-                {
+                let left = if self.panels(window).sidebar == Placement::Docked {
                     self.sidebar_drawn
                 } else {
                     0.
                 };
-                d.inset_start(px(left)).inset_end(px(0.)).flex_col()
+                d.inset_start(px(left))
+                    .inset_end(px(0.))
+                    .flex_col()
+                    .track_focus(&self.preview_panel_focus)
+                    .tab_stop(true)
             })
             .flex()
             .max_w_full()

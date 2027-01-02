@@ -931,6 +931,9 @@ pub struct Shell {
     pub sidebar_scroll: gpui::ScrollHandle,
     /// The sidebar's keyboard (F6): its focus and its cursor.
     pub sidebar_keys: crate::sidebar::Keys,
+    /// Focus handle for floating preview/properties panels so F6 can reach
+    /// properties-only panels and Escape can dismiss them.
+    pub(crate) preview_panel_focus: gpui::FocusHandle,
     /// What the window's first frame is timed from, until it is logged.
     first_frame: Option<FirstFrame>,
     /// Whether assistive technology listens this frame
@@ -1286,6 +1289,7 @@ impl Shell {
             dialog_dragged: false,
             sidebar_scroll: gpui::ScrollHandle::new(),
             sidebar_keys: crate::sidebar::Keys::new(cx.focus_handle()),
+            preview_panel_focus: cx.focus_handle(),
             first_frame: Some(first_frame),
             a11y: false,
             draws_meshes: turns_models(window),
@@ -3030,7 +3034,11 @@ impl Shell {
             .preview
             .preview_on
             .then(|| self.shown_focus())
-            .flatten();
+            .flatten()
+            .or_else(|| {
+                self.floating_preview_open(window)
+                    .then(|| self.preview_panel_focus.clone())
+            });
         // The player pinned at the panel's foot, while it shows (issue #36).
         let player = self
             .dock_shown()
@@ -4763,10 +4771,21 @@ impl Shell {
                 self.omnibox_begin(crate::omnibox::Begin::Path, None, window, cx);
             }
             "focus_pane" => {
-                self.dismiss_sidebar_overlay(cx);
-                self.dismiss_preview_overlay(window, cx);
+                if self.floating_sidebar_open(window)
+                    && self.sidebar_keys.focus.contains_focused(window, cx)
+                {
+                    self.dismiss_floating_sidebar(window, cx);
+                } else if self.floating_preview_open(window)
+                    && (self.preview_panel_focus.contains_focused(window, cx)
+                        || self
+                            .shown_focus()
+                            .is_some_and(|f| f.contains_focused(window, cx)))
+                {
+                    self.dismiss_preview_overlay(window, cx);
+                }
                 window.focus(&self.ui().focus, cx);
             }
+            "dismiss_floating_panel" => self.dismiss_floating_panel(window, cx),
             "plan_cancel" => self.plan_cancel(window, cx),
             "settings" => self.open_settings(args, window, cx),
             // A dialog's field answers what its keys run itself
@@ -7146,7 +7165,8 @@ impl Render for Shell {
         // the sidebar, the strip and the panes' rows built below.
         self.sidebar_drawn = sidebar_width;
         self.more_anchor = crate::elements::popover::PopoverAnchor::default();
-        let mut side = (sidebar_width > 0.).then(|| sidebar::render(self, sidebar_width, window, cx));
+        let mut side =
+            (sidebar_width > 0.).then(|| sidebar::render(self, sidebar_width, window, cx));
         let sidebar_over = side
             .take_if(|_| floating_side)
             .map(|el| self.floating_panel(el, panels::Edge::Start, &theme, window, cx));
@@ -7175,13 +7195,16 @@ impl Render for Shell {
         } else {
             panels.preview_limit
         };
-        let mut panel = preview::render_panel(self, bottom, limit, self.dock_height_limit(window), cx);
-        let preview_over = panel
-            .take_if(|_| panels.preview_floats)
-            .map(|el| {
-                let edge = if bottom { panels::Edge::Bottom } else { panels::Edge::End };
-                self.floating_panel(el, edge, &theme, window, cx)
-            });
+        let mut panel =
+            preview::render_panel(self, bottom, limit, self.dock_height_limit(window), cx);
+        let preview_over = panel.take_if(|_| panels.preview_floats).map(|el| {
+            let edge = if bottom {
+                panels::Edge::Bottom
+            } else {
+                panels::Edge::End
+            };
+            self.floating_panel(el, edge, &theme, window, cx)
+        });
         let terminal = self.render_terminal(window, cx);
         // As cards, the terminal's edge is the gutter above it.
         let terminal_gutter = (theme.cards && terminal.is_some()).then(|| self.terminal_gutter(cx));
@@ -7243,6 +7266,16 @@ impl Render for Shell {
                 // (Ctrl+Q cancels it); the pane says it too, for Escape's.
                 if self.chooser.is_some() {
                     context.add("choosing");
+                }
+                if !self.modal_open()
+                    && self.toolbar_menu.is_none()
+                    && self.preview.menu.is_none()
+                    && !self.preview.peek
+                    && self.chooser.is_none()
+                    && !self.plans.making()
+                    && (self.floating_sidebar_open(window) || self.floating_preview_open(window))
+                {
+                    context.add("floating_panel");
                 }
                 context
             })

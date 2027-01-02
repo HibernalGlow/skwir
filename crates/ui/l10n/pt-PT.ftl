@@ -504,6 +504,9 @@ commands_focus_next_part_description = Dar o teclado à próxima parte da janela
 commands_focus_pane = Focar a lista de ficheiros
 
 # draft
+commands_dismiss_floating_panel_description = Fechar a barra lateral ou o painel de pré-visualização flutuante e devolver o teclado ao painel ativo
+
+# draft
 commands_focus_player = Focar o leitor
 
 # draft

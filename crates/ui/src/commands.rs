@@ -812,6 +812,7 @@ const SHOWS: &[&str] = &[
     "ui.settings_search",
     "ui.settings_page",
     "ui.focus_pane",
+    "ui.dismiss_floating_panel",
     "ui.focus_other_pane",
     "ui.focus_sidebar",
     "ui.focus_preview",
@@ -1623,6 +1624,7 @@ const IN_VIEWER: &[&str] = &[
 const NOT_IN_VIEWER: &[&str] = &[
     "ui.context_menu",
     "ui.focus_pane",
+    "ui.dismiss_floating_panel",
     "ui.focus_sidebar",
     "ui.focus_preview",
     "ui.focus_player",
@@ -3164,6 +3166,14 @@ pub fn declare_all(app: &App) {
         "ui.focus_pane",
         words!(commands_focus_pane = "Focus file list"),
         words!(commands_focus_pane_description = "Give the keyboard to the active pane"),
+    );
+    none(
+        Topic::Window,
+        "ui.dismiss_floating_panel",
+        words!(commands_dismiss_floating_panel = "Close floating panel"),
+        words!(
+            commands_dismiss_floating_panel_description = "Close a floating sidebar or preview panel and return the keyboard to the active pane"
+        ),
     );
     none(
         Topic::Tabs,

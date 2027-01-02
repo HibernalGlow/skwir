@@ -1351,6 +1351,11 @@ commands_focus_pane = 聚焦文件列表
 commands_focus_pane_description = 将键盘焦点交给活动窗格
 
 # draft
+commands_dismiss_floating_panel = 关闭浮动面板
+# draft
+commands_dismiss_floating_panel_description = 关闭浮动侧边栏或预览面板并将键盘焦点返回当前窗格
+
+# draft
 commands_focus_player = 聚焦播放器
 
 # draft

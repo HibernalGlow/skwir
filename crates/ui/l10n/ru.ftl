@@ -1403,6 +1403,11 @@ commands_focus_pane = Перейти к списку файлов
 commands_focus_pane_description = Перевести фокус на активную панель
 
 # draft
+commands_dismiss_floating_panel = Закрыть плавающую панель
+# draft
+commands_dismiss_floating_panel_description = Закрыть плавающую боковую панель или панель предпросмотра и вернуть фокус активной панели
+
+# draft
 commands_focus_player = Перейти к проигрывателю
 
 # draft
