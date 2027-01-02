@@ -823,6 +823,11 @@ fn tab(
     let mut el = div()
         .id(("tab", id.0 as usize))
         .role(gpui::Role::Tab)
+        // A tab owns its drag. Leave wheel events to the strip.
+        .when(
+            shell.title_bar.drawn == crate::title_bar::Drawn::TopRow,
+            |d| d.block_mouse_except_scroll(),
+        )
         .when(a11y, |d| {
             d.aria_label(spoken)
                 .aria_description(label.tip.clone())

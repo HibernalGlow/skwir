@@ -520,6 +520,7 @@ fn button_element(
         .control()
         .no_stop()
         .render(shell, cx)
+        .block_mouse_except_scroll()
         .into_any_element()
 }
 

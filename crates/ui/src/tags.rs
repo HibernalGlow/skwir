@@ -741,6 +741,7 @@ impl Shell {
                 return el;
             }
             let (shell, tag) = (shell.clone(), tag.to_owned());
+            let el = el.block_mouse_except_scroll();
             el.cursor_pointer().on_click(move |_, window, cx| {
                 cx.stop_propagation();
                 let _ = shell.update(cx, |this, cx| {

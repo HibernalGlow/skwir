@@ -771,7 +771,9 @@ impl MacWindowState {
             self.update_native_titlebar_visibility();
         }
 
-        if let Some(traffic_light_position) = self.traffic_light_position {
+        if self.transparent_titlebar
+            && let Some(traffic_light_position) = self.traffic_light_position
+        {
             if self.is_fullscreen() && !self.is_exiting_fullscreen {
                 self.restore_traffic_light();
                 return;
@@ -2033,6 +2035,69 @@ impl PlatformWindow for MacWindow {
         state.move_traffic_light();
     }
 
+    // Skwir switches between an AppKit title bar and a row that owns all
+    // its presses. Keep the same ownership as at window creation, including
+    // the rect reported by opaque_rect_for_window_move_when_in_titlebar.
+    fn request_decorations(&self, decorations: gpui::WindowDecorations) {
+        let client = decorations == gpui::WindowDecorations::Client;
+        let mut this = self.0.lock();
+        if this.embedded || this.native_window.is_null() || this.transparent_titlebar == client {
+            return;
+        }
+        // GPUI also requests Server by default for transparent popups that
+        // never opted into application-managed dragging.
+        if this.transparent_titlebar && !this.app_owns_titlebar_drag {
+            return;
+        }
+        this.transparent_titlebar = client;
+        this.app_owns_titlebar_drag = client;
+        let state = self.0.clone();
+        let closed = this.closed.clone();
+        this.foreground_executor
+            .spawn(async move {
+                if_window_not_closed(closed, || {
+                    // Changing the style can synchronously call the delegate.
+                    let window = {
+                        let current = state.lock();
+                        if current.transparent_titlebar != client {
+                            return;
+                        }
+                        current.native_window().retain()
+                    };
+                    let mut mask = window.styleMask();
+                    mask.set(NSWindowStyleMask::FullSizeContentView, client);
+                    window.setStyleMask(mask);
+                    window.setTitlebarAppearsTransparent(client);
+                    window.setTitleVisibility(if client {
+                        NSWindowTitleVisibility::Hidden
+                    } else {
+                        NSWindowTitleVisibility::Visible
+                    });
+                    if client {
+                        state.lock().move_traffic_light();
+                    } else {
+                        state.lock().restore_traffic_light();
+                    }
+                })
+            })
+            .detach();
+    }
+
+    fn window_decorations(&self) -> gpui::Decorations {
+        let state = self.0.lock();
+        if state.app_owns_titlebar_drag {
+            gpui::Decorations::Client {
+                tiling: if state.is_fullscreen() {
+                    gpui::Tiling::tiled()
+                } else {
+                    gpui::Tiling::default()
+                },
+            }
+        } else {
+            gpui::Decorations::Server
+        }
+    }
+
     fn scale_factor(&self) -> f32 {
         self.0.as_ref().lock().scale_factor()
     }
@@ -2799,7 +2864,11 @@ impl PlatformWindow for MacWindow {
 
     fn titlebar_double_click(&self, is_resizable: bool, is_minimizable: bool) {
         let this = self.0.lock();
-        if this.embedded || this.native_window.is_null() || this.simple_fullscreen_state.is_some() {
+        if !this.app_owns_titlebar_drag
+            || this.embedded
+            || this.native_window.is_null()
+            || this.simple_fullscreen_state.is_some()
+        {
             return;
         }
         let window = this.native_window;

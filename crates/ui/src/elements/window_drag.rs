@@ -1,35 +1,55 @@
 //! Where a press moves the window, while skwir draws its title bar
 //! (`title_bar.rs`, ADR-138): the empty parts of the rows that hold the
 //! window's buttons, the frame's gutter above the cards, the bar of its
-//! own. One element for all, laid under what the row holds: it acts only
-//! where nothing else is under the pointer (`Hitbox::is_frontmost`, gpui
-//! patch 0063), so a button, the address field or a tab keeps its press.
+//! own. Each region listens on the whole window. During bubbling the
+//! first hit claims the press, so a control or a nested region (the tab
+//! strip) takes precedence over the window behind it.
 //!
 //! As a title bar does on every desktop: pressed and moved, the window
 //! moves; pressed twice, it is maximized or restored (`zooms`); the right
 //! button opens the system's menu for the window, where it has one. On
-//! Windows the system does all three: the region is told to it as a
-//! caption (`WindowControlArea::Drag`, where it is frontmost: gpui patch
-//! 0066), so it also snaps the window to the screen's edges; beside the
-//! tabs, one whose double click is the row's (`DragOnly`, gpui patch 0068). On macOS the
-//! press itself starts the move (`AppKit` drags from a press), and a double
-//! click does what the system's settings say (`titlebar_double_click`).
+//! Windows the system handles the caption (`WindowControlArea::Drag`).
+//! On macOS the press itself starts the move (`AppKit` drags from a
+//! press), and a double click follows the system's settings
+//! (`titlebar_double_click`).
 //! Everywhere, the second press of a double click moves nothing: a move
 //! takes the release, and a row whose double click is its own (beside the
 //! tabs) needs it for its click.
 
-#[allow(unused_imports)]
-use crate::gpui_compat::*;
 use std::cell::Cell;
 use std::rc::Rc;
 
-use gpui::{HitboxBehavior, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Styled, WindowControlArea, canvas};
+use gpui::{
+    HitboxBehavior, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Styled,
+    WindowControlArea, canvas,
+};
 
 /// The press that moves the window once the pointer moves, one a window:
 /// a click that stays where it is moves nothing (a double click maximizes,
 /// which a move begun at its first press would swallow).
 #[derive(Clone, Default)]
 pub struct Press(Rc<Cell<bool>>);
+
+#[derive(Debug, PartialEq, Eq)]
+enum Action {
+    Move,
+    DoubleClick,
+    KeepClick,
+    Menu,
+}
+
+fn action(event: &MouseDownEvent, zooms: bool, hovered: bool, claimed: bool) -> Option<Action> {
+    if !hovered || claimed {
+        return None;
+    }
+    match event.button {
+        MouseButton::Left if event.click_count == 2 && zooms => Some(Action::DoubleClick),
+        MouseButton::Left if event.click_count >= 2 => Some(Action::KeepClick),
+        MouseButton::Left => Some(Action::Move),
+        MouseButton::Right => Some(Action::Menu),
+        _ => None,
+    }
+}
 
 /// A region over its parent (`relative`), its first child, under what the
 /// parent holds. `zooms`: a double click maximizes or restores the window;
@@ -41,15 +61,7 @@ pub fn area(press: &Press, zooms: bool) -> impl IntoElement + use<> {
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
         move |_, hitbox, window, _| {
             if cfg!(target_os = "windows") {
-                // Beside the tabs a double click opens one: there Windows
-                // moves the window but leaves its double click to the row
-                // (gpui patch 0068).
-                let area = if zooms {
-                    WindowControlArea::Drag
-                } else {
-                    WindowControlArea::Drag
-                };
-                window.insert_window_control_hitbox(area, hitbox);
+                window.insert_window_control_hitbox(WindowControlArea::Drag, hitbox);
                 return;
             }
             // gpui-fast offers the drag after the finger starts moving.
@@ -65,32 +77,38 @@ pub fn area(press: &Press, zooms: bool) -> impl IntoElement + use<> {
                 }
             });
             let armed = press.clone();
-            window.on_mouse_event(move |event: &MouseDownEvent, phase, window, _| {
-                if !phase.bubble() || !hitbox.is_frontmost(window) {
+            window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+                if !phase.bubble() {
                     return;
                 }
-                match event.button {
-                    // The second press of a double click never moves the
-                    // window: it maximizes or restores it, or, where a
-                    // double click is the row's own, the row has it (a move
-                    // begun takes the release its click needs: on macOS,
-                    // from a press).
-                    MouseButton::Left if event.click_count >= 2 => {
-                        armed.set(false);
-                        if zooms && event.click_count == 2 {
-                            if cfg!(target_os = "macos") {
-                                window.titlebar_double_click();
-                            } else {
-                                window.zoom_window();
-                            }
+                let Some(action) = action(
+                    event,
+                    zooms,
+                    hitbox.is_hovered(window),
+                    window.default_prevented() || window.captured_hitbox().is_some(),
+                ) else {
+                    return;
+                };
+                if action == Action::Menu && !window.window_controls().window_menu {
+                    return;
+                }
+                // GPUI resets this flag for each event. Keep bubbling beside
+                // the tabs so the strip can pair the press with its release.
+                window.prevent_default();
+                armed.set(false);
+                match action {
+                    Action::KeepClick => {}
+                    Action::DoubleClick => {
+                        cx.stop_propagation();
+                        if cfg!(target_os = "macos") {
+                            window.titlebar_double_click();
+                        } else {
+                            window.zoom_window();
                         }
                     }
-                    MouseButton::Left if cfg!(target_os = "macos") => window.start_window_move(),
-                    MouseButton::Left => armed.set(true),
-                    MouseButton::Right if window.window_controls().window_menu => {
-                        window.show_window_menu(event.position);
-                    }
-                    _ => {}
+                    Action::Move if cfg!(target_os = "macos") => window.start_window_move(),
+                    Action::Move => armed.set(true),
+                    Action::Menu => window.show_window_menu(event.position),
                 }
             });
             let armed = press.clone();
@@ -110,4 +128,64 @@ pub fn area(press: &Press, zooms: bool) -> impl IntoElement + use<> {
     .top_0()
     .left_0()
     .size_full()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn left(click_count: usize) -> MouseDownEvent {
+        MouseDownEvent {
+            button: MouseButton::Left,
+            click_count,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn content_and_controls_do_not_move_or_zoom_the_window() {
+        for press in [left(1), left(2)] {
+            assert_eq!(action(&press, true, false, false), None, "outside the bar");
+            assert_eq!(action(&press, true, true, true), None, "control above it");
+        }
+    }
+
+    #[test]
+    fn only_the_first_hit_acts_on_each_double_click() {
+        // Two overlapping regions, with an unrelated listener ahead of them.
+        let mut maximized = false;
+        for expected in [true, false] {
+            let mut claimed = false;
+            let mut count = 0;
+            for hovered in [false, true, true] {
+                if let Some(next) = action(&left(2), true, hovered, claimed) {
+                    claimed = true;
+                    assert_eq!(next, Action::DoubleClick);
+                    maximized = !maximized;
+                    count += 1;
+                }
+            }
+            assert_eq!(count, 1);
+            assert_eq!(maximized, expected);
+        }
+    }
+
+    #[test]
+    fn the_tab_strip_keeps_its_double_click_over_the_title_row() {
+        let press = left(2);
+        let strip = action(&press, false, true, false);
+        assert_eq!(strip, Some(Action::KeepClick));
+        assert_eq!(action(&press, true, true, strip.is_some()), None);
+    }
+
+    #[test]
+    fn only_the_second_left_press_requests_a_titlebar_action() {
+        assert_eq!(action(&left(1), true, true, false), Some(Action::Move));
+        assert_eq!(action(&left(3), true, true, false), Some(Action::KeepClick));
+        let mut press = left(2);
+        press.button = MouseButton::Right;
+        assert_eq!(action(&press, true, true, false), Some(Action::Menu));
+        press.button = MouseButton::Middle;
+        assert_eq!(action(&press, true, true, false), None);
+    }
 }

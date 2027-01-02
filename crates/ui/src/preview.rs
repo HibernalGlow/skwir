@@ -9871,7 +9871,7 @@ fn failure(error: &str, color: gpui::Hsla) -> AnyElement {
 /// trail is only words: the card is what opens Properties, and the member's ×
 /// and the container's rows lead elsewhere, so a click meant for Properties
 /// never leaves the member.
-fn trail(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> gpui::Div {
+fn trail(shell: &Shell, theme: &Theme, top_row: bool, cx: &mut Context<Shell>) -> gpui::Div {
     let preview = &shell.preview;
     let mut line = div().min_w_0().flex_1().flex().items_center().gap_1();
     let name = |name: String, depth: usize| {
@@ -9920,6 +9920,7 @@ fn trail(shell: &Shell, theme: &Theme, cx: &mut Context<Shell>) -> gpui::Div {
             let (text, clip) = crate::elements::clip::text(name_at);
             div()
                 .id(("preview-trail", depth))
+                .when(top_row, |d| d.block_mouse_except_scroll())
                 .optional_tooltip(clip.tooltip(None))
                 .min_w_0()
                 .flex_shrink_1()
@@ -10105,7 +10106,7 @@ fn header(
                 .min_w_0()
                 .flex()
                 .flex_col()
-                .child(trail(shell, theme, cx))
+                .child(trail(shell, theme, top_row, cx))
                 .child(
                     div()
                         .id("preview-meta")

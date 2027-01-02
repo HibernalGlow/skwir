@@ -13,9 +13,9 @@ use std::time::Duration;
 
 use gpui::{
     Action, AnyView, App, Application, Bounds, DefiniteLength, ElementId, FillOptions, FillRule,
-    Font, FontId, Hsla, Hitbox, IntoElement, KeyBinding, KeyDownEvent, Length, ListState, Menu,
-    Pixels, RenderGlyphParams, RenderImage, ScrollHandle, ShapedLine, ShapedRun, SharedString,
-    Size, Stateful, Styled, StyledText, TextLayout, TextSystem, Tiling, Window, point, px, size,
+    Font, FontId, Hsla, IntoElement, KeyBinding, KeyDownEvent, Length, ListState, Menu, Pixels,
+    RenderGlyphParams, RenderImage, ScrollHandle, ShapedLine, ShapedRun, SharedString, Size,
+    Stateful, Styled, StyledText, TextLayout, TextSystem, Tiling, Window, point, size,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -260,14 +260,6 @@ pub trait ListStateCompatExt {
 }
 
 impl ListStateCompatExt for ListState {}
-
-pub trait HitboxCompatExt {
-    fn is_frontmost(&self, _window: &Window) -> bool {
-        true
-    }
-}
-
-impl HitboxCompatExt for Hitbox {}
 
 pub trait FillOptionsCompatExt: Sized {
     fn with_fill_rule(self, _rule: FillRule) -> Self {

@@ -6273,7 +6273,10 @@ impl Shell {
             );
             if title_bar != self.prefs.title_bar {
                 self.prefs.title_bar = title_bar;
-                window.request_decorations(title_bar.asks());
+                #[cfg(feature = "desktop-host")]
+                if !self.embedded {
+                    window.request_decorations(title_bar.asks());
+                }
             }
             self.prefs.drag_image = crate::dragicon::Layout::read(
                 self.app
