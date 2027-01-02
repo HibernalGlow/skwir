@@ -582,6 +582,8 @@ struct SideRow {
     writing: bool,
     /// Reading progress recorded for this item (if opened before).
     read_progress: Option<skwir_core::ReadProgress>,
+    /// How far a document was read (`entry::read_bar`).
+    read: Option<skwir_core::reading_progress::Read>,
 }
 
 /// What a screen reader hears of a row beside its name: what marks it, as
@@ -591,7 +593,11 @@ fn said(row: &SideRow) -> Option<String> {
         .writing
         .then(crate::views::entry::writing_said)
         .into_iter()
-        .chain(row.read_progress.map(crate::views::entry::read_progress_said))
+        .chain(
+            row.read
+                .map(crate::views::entry::read_said)
+                .or_else(|| row.read_progress.map(crate::views::entry::read_progress_said)),
+        )
         .chain((row.hidden || row.dimmed).then(crate::views::entry::hidden_said))
         .chain(crate::tags::said_words(&row.tags, row.rating))
         .collect();
@@ -735,14 +741,11 @@ fn side_column(
                                 .and_then(skwir_core::Value::as_u64),
                             vcs: skwir_core::vcs::State::of(e),
                             writing: crate::views::entry::writing(e),
-                            read_progress: path.as_ref().map(|dir| dir.join(&e.name)).and_then(
-                                |p| {
-                                    this.app
-                                        .reading_progress(&p, e.id.file)
-                                        .map(crate::views::entry::from_plugin_progress)
-                                        .or_else(|| this.app.read_progress.get(&p))
-                                },
-                            ),
+                            read_progress: path
+                                .as_ref()
+                                .map(|dir| dir.join(&e.name))
+                                .and_then(|p| this.app.read_progress.get(&p)),
+                            read: this.app.read_to(e, || Some(path.as_ref()?.join(&e.name))),
                         })
                     })
                     .collect()
@@ -880,6 +883,7 @@ fn side_column(
                 // Known by its entry: what is inside it, by its place in it.
                 let mut el = div()
                     .id(crate::elements::known_by("row", row.id))
+                    .relative()
                     .role(gpui::Role::ListBoxOption)
                     .when(a11y, |d| {
                         d.aria_label(row.label.clone())
@@ -958,7 +962,11 @@ fn side_column(
                                 .text_color(theme.text_muted)
                                 .child(crate::sides::onward()),
                         )
-                    });
+                    })
+                    .children(
+                        row.read
+                            .map(|read| crate::views::entry::read_bar(read, on_selection, &theme)),
+                    );
                 // A tag dropped on it is its own: these are not the
                 // pane's entries, so never its selection.
                 if let Some(target) = &target
@@ -1569,6 +1577,7 @@ mod tests {
             vcs: None,
             writing,
             read_progress: None,
+            read: None,
         };
         assert_eq!(said(&row(false, Vec::new())), None);
         assert_eq!(

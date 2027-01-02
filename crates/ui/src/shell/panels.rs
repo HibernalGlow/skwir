@@ -107,7 +107,7 @@ impl Shell {
         Scale::of(window).f(crate::status::HEIGHT) + terminal
     }
 
-    fn close_floating_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn close_floating_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let open = self.preview_floats();
         if open {
             self.preview.preview_on = false;

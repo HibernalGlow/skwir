@@ -2859,7 +2859,7 @@ impl Shell {
         self.pane_keys(container, cx)
             .when(!self.pins.preview && self.preview.panel_open(), |d| {
                 d.capture_any_mouse_down(cx.listener(|this, _, window, cx| {
-                    this.dismiss_preview_overlay(window, cx);
+                    this.close_floating_preview(window, cx);
                 }))
             })
             .on_mouse_down(

@@ -885,6 +885,7 @@ fn card_element(
             (false, _, None) => d.bg(theme.surface),
         })
         .when(!look.selected, |d| d.hover(|s| s.bg(theme.hover)))
+        .children(look.read_bar(theme))
         .child(picture)
         .child(
             div()

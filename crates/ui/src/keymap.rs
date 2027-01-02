@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use crate::gpui_compat::*;
 use gpui::{Action, KeyBinding, Keystroke};
 use skwir_core::App;
 use skwir_core::keymap::UserBinding;

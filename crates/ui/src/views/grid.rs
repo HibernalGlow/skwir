@@ -1290,6 +1290,7 @@ pub(super) fn tile(
                     .relative()
                     .flex_none()
                     .child(icons::marked(picture, icon_px, look.mark(), theme))
+                    .children(look.read_bar(theme))
                     // Over the picture's top edge, as wide as the picture:
                     // the tile keeps the height its name gives it. Said
                     // under the name instead when that is chosen.

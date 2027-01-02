@@ -19,6 +19,7 @@
 //! where a place the user keeps is its owner's to arrange (`Role`). F6
 //! gives the sidebar the keyboard (`Keys`, `Shell::sidebar_key`).
 
+use crate::gpui_compat::*;
 use crate::sides::Sides;
 use crate::sizes::TextSizes;
 use crate::sizes::sized;

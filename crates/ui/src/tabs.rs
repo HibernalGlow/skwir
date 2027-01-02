@@ -1112,7 +1112,7 @@ fn sidebar_row(
             this.hover_tab(id, *hovered, cx);
         }))
         .on_click(cx.listener(move |this, _, window, cx| {
-            this.dismiss_sidebar_overlay(cx);
+            this.close_floating_sidebar(cx);
             this.sidebar_keys.cursor = Some(crate::sidebar::Item::Tab(id));
             this.run("tab.select", serde_json::json!({ "tab": id }), window, cx);
         }))
@@ -1183,7 +1183,7 @@ pub fn sidebar_new_tab(shell: &Shell, at_cursor: bool, cx: &mut Context<Shell>) 
         .cursor_pointer()
         .hover(move |s| s.bg(hover))
         .on_click(cx.listener(|this, _, window, cx| {
-            this.dismiss_sidebar_overlay(cx);
+            this.close_floating_sidebar(cx);
             this.sidebar_keys.cursor = Some(crate::sidebar::Item::NewTab);
             this.run("tab.new", serde_json::json!({}), window, cx);
         }))

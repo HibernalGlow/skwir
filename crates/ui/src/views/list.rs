@@ -1965,6 +1965,7 @@ fn row_in(
         tree: tree.then_some((depth, look.is_dir.then_some(r.expanded))),
         group,
     };
+    let el = el.children(look.read_bar(theme));
     crate::views::entry::behave(el.child(line), look, seat, shell, cx)
 }
 

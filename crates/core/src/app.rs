@@ -1203,22 +1203,13 @@ impl App {
     }
 
     /// Record or update the reading progress for `path` and wake the UI if it changed.
-    ///
-    /// Also forwards to any enabled reading-progress plugin (keyed by `FileId`,
-    /// guarded against encrypted volumes inside `record_reading_progress`).
     pub fn record_read_progress(
         &self,
         path: &Path,
         page_index: u32,
         page_count: Option<u32>,
     ) -> bool {
-        let mut changed = self.read_progress.record(path, page_index, page_count);
-        #[cfg(unix)]
-        if let Ok(meta) = std::fs::metadata(path) {
-            use std::os::unix::fs::MetadataExt as _;
-            let file_id = crate::fs::stat::file(meta.dev(), meta.ino());
-            changed |= self.record_reading_progress(path, file_id, page_index, page_count);
-        }
+        let changed = self.read_progress.record(path, page_index, page_count);
         if changed {
             self.wake();
         }

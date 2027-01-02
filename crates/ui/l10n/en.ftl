@@ -653,16 +653,16 @@ address_side_by_side = Side by side
 # The tooltip of the button that shows or hides the sidebar.
 address_sidebar = Sidebar
 
-# A switch of the View menu: open files and folders with a single click.
-address_single_click = Single-click to open
-
-address_single_click_tip = Open files and folders with a single click
-
 # An item of the More menu, checked while on: the sidebar opens over the files rather than beside them, and closes once used.
 address_sidebar_floats = Sidebar over the files
 
 # The tooltip of a button on the sidebar while it floats over the files: the files make room for it again.
 address_sidebar_pin = Dock the sidebar beside the files
+
+# A switch of the View menu: open files and folders with a single click.
+address_single_click = Single-click to open
+
+address_single_click_tip = Open files and folders with a single click
 
 # The View menu's row of how large the files are drawn.
 address_size = Size
@@ -1412,11 +1412,6 @@ commands_grid_fill = Toggle filled thumbnails
 
 commands_grid_fill_description = Crop thumbnails in the grid to fill their box
 
-# A window command's title: hide chosen caption lines under names in the grid when an item has no value for them, or keep them.
-commands_grid_hide_empty_captions = Toggle hiding empty grid captions
-
-commands_grid_hide_empty_captions_description = Hide chosen caption lines under names in the grid when an item has no value for them
-
 # A window command's title: turns on or off small folder groups side by side in the grid grouped by folder.
 commands_grid_pack_folders = Toggle side-by-side folder groups
 
@@ -2154,10 +2149,6 @@ commands_search_chip_description = Open or close a search pill's menu
 # Read by agents and in F1's list of actions. What is in backquotes is written as it is: the command's argument.
 commands_search_description = Search the folder shown and its subfolders from the address field, starting from `text` where it is given; what is typed there is looked for below the folder
 
-commands_search_open_in_tab = Open search results in a new tab
-
-commands_search_open_in_tab_description = Toggle whether opening a folder or place while viewing search results opens it in a new tab instead of replacing the search
-
 commands_select_group = Select the group
 
 # Read by agents and in F1's list of actions. What is in backquotes is written as it is: the command's arguments and the values they take.
@@ -2217,11 +2208,6 @@ commands_sidebar_section = Arrange a sidebar group
 
 commands_sidebar_section_description = Move, show, hide or reset the sidebar's groups
 
-# A window command's title: open files and folders with a single click or a double click.
-commands_single_click = Toggle single-click to open
-
-commands_single_click_description = Toggle single-click or double-click to open files and folders
-
 commands_slideshow = Preview: slideshow
 
 commands_slideshow_description = Play the pane's pictures one after another on the whole screen, from the one shown, or pause
@@ -2234,11 +2220,6 @@ commands_split = Split pane
 
 commands_split_description = Split the window in two panes, or join them
 
-# A window command's title: ephemerally stack similar filenames in the current folder.
-commands_stack_toggle = Toggle filename stacking
-
-commands_stack_toggle_description = Stack similar filenames and image variants in the current folder (view-only, never writes sidecars)
-
 # A window command's title: the folders inside one of the trail's, listed.
 commands_subfolder_menu = Folders inside…
 
@@ -2248,26 +2229,6 @@ commands_suggest = Address suggestions
 
 # Read by agents and in F1's list of actions. What is in backquotes is written as it is: the command's arguments and the values they take.
 commands_suggest_description = What the address field offers for `text`: its rows, each with its section, title, detail and the invocation Enter runs, and the spans the text is drawn with
-
-commands_swimlanes_card_style = Swimlanes card layout
-
-commands_swimlanes_card_style_description = Switch Swimlanes cards between compact rows and large gallery cards
-
-commands_swimlanes_folder_merge = Swimlanes folder merge level
-
-commands_swimlanes_folder_merge_description = Adjust how many parent folder levels are merged in Swimlanes folder grouping (0 to 6)
-
-commands_swimlanes_group_by_folder = Group swimlanes by smallest folder
-
-commands_swimlanes_group_by_folder_description = Toggle grouping entries into swimlanes by their immediate parent folder
-
-commands_swimlanes_jump = Go to a swimlane
-
-commands_swimlanes_jump_description = Reveal a swimlane by its location without changing the selection
-
-commands_swimlanes_search_expand = Expand subfolders in search results
-
-commands_swimlanes_search_expand_description = In Swimlanes, toggle expanding matched subfolders as columns instead of laying search results flat
 
 commands_tag_editor_apply = Apply tags
 
@@ -10066,8 +10027,11 @@ views_entry_marks = { $marks }
 # What a screen reader hears after a folder's name: it is shown only because files the filter keeps are inside it.
 views_entry_only_leads = leads to what the filter keeps
 
+# What a screen reader hears after a document's name: the page its reader was left at, of how many; drawn as a thin bar under it.
+views_entry_read = read to page { $page } of { $pages }
+
 # What a screen reader hears after a file's name: it has already been opened or read.
-views_entry_read = read
+views_entry_read_opened = read
 
 # What a screen reader hears after a file's name: how far through it has been read.
 views_entry_read_progress = read page { $page } of { $total }
