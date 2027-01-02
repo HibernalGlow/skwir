@@ -10,6 +10,7 @@
 //! the keys made for it.
 
 use std::cmp::Ordering;
+use std::collections::BTreeSet;
 use std::fmt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
@@ -96,6 +97,9 @@ pub struct Group {
     /// True when this child group is currently shown inside an expanded parent
     /// bucket (visual nesting cue; its own fold state stays independent).
     pub in_bucket: bool,
+    /// What names it where neither its rank, its term nor its words do
+    /// from one day or one language to the next ([`Group::kept_as`]).
+    pub name: Option<Arc<str>>,
 }
 
 impl Group {
@@ -113,6 +117,7 @@ impl Group {
             folder_path: None,
             bucket: None,
             in_bucket: false,
+            name: None,
         }
     }
 
@@ -129,6 +134,7 @@ impl Group {
             folder_path: None,
             bucket: None,
             in_bucket: false,
+            name: None,
         }
     }
 
@@ -161,6 +167,7 @@ impl Group {
                 member_groups,
             }),
             in_bucket: false,
+            name: None,
         }
     }
 
@@ -210,6 +217,28 @@ impl Group {
     pub fn with_term(mut self, term: impl Into<Arc<str>>) -> Self {
         self.term = Some(term.into());
         self
+    }
+
+    /// Named `name` among its criterion's groups ([`Group::kept_as`]).
+    #[must_use]
+    pub fn named(mut self, name: impl Into<Arc<str>>) -> Self {
+        self.name = Some(name.into());
+        self
+    }
+
+    /// What names it among its criterion's groups where it is kept (a
+    /// group folded, ADR-131, 2), the same in every language and on any
+    /// day: the name its maker gave it; else its rank, where that alone
+    /// orders it; else its term; else its words, which are then the files'
+    /// own (a letter, a tag, an owner, a folder). One is never taken for
+    /// another.
+    pub fn kept_as(&self) -> Arc<str> {
+        match (&self.name, &self.term) {
+            (Some(name), _) => Arc::clone(name),
+            (None, _) if self.key.is_empty() => Arc::from(format!("#{}", self.rank)),
+            (None, Some(term)) => Arc::clone(term),
+            (None, None) => Arc::from(format!("={}", self.label)),
+        }
     }
 
     /// Where it stands against `other`, going up: by rank, then by key.
@@ -493,5 +522,47 @@ pub fn same(a: Option<&Arc<Group>>, b: Option<&Arc<Group>>) -> bool {
         }
         (None, None) => true,
         _ => false,
+    }
+}
+
+/// The groups folded under one criterion, as they are kept with a tab, a
+/// folder that remembers its order or a saved search (ADR-131, 2): each
+/// by what names it whatever the language and the day
+/// ([`Group::kept_as`]), the one of what is not read yet by no words.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct FoldedGroups {
+    pub by: SortKey,
+    #[serde(default)]
+    pub groups: BTreeSet<String>,
+}
+
+/// The groups folded as they were kept, none where they do not read (by a
+/// criterion another version has): what they are kept with still reads.
+pub fn folded_as_read<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<FoldedGroups>, D::Error> {
+    Ok(toml::Value::deserialize(d)?.try_into().ok())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_group_is_named_alike_whatever_it_is_called() {
+        let image = |label| Group::new(1, label).with_term("kind:image").kept_as();
+        assert_eq!(image("Images"), image("Bilder"));
+        // Ranked alone, by its place: what it is called is translated.
+        let none = |label| Group::ranked(0, label).kept_as();
+        assert_eq!(none("No tags"), none("Aucune étiquette"));
+        // By what the files say, where nothing else tells it: never taken
+        // for a rank or a term.
+        assert_eq!(&*Group::new(1, "print").kept_as(), "=print");
+        let owner = |name| Group::new(1, name).kept_as();
+        assert_ne!(owner("0"), none("No owner"));
+        assert_ne!(owner("kind:image"), image("Images"));
+        // By the name its maker gave it, before all.
+        let day = Group::new(20_000, "Today").with_term("modified:2026-12-31");
+        assert_eq!(&*day.named("today").kept_as(), "today");
     }
 }

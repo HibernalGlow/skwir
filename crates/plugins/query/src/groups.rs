@@ -133,6 +133,7 @@ fn by_folder() -> Keyer {
                 folder_path: Some(Arc::new(folder.to_path_buf())),
                 bucket: None,
                 in_bucket: false,
+                name: None,
             }
         }),
         None => Arc::clone(&none),
@@ -209,6 +210,7 @@ fn by_name_in(collation: &'static skwir_core::collate::Collation) -> Keyer {
                     folder_path: None,
                     bucket: None,
                     in_bucket: false,
+                    name: Some(Arc::from(format!("strokes:{strokes}"))),
                 })
             }
             Initial::Unheaded => made.get(initial, || {
@@ -367,10 +369,14 @@ fn by_type(app: &Weak<App>, keys: &Keys) -> Keyer {
         let key = (mime.as_str().to_owned(), extension);
         let label = || mime::unnamed_by(key.1.as_deref()).say();
         let group = || {
-            of_type(
-                mime,
-                Group::new(1, &label()).with_term(format!("mime:{mime}")),
-            )
+            let group = Group::new(1, &label()).with_term(format!("mime:{mime}"));
+            // Files of one type called by their extensions are in as many
+            // groups.
+            let group = match &key.1 {
+                Some(extension) => group.named(format!("mime:{mime} {extension}")),
+                None => group,
+            };
+            of_type(mime, group)
         };
         unnamed_made.get(key.clone(), group)
     };
@@ -1137,6 +1143,7 @@ impl Dates {
                     query_group_today = "Today",
                     note = "A group's heading, grouped by a date."
                 ),
+                "today",
                 today,
                 Some(today + 1),
             ),
@@ -1145,6 +1152,7 @@ impl Dates {
                     query_group_yesterday = "Yesterday",
                     note = "A group's heading, grouped by a date."
                 ),
+                "yesterday",
                 yesterday,
                 Some(today),
             ),
@@ -1153,6 +1161,7 @@ impl Dates {
                     query_group_earlier_this_week = "Earlier this week",
                     note = "A group's heading, grouped by a date: this week, before yesterday."
                 ),
+                "this-week",
                 week,
                 Some(yesterday),
             ),
@@ -1161,6 +1170,7 @@ impl Dates {
                     query_group_last_week = "Last week",
                     note = "A group's heading, grouped by a date."
                 ),
+                "last-week",
                 dates.last_week,
                 Some(week.min(yesterday)),
             ),
@@ -1169,6 +1179,7 @@ impl Dates {
                     query_group_earlier_this_month = "Earlier this month",
                     note = "A group's heading, grouped by a date: this month, before last week."
                 ),
+                "this-month",
                 month,
                 Some(dates.last_week.min(yesterday)),
             ),
@@ -1177,6 +1188,7 @@ impl Dates {
                     query_group_last_month = "Last month",
                     note = "A group's heading, grouped by a date."
                 ),
+                "last-month",
                 dates.last_month,
                 Some(month.min(dates.last_week).min(yesterday)),
             ),
@@ -1185,16 +1197,18 @@ impl Dates {
                     query_group_earlier_this_year = "Earlier this year",
                     note = "A group's heading, grouped by a date: this year, before last month."
                 ),
+                "this-year",
                 dates.year,
                 Some(dates.last_month.min(dates.last_week).min(yesterday)),
             ),
         ];
         // What a group is ordered by: the day it starts on, then where it
         // stands among the groups, so two starting on one day stay two.
-        for ((label, from, to), stands) in starts.into_iter().zip((2u8..=8).rev()) {
+        // Kept (a fold) by what it is, not by the days that is today.
+        for ((label, name, from, to), stands) in starts.into_iter().zip((2u8..=8).rev()) {
             let mut group = Group {
                 key: Arc::from([stands]),
-                ..Group::ranked(day_rank(from), &label.say())
+                ..Group::ranked(day_rank(from), &label.say()).named(name)
             };
             group.term = to.and_then(|to| dates.term(from, to)).map(Arc::from);
             dates.groups.push(Arc::new(group));
@@ -1209,6 +1223,7 @@ impl Dates {
                 )
                 .say(),
             )
+            .named("future")
         };
         if field != keys::TRASHED && field != keys::TAKEN {
             future.term = Some(Arc::from(format!("{word}>today")));
@@ -1302,7 +1317,7 @@ impl Dates {
                 Group {
                     key: Arc::from([1u8]),
                     term: term.map(Arc::from),
-                    ..Group::ranked(day_rank(first), &heading)
+                    ..Group::ranked(day_rank(first), &heading).named(format!("year:{year}"))
                 }
             });
         };
@@ -1435,6 +1450,44 @@ mod tests {
         assert_eq!(g.term.as_deref(), Some("mime:image/png"));
         assert!(Arc::ptr_eq(&g, &group(&Of::entry(&other))), "one group");
         assert_eq!(&*mime::unnamed("Makefile").say(), "File");
+        // Kept (a fold) apart from another extension's of its type.
+        assert_eq!(&*g.kept_as(), "mime:image/png PNG");
+    }
+
+    /// What a group of dates is kept as (a fold, ADR-131, 2) is what it is,
+    /// on any day: today's today, never the day it was folded; each of its
+    /// own, by a date no term reads too.
+    #[test]
+    fn a_date_s_group_is_kept_by_what_it_is_not_by_its_days() {
+        let cal = Calendar::utc();
+        let names = |by: SortKey, now: SystemTime, days_ago: &[u64]| -> Vec<String> {
+            let dates = Dates::at(by, &cal, now);
+            let named = |ago: &u64| {
+                let day = now - std::time::Duration::from_hours(ago * 24);
+                let mut e = entry(1, "a", EntryKind::File);
+                e.metadata
+                    .set(dates.field, Value::Time(day), Provenance::Filesystem);
+                dates.of(&e, &cal).kept_as().to_string()
+            };
+            days_ago.iter().map(named).collect()
+        };
+        let wednesday = at(&cal, (2026, 11, 11), 15, 0);
+        let ago = [0, 1, 2, 9, 11, 41, 200, 400];
+        let kept = [
+            "today",
+            "yesterday",
+            "this-week",
+            "last-week",
+            "last-month",
+            "last-month",
+            "this-year",
+            "year:2025",
+        ];
+        for by in [SortKey::Modified, SortKey::Deleted] {
+            assert_eq!(names(by, wednesday, &ago), kept, "{by:?}");
+            let next = wednesday + std::time::Duration::from_hours(24);
+            assert_eq!(names(by, next, &[0, 1]), ["today", "yesterday"]);
+        }
     }
 
     /// On Wednesday 11 November 2026, weeks from Monday: each date in the

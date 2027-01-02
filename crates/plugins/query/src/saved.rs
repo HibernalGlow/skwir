@@ -42,6 +42,14 @@ pub struct SavedQuery {
     /// configuration by default.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub default_on_search: bool,
+    /// The groups it was saved with folded (ADR-131, 2): folded so when it
+    /// is opened in a pane that groups by their criterion.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "skwir_core::grouping::folded_as_read"
+    )]
+    pub folded: Option<skwir_core::grouping::FoldedGroups>,
 }
 
 impl SavedQuery {
@@ -173,6 +181,7 @@ pub enum Edit {
         before: Option<Key>,
         folds: SavedFolds,
         default_on_search: bool,
+        folded: Option<skwir_core::grouping::FoldedGroups>,
     },
     Remove {
         key: Key,
@@ -239,6 +248,7 @@ impl Edit {
                 before,
                 folds,
                 default_on_search,
+                folded,
             } => {
                 if find(list, key).is_some() {
                     return Ok(None);
@@ -255,6 +265,7 @@ impl Edit {
                     preset: key.preset,
                     folds: folds.clone(),
                     default_on_search: *default_on_search,
+                    folded: folded.clone(),
                 };
                 insert(list, entry, before);
                 Some(Edit::Remove { key: key.clone() })
@@ -271,6 +282,7 @@ impl Edit {
                     before,
                     folds: removed.folds,
                     default_on_search: removed.default_on_search,
+                    folded: removed.folded,
                 })
             }
             Edit::Rename { key, name } => {
@@ -417,6 +429,7 @@ mod tests {
                 preset: false,
                 folds: SavedFolds::default(),
                 default_on_search: false,
+                folded: None,
             })
             .collect()
     }
@@ -454,6 +467,7 @@ mod tests {
             before: before.map(Into::into),
             folds: SavedFolds::default(),
             default_on_search: false,
+            folded: None,
         };
         assert_eq!(
             exprs(&round_trip(&["a", "b"], &add("c", None))),
@@ -513,6 +527,7 @@ mod tests {
                 before: None,
                 folds: SavedFolds::default(),
                 default_on_search: false,
+                folded: None,
             },
             Edit::Remove { key: "x".into() },
             Edit::Rename {
@@ -551,6 +566,7 @@ mod tests {
             before: None,
             folds: SavedFolds::default(),
             default_on_search: false,
+            folded: None,
         };
         let undo_add = add.apply(&mut l).unwrap().expect("added alongside search");
         assert_eq!(l.len(), 2);

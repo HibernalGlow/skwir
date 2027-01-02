@@ -120,6 +120,10 @@ struct SaveArgs {
     /// `{"expr", "at"}` for a place); last when omitted.
     #[serde(default)]
     before: Option<KeyArg>,
+    /// The groups it opens with folded; those of the pane when omitted,
+    /// where it shows that search.
+    #[serde(default)]
+    folded: Option<skwir_core::grouping::FoldedGroups>,
     #[serde(default)]
     pane: Option<PaneId>,
     /// Save as a folder-agnostic search preset (`in:` stripped).
@@ -759,6 +763,7 @@ fn apply_edit(app: &App, saving: &Mutex<()>, edit: &Edit) -> anyhow::Result<Opti
     let Some(inverse) = edit.apply(&mut list)? else {
         return Ok(None);
     };
+    // Each whole, as it is declared: nothing of one is left out.
     let arr = list
         .iter()
         .map(|s| {
@@ -777,6 +782,9 @@ fn apply_edit(app: &App, saving: &Mutex<()>, edit: &Edit) -> anyhow::Result<Opti
             if s.default_on_search {
                 t.insert("default_on_search".into(), toml::Value::Boolean(true));
             }
+            if let Some(folded) = &s.folded {
+                t.insert("folded".into(), toml::Value::try_from(folded)?);
+            }
             Ok(toml::Value::Table(t))
         })
         .chain(unread.into_iter().map(Ok))
@@ -786,6 +794,19 @@ fn apply_edit(app: &App, saving: &Mutex<()>, edit: &Edit) -> anyhow::Result<Opti
     app.settings.save().with_context(not_written)?;
     register_places(app);
     Ok(Some(inverse))
+}
+
+/// The groups `pane` folds, where it shows the search saved under `key`:
+/// not another place's, nor those of a search in an encrypted volume,
+/// named after what its files say (ADR-172, 4).
+fn folded_in(app: &App, pane: PaneId, key: &Key) -> Option<skwir_core::grouping::FoldedGroups> {
+    let (at, folded) = {
+        let ws = app.workspace.read();
+        let pane = ws.pane(pane)?;
+        (pane.location()?.clone(), pane.folded_groups()?)
+    };
+    let shown = key.at.is_none() && *at.scheme == *SCHEME && at.rest == key.expr;
+    (shown && !app.is_unrecorded(&at)).then_some(folded)
 }
 
 /// Why an edit of the saved searches did nothing: they were not written,
@@ -803,11 +824,13 @@ fn invocation(edit: &Edit, undo: bool) -> Invocation {
             before,
             folds,
             default_on_search,
+            folded,
             ..
         } => {
             let mut a = serde_json::json!({
                 "name": name,
                 "before": before.as_ref().map(Key::json),
+                "folded": folded,
             });
             // Undo must also restore an empty snapshot, even over a folded pane.
             a["folds"] = serde_json::json!(folds);
@@ -1665,6 +1688,7 @@ impl Plugin for QueryPlugin {
                 let folds = a
                     .folds
                     .unwrap_or_else(|| capture_folds(app, pane, root.as_deref()));
+                let folded = a.folded.or_else(|| folded_in(app, pane, &key));
                 let name = name_or_suggested(app, a.name.as_deref().unwrap_or_default(), &key);
                 let edit = Edit::Add {
                     name,
@@ -1672,6 +1696,7 @@ impl Plugin for QueryPlugin {
                     before: a.before.map(Key::from),
                     folds,
                     default_on_search: a.default_on_search,
+                    folded,
                 };
                 edits.run(app, edit, a.undo);
                 Ok(Outcome::Done)
@@ -1709,6 +1734,7 @@ impl Plugin for QueryPlugin {
                     before: a.before.map(Key::from),
                     folds,
                     default_on_search: a.default_on_search,
+                    folded: None,
                 };
                 edits.run(app, edit, a.undo);
                 Ok(Outcome::Done)

@@ -745,6 +745,14 @@ pub trait LocationProvider: Send + Sync {
         None
     }
 
+    /// The groups `location` is shown with folded where nothing remembers
+    /// any (a saved search's, ADR-131, 2), where the pane groups by their
+    /// criterion: the pane's own are set aside meanwhile. Answers from
+    /// memory.
+    fn folded(&self, _location: &Location) -> Option<crate::grouping::FoldedGroups> {
+        None
+    }
+
     /// The view `location` is shown in where nothing remembers one, by its
     /// id: a place whose entries are known by their icons asks the grid,
     /// one whose entries read as something else than files a view of its

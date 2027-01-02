@@ -2478,6 +2478,9 @@ impl App {
         let provider = self.provider(&location.scheme);
         let asked = |at: &Location| provider.as_ref().and_then(|provider| provider.order(at));
         let located = asked(&location);
+        let asked_folds = provider
+            .as_ref()
+            .and_then(|provider| provider.folded(&location));
         // Between two parts of one place that ask the same order (every
         // launcher's games, then one's), the order chosen meanwhile stays.
         // Not between searches: each new one is by its own ranking.
@@ -2491,9 +2494,9 @@ impl App {
                 located,
             ))
         });
-        let located = match left {
-            Some((shown, chosen, order)) if asked(&shown) == Some(order) => Some(chosen),
-            _ => located,
+        let (located, stays) = match left {
+            Some((shown, chosen, order)) if asked(&shown) == Some(order) => (Some(chosen), true),
+            _ => (located, false),
         };
         let asked_view = self
             .provider(&location.scheme)
@@ -2535,6 +2538,14 @@ impl App {
         };
         let mut ws = self.workspace.write();
         let (order, view) = (ws.order_of(pane, &location), ws.view_of(pane, &location));
+        // The groups folded there: with the order it remembers, else those
+        // it asks (a saved search's); the order chosen in the part left
+        // stays with what was folded there.
+        let folded = match order {
+            Some(_) => ws.folded_of(pane, &location),
+            None => asked_folds,
+        };
+        let stays = stays && order.is_none() && folded.is_none();
         let p = ws.pane_mut(pane).ok_or_else(no_pane)?;
         if !how.stands(p) {
             drop(ws);
@@ -2554,6 +2565,9 @@ impl App {
             // Never remembered: a sort chosen there goes with it.
             (None, Some(located)) => p.show_located(located),
             _ => p.show_order(order, view),
+        }
+        if !stays {
+            p.arrive_folds(folded);
         }
         p.ask_view(asked_view);
         p.set_listed_hidden(follows_hidden.then_some(hidden_shown));
@@ -6650,12 +6664,15 @@ mod builtin {
             ),
             |a, app| {
                 let pane = app.pane_or_active(a.pane);
-                let changed = app
-                    .workspace
-                    .write()
-                    .pane_mut(pane)
-                    .ok_or_else(no_pane)?
-                    .fold_groups(a.group, a.mode);
+                let (changed, remembered) = {
+                    let mut ws = app.workspace.write();
+                    let p = ws.pane_mut(pane).ok_or_else(no_pane)?;
+                    let changed = p.fold_groups(a.group, a.mode);
+                    (changed, changed && ws.remember_folded(pane))
+                };
+                if remembered {
+                    crate::orders::save(app);
+                }
                 if changed {
                     app.wake();
                 }
