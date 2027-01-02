@@ -7450,6 +7450,7 @@ impl Shell {
             });
             self.preview.page = next;
             self.preview.reader.page_input = None;
+            self.record_reader_progress(Some(pages));
             // An explicit visit retries a page whose render failed earlier.
             self.reader_retry_page(next);
             cx.notify();
@@ -7466,6 +7467,7 @@ impl Shell {
                 .set_offset(gpui::point(px(0.), px(0.)));
             self.preview.page = next;
             self.preview.phase = PreviewPhase::Queued;
+            self.record_reader_progress(Some(pages));
             cx.notify();
         }
     }
@@ -7792,6 +7794,31 @@ impl Shell {
         } else {
             false
         }
+    }
+
+    /// Saved 1-based page for the currently open top-level document, if any.
+    pub(crate) fn saved_reader_page(&self) -> Option<u32> {
+        if !self.preview.nested.is_empty() {
+            return None;
+        }
+        let key = self.preview.key.as_ref()?;
+        self.app
+            .reading_progress(&key.path, key.id.file)
+            .filter(|saved| saved.page_index > 0)
+            .map(|saved| saved.page_index.saturating_add(1))
+    }
+
+    /// Persist the current page of Skwir's built-in reader for top-level files.
+    pub(crate) fn record_reader_progress(&self, page_count: Option<u32>) {
+        if !self.preview.nested.is_empty() {
+            return;
+        }
+        let Some(key) = self.preview.key.as_ref() else {
+            return;
+        };
+        let page_index = self.preview.page.saturating_sub(1);
+        self.app
+            .record_reading_progress(&key.path, key.id.file, page_index, page_count);
     }
 
     /// One of the panel's switches flipped: the preview's menus go with

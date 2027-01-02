@@ -735,10 +735,14 @@ fn side_column(
                                 .and_then(skwir_core::Value::as_u64),
                             vcs: skwir_core::vcs::State::of(e),
                             writing: crate::views::entry::writing(e),
-                            read_progress: path
-                                .as_ref()
-                                .map(|dir| dir.join(&e.name))
-                                .and_then(|p| this.app.read_progress.get(&p)),
+                            read_progress: path.as_ref().map(|dir| dir.join(&e.name)).and_then(
+                                |p| {
+                                    this.app
+                                        .reading_progress(&p, e.id.file)
+                                        .map(crate::views::entry::from_plugin_progress)
+                                        .or_else(|| this.app.read_progress.get(&p))
+                                },
+                            ),
                         })
                     })
                     .collect()

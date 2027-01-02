@@ -9660,6 +9660,7 @@ dependencies = [
  "skwir-plugin-playlists",
  "skwir-plugin-print",
  "skwir-plugin-query",
+ "skwir-plugin-reading-progress",
  "skwir-plugin-remote",
  "skwir-plugin-rename-bulk",
  "skwir-plugin-search-pool",
@@ -10694,6 +10695,18 @@ dependencies = [
  "skwir-core",
  "skwir-platform",
  "skwir-plugin-search-pool",
+ "tempfile",
+ "toml 1.2.3+spec-1.1.0",
+ "tracing",
+]
+
+[[package]]
+name = "skwir-plugin-reading-progress"
+version = "0.11.0"
+dependencies = [
+ "parking_lot 0.12.5",
+ "serde",
+ "skwir-core",
  "tempfile",
  "toml 1.2.3+spec-1.1.0",
  "tracing",

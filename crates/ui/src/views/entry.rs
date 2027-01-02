@@ -331,9 +331,12 @@ impl Shell {
             plays: self.plays(&e.name, || pane.path_of(id)),
             vcs: skwir_core::vcs::State::of(e),
             writing: writing(e),
-            read_progress: pane
-                .path_of(id)
-                .and_then(|p| self.app.read_progress.get(&p)),
+            read_progress: pane.path_of(id).and_then(|p| {
+                self.app
+                    .reading_progress(&p, e.id.file)
+                    .map(from_plugin_progress)
+                    .or_else(|| self.app.read_progress.get(&p))
+            }),
         })
     }
 }
@@ -520,6 +523,17 @@ pub fn writing_said() -> skwir_core::words::Words {
         note =
             "What a screen reader hears after a file's name: another program is still writing it."
     )
+}
+
+/// Convert plugin reading progress to the view's existing `ReadProgress` type.
+pub(crate) fn from_plugin_progress(
+    progress: skwir_core::reading_progress::ReadProgress,
+) -> skwir_core::ReadProgress {
+    skwir_core::ReadProgress {
+        page_index: progress.page_index,
+        page_count: progress.page_count,
+        opened_at: progress.updated_at,
+    }
 }
 
 /// What a screen reader hears of the read-progress pill, among what marks it.
