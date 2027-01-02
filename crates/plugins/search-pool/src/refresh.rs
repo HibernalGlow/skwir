@@ -141,9 +141,12 @@ pub fn ensure_archive_members(
                 path = %archive_path.display(),
                 "search_pool: skip unreadable archive: {err:#}"
             );
-            Vec::new()
+            return Ok((Vec::new(), false));
         }
     };
+    if cancel.is_cancelled() {
+        return Ok((Vec::new(), false));
+    }
     store.replace_archive_members(archive_path, mtime_secs, size, &members)?;
     Ok((members, true))
 }

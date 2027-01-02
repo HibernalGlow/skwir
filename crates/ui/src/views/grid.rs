@@ -1189,6 +1189,10 @@ pub(super) fn tile(
         zoom as f32
     };
     let cover = look.is_dir && matches!(thumb, ThumbView::Ready(_));
+    let original = match &thumb {
+        ThumbView::Ready(image) if matched_cover.is_some() => Some(image.clone()),
+        _ => None,
+    };
     let picture: AnyElement = match thumb {
         // Cover scales the picture past its box and leaves the clipping to us.
         ThumbView::Ready(thumb) if fill => div()
@@ -1247,6 +1251,7 @@ pub(super) fn tile(
             zoom as f32,
             size,
             theme,
+            original,
             picture,
             cx,
         ),
@@ -1347,12 +1352,7 @@ pub(super) fn tile(
                                 .right_0()
                                 .h(px(3.))
                                 .bg(theme.over_picture)
-                                .child(
-                                    div()
-                                        .h_full()
-                                        .w(gpui::relative(frac))
-                                        .bg(theme.accent),
-                                ),
+                                .child(div().h_full().w(gpui::relative(frac)).bg(theme.accent)),
                         )
                     }),
             ),
@@ -1704,8 +1704,8 @@ pub(crate) fn matched_cover_of(e: &skwir_core::Entry) -> Option<MatchedCover> {
 }
 
 /// An archive's temporary matched-page cover in search pool results: the
-/// archive's original cover stays stacked underneath (slightly offset and
-/// dimmed), while the first matched inner page sits on top with an accent
+/// archive's original cover tilts out below the first matching page. The
+/// temporary page sits on top with an accent
 /// frame and the matched page (ADR-178).
 pub(crate) fn archive_match_cover(
     shell: &mut Shell,
@@ -1714,100 +1714,49 @@ pub(crate) fn archive_match_cover(
     side: f32,
     quality: ThumbSize,
     theme: &Theme,
+    original: Option<crate::backdrop::Picture>,
     fallback: AnyElement,
     cx: &mut Context<Shell>,
 ) -> AnyElement {
-    const FRAME: f32 = 3.;
-    let back_side = (side * 0.78).max(1.);
-    let front_side = (side * 0.86).max(1.);
-    let inner = (front_side - 2. * FRAME).max(1.);
-    let tip_text = words!(
-        views_matched_open_subset = "Click to view only matching pages",
-        note = "Tooltip on a clickable pill or badge showing how many pages inside an archive match the active search filter."
-    )
-    .say();
-    let front = match shell.thumb_of(matched.entry, matched.mtime, quality) {
-        ThumbView::Ready(thumb) => {
-            let own = thumb.image.size(0);
-            let (width, height) = fitted(
-                (own.width.0.max(1) as f32, own.height.0.max(1) as f32),
-                inner,
-            );
-            div()
-                .id(crate::elements::known_by("match-front", entry_id))
-                .relative()
-                .p(px(FRAME - 1.))
-                .rounded_md()
-                .border_1()
-                .border_color(theme.accent)
-                .bg(theme.surface)
-                .cursor_pointer()
-                .hover(|s| s.opacity(0.92))
-                .tooltip(move |_, cx| crate::toolbar::tooltip(tip_text.clone().into(), cx))
-                .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_click(cx.listener(move |shell, _, window, cx| {
-                    cx.stop_propagation();
-                    shell.open_matched_entry(entry_id, window, cx);
-                }))
-                .child(
-                    thumb
-                        .img(theme)
-                        .w(px(width))
-                        .h(px(height))
-                        .object_fit(gpui::ObjectFit::Contain)
-                        .rounded_sm(),
-                )
-                .child(
-                    div()
-                        .id(crate::elements::known_by("match-badge", entry_id))
-                        .absolute()
-                        .bottom(px(2.))
-                        .right(px(2.))
-                        .px(px(4.))
-                        .py(px(1.))
-                        .rounded_sm()
-                        .bg(theme.accent)
-                        .text_color(theme.on_accent)
-                        .text_small()
-                        .cursor_pointer()
-                        .hover(|s| s.opacity(0.86))
-                        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .on_click(cx.listener(move |shell, _, window, cx| {
-                            cx.stop_propagation();
-                            shell.open_matched_entry(entry_id, window, cx);
-                        }))
-                        .child(matched.hit.words().say()),
-                )
-        }
-        ThumbView::Pending => div()
-            .id(crate::elements::known_by("match-pending", entry_id))
-            .size(px(front_side * 0.6))
-            .rounded_md()
-            .bg(theme.placeholder),
-        ThumbView::Unavailable => return fallback,
+    if !shell.ui().list.matched_covers_enabled {
+        return fallback;
+    }
+    let ThumbView::Ready(thumb) = shell.thumb_of(matched.entry, matched.mtime, quality) else {
+        return fallback;
     };
-    div()
-        .relative()
-        .size(px(side))
+    let own = thumb.image.size(0);
+    let frame = (side * 0.018).clamp(1., 3.);
+    let (width, height) = fitted(
+        (own.width.0.max(1) as f32, own.height.0.max(1) as f32),
+        (side * 0.89 - 2. * frame).max(1.),
+    );
+    // Only the badge intercepts clicks. The cover itself is a normal tile,
+    // including selection, dragging, and the host's normal opening policy.
+    let front = div()
+        .absolute()
+        .top_0()
+        .right(px(((side - width - 2. * frame) * 0.25).max(0.)))
+        .p(px(frame - 1.))
+        .rounded_md()
+        .border_1()
+        .border_color(theme.accent)
+        .bg(theme.surface)
+        .child(thumb.img(theme).w(px(width)).h(px(height)).rounded_sm())
         .child(
-            div()
-                .absolute()
-                .top(px(0.))
-                .left(px(0.))
-                .size(px(back_side))
-                .flex()
-                .items_center()
-                .justify_center()
-                .overflow_hidden()
-                .rounded_md()
-                .border_1()
-                .border_color(theme.border)
-                .bg(theme.surface)
-                .opacity(0.55)
-                .child(fallback),
-        )
-        .child(div().absolute().bottom(px(0.)).right(px(0.)).child(front))
-        .into_any_element()
+            crate::views::arriving::matched_pill(
+                entry_id, matched.hit, crate::views::arriving::PillOn::Picture, theme, cx,
+            ).absolute().bottom(px(2.)).right(px(2.)),
+        );
+    let back = original.and_then(|picture| shell.thumbs.tilted(&picture)).map(|image| {
+        gpui::img(image)
+            .absolute()
+            .bottom_0()
+            .left_0()
+            .size(px(side * 0.91))
+            .object_fit(gpui::ObjectFit::Contain)
+            .opacity(0.84)
+    });
+    div().relative().size(px(side)).children(back).child(front).into_any_element()
 }
 
 /// A heading's height in the grid, at 100 %: a list row's, with room
@@ -2526,7 +2475,13 @@ mod tests {
 
         // A 422px window, less the grid's two insets, at the normal Files size.
         let columns = |width, zoom| {
-            Columns::fit(width, GridView::tile_width(zoom, Scale::ONE), GUTTER.0, MAX_GUTTER).cols
+            Columns::fit(
+                width,
+                GridView::tile_width(zoom, Scale::ONE),
+                GUTTER.0,
+                MAX_GUTTER,
+            )
+            .cols
         };
         for (zoom, count) in [(128, 2), (96, 3), (64, 4), (48, 5), (32, 6)] {
             assert_eq!(columns(414., zoom), count, "zoom {zoom}");

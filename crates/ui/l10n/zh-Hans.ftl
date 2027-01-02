@@ -10495,3 +10495,32 @@ menu_group_ungroup_parent = 解除上级目录大组
 
 # draft
 views_group_bucket_count = { $groups } 组 · { $items }
+
+# draft
+address_pool_cache = 压缩包 SQLite 缓存
+
+# draft
+address_pool_cache_tip = 将扫描过的压缩包图片列表和目录水位持久化到 SQLite，加速 query: 标签搜索
+
+# draft
+address_pool_inner_pages = 按内页发现未标记压缩包
+
+# draft
+address_pool_inner_pages_tip = 在 query: 标签搜索中，即使外层压缩包本身没有匹配标签，也列出缓存里内页命中的压缩包
+
+# draft
+address_pool_matched_covers = 命中页临时封面
+
+# draft
+address_pool_matched_covers_tip = 在 query: 标签搜索命中压缩包内页时，使用首个命中页作为临时封面
+
+# draft
+address_pool_resume_prompt = 恢复上次文件提示
+
+# draft
+address_pool_resume_prompt_tip = 重新打开搜索预设或查询时，提示跳转回上次打开的文件
+
+address_pool_pin_hits = 命中页置顶高亮
+address_pool_pin_hits_tip = 在压缩包预览中优先显示命中页，用星标标出原始页码
+address_pool_matched_only = 仅向 Reader 发送命中页
+address_pool_matched_only_tip = 搜索结果中的压缩包有命中页时，阅读器只打开这些页

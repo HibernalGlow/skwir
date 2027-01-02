@@ -10,7 +10,10 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use gpui::{AnyElement, Context, ExternalPaths, KeyContext, KeyDownEvent, MouseButton, MouseDownEvent, Window, div, prelude::*, px};
+use gpui::{
+    AnyElement, Context, ExternalPaths, KeyContext, KeyDownEvent, MouseButton, MouseDownEvent,
+    Window, div, prelude::*, px,
+};
 use skwir_core::app::{HydrateArgs, SelectArgs, SelectMode};
 use skwir_core::words;
 use skwir_core::workspace::PaneId;
@@ -440,6 +443,7 @@ pub struct ListState {
     /// asked for off screen (a sort by size reads them all) and drawn
     /// since is asked for again, first.
     pub pending_hydrate: HashMap<(u64, EntryId), bool>,
+    pub(crate) matched_covers_enabled: bool,
     /// The listing (`Listing::id`) everything here describes.
     listing: Option<u64>,
     /// The listing's `removed_version` when `pending_hydrate` last let go
@@ -559,6 +563,7 @@ impl Default for ListState {
             sorted_at: None,
             positions: std::cell::OnceCell::new(),
             pending_hydrate: HashMap::new(),
+            matched_covers_enabled: false,
             listing: None,
             removed: 0,
             selection_hydrated: None,
@@ -1417,13 +1422,28 @@ impl Shell {
 
     fn ask_hydrate(&mut self, ids: impl IntoIterator<Item = EntryId>, on_screen: bool) {
         let pane = self.pane;
+        let covers = on_screen && self.app.settings.get::<bool>("search_pool.matched_covers").unwrap_or(true);
+        if on_screen && self.ui().list.matched_covers_enabled != covers {
+            let list = &mut self.ui_mut().list;
+            list.matched_covers_enabled = covers;
+            if covers {
+                // The previous requests may have intentionally skipped extraction.
+                // The filter below limits new requests to visible missing pictures.
+                list.pending_hydrate.clear();
+            }
+        }
         // Only what lacks its metadata, of whichever listing of the pane
         // holds it (shown, or opened in place): callers pass what they draw.
         let held: Vec<(u64, EntryId)> = {
             let ws = self.app.workspace.read();
             let Some(p) = ws.pane(pane) else { return };
             ids.into_iter()
-                .filter(|id| p.entry(*id).is_some_and(|e| !e.metadata.is_filled()))
+                .filter(|id| p.entry(*id).is_some_and(|e| {
+                    !e.metadata.is_filled()
+                        || e.metadata.value("search_pool.lookup").is_some()
+                        || (covers && e.metadata.value(skwir_core::entry::keys::MATCHED).is_some()
+                            && e.metadata.value(skwir_core::entry::keys::MATCHED_PICTURE).is_none())
+                }))
                 .filter_map(|id| Some((p.listing_of(id)?, id)))
                 .collect()
         };
@@ -2886,12 +2906,12 @@ impl Shell {
             }))
             // Files another program writes where they are dropped (#28).
             .drag_over::<crate::gpui_compat::PromisedFiles>(move |s, _, _, _| s.bg(tint))
-            .on_drop(
-                cx.listener(move |this, promised: &crate::gpui_compat::PromisedFiles, window, cx| {
+            .on_drop(cx.listener(
+                move |this, promised: &crate::gpui_compat::PromisedFiles, window, cx| {
                     this.activate_pane(pane, cx);
                     this.drop_promised_external(promised, window, cx);
-                }),
-            )
+                },
+            ))
             .child(content)
             .children(typed)
             .into_any_element()

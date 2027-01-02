@@ -182,3 +182,89 @@ fn a_large_listing_retains_only_the_requested_slice_of_tags() {
         );
     }
 }
+
+#[test]
+fn cold_archive_tag_hit_hydrates_cover_without_discovery() {
+    use skwir_core::entry::{Provenance, Value};
+    use skwir_plugin_search_pool::{
+        SETTING_INNER_PAGE_DISCOVERY, SETTING_MATCHED_COVERS, SearchPoolPlugin,
+    };
+    struct Tagged;
+    impl skwir_core::metadata::MetadataProvider for Tagged {
+        fn id(&self) -> &'static str {
+            "archive-test"
+        }
+        fn fill(&self, _: &Path, entries: &mut [Entry]) {
+            for entry in entries {
+                entry.metadata.set(
+                    keys::TAGS,
+                    Value::List(vec![Value::Text("Work".into())]),
+                    Provenance::User,
+                );
+            }
+        }
+    }
+    let tmp = home_tempdir();
+    let root = tmp.path().join("books");
+    let pages = tmp.path().join("pages");
+    std::fs::create_dir(&root).unwrap();
+    std::fs::create_dir(&pages).unwrap();
+    std::fs::write(pages.join("01.png"), b"original").unwrap();
+    std::fs::write(pages.join("02 [Work].png"), b"selected").unwrap();
+    let archive = root.join("Ink's 海.tar");
+    assert!(
+        skwir_platform::process::command("tar")
+            .arg("-cf")
+            .arg(&archive)
+            .arg("-C")
+            .arg(&pages)
+            .arg(".")
+            .status()
+            .unwrap()
+            .success()
+    );
+    let app = App::new(skwir_core::app::AppConfig::ephemeral(
+        tmp.path().join("state"),
+    ))
+    .unwrap();
+    app.plugins.add(Arc::new(SearchPoolPlugin::default()), &app);
+    app.settings.set(SETTING_INNER_PAGE_DISCOVERY, false.into());
+    let metadata = Arc::new(skwir_core::metadata::MetadataProviders::default());
+    metadata.register("archive-test", Arc::new(Tagged));
+    let mut previous = None;
+    for enabled in [true, false, true] {
+        app.settings.set(SETTING_MATCHED_COVERS, enabled.into());
+        let (open, _) = open_reading_app(
+            &root,
+            "#Work",
+            metadata.clone(),
+            Arc::default(),
+            Arc::default(),
+            app.weak(),
+        );
+        let mut listing = Listing::default();
+        apply_until(&open, &mut listing, |e| matches!(e, ListingEvent::Complete));
+        let id = result_at(&open, &archive);
+        open.hydrate(&[id], Priority::Visible);
+        apply_until(&open, &mut listing, |e| {
+            matches!(e, ListingEvent::Updated(_))
+        });
+        let row = &listing.get(id).unwrap().metadata;
+        let hit =
+            skwir_core::fields::Matched::of(row).expect("page in a previously unindexed archive");
+        assert_eq!((hit.part, hit.parts), (2, 1));
+        if enabled {
+            let Some(Value::List(pic)) = row.value(keys::MATCHED_PICTURE) else {
+                panic!("missing picture")
+            };
+            let path = PathBuf::from(pic[0].as_str().unwrap());
+            assert_eq!(std::fs::read(&path).unwrap(), b"selected");
+            let stamp = (path, pic[3].clone());
+            if let Some(old) = previous.replace(stamp.clone()) {
+                assert_eq!(old, stamp);
+            }
+        } else {
+            assert!(row.value(keys::MATCHED_PICTURE).is_none());
+        }
+    }
+}

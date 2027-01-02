@@ -1131,6 +1131,68 @@ fn view_options(shell: &Shell) -> Vec<MenuPart> {
             ),
         ));
     }
+    if shell.app.commands.get("pool.toggle").is_some() {
+        for (id, key, label, tip) in [
+            (
+                "menu-pool-cache",
+                "search_pool.archive_cache",
+                words!(address_pool_cache = "Archive SQLite cache"),
+                words!(
+                    address_pool_cache_tip = "Persist scanned archive image lists and directory watermarks in SQLite for faster query: tag searches"
+                ),
+            ),
+            (
+                "menu-pool-inner-pages",
+                "search_pool.inner_page_discovery",
+                words!(address_pool_inner_pages = "Discover untagged archive hits"),
+                words!(
+                    address_pool_inner_pages_tip = "Include cached archives in query: tag searches even when the outer archive has no matching tag"
+                ),
+            ),
+            (
+                "menu-pool-matched-covers",
+                "search_pool.matched_covers",
+                words!(address_pool_matched_covers = "Matched page covers"),
+                words!(
+                    address_pool_matched_covers_tip = "Use the first matched inner page as a temporary archive cover during query: tag searches"
+                ),
+            ),
+            (
+                "menu-pool-pin-hits",
+                "search_pool.pin_hits",
+                words!(address_pool_pin_hits = "Pin and highlight matched pages"),
+                words!(address_pool_pin_hits_tip = "Show matching pages first in archive previews with their original page numbers"),
+            ),
+            (
+                "menu-pool-matched-only",
+                "search_pool.matched_only",
+                words!(address_pool_matched_only = "Send only matching pages to Reader"),
+                words!(address_pool_matched_only_tip = "Open only matching pages when the archive contains search hits"),
+            ),
+            (
+                "menu-pool-resume-prompt",
+                "search_pool.resume_prompt",
+                words!(address_pool_resume_prompt = "Resume last opened file prompt"),
+                words!(
+                    address_pool_resume_prompt_tip = "Offer jumping back to the last opened file when reopening a search preset or query"
+                ),
+            ),
+        ] {
+            let only = key == "search_pool.matched_only";
+            let on = shell.app.settings.get::<bool>(key).unwrap_or(!only);
+            let button = if only && shell.app.commands.get("rossi.toggle_matched_pages_only").is_some() {
+                Button::new(id, "", tip, "rossi.toggle_matched_pages_only")
+            } else {
+                Button::new(id, "", tip, "pool.toggle").args(serde_json::json!({ "key": key }))
+            };
+            drawn.push(menu_item(
+                button
+                    .active(on)
+                    .keeps_open(),
+                label,
+            ));
+        }
+    }
     // Only the grid and Swimlanes gallery cards draw thumbnails in a box.
     let grid_tiles =
         crate::views::grid::uses_grid_tiles(shell.ui().view_id, shell.prefs.swimlanes_card_style);
@@ -1439,6 +1501,9 @@ fn plugin_menu_parts(shell: &Shell, menu: &str) -> Vec<MenuPart> {
         .all()
         .into_iter()
         .filter(|item| item.menu == menu)
+        .filter(|item| !(menu == "view_options"
+            && &*item.command.name == "rossi.toggle_matched_pages_only"
+            && shell.app.commands.get("pool.toggle").is_some()))
         .collect();
     items.sort_by_key(|item| item.order);
     items
@@ -1643,6 +1708,36 @@ fn layout_parts(shell: &Shell) -> Vec<MenuPart> {
             .into(),
             layout_values(shell, "member"),
         ),
+        MenuPart::Row({
+            let label = words!(address_sidebar_pin = "Keep the sidebar open");
+            let tip = if shell.pins.sidebar {
+                words!(address_sidebar_unpin = "Float the sidebar over the files")
+            } else {
+                label.clone()
+            };
+            menu_item(
+                Button::new("menu-sidebar-pin", "", tip, "ui.layout")
+                    .args(serde_json::json!({ "sidebar_pinned": !shell.pins.sidebar }))
+                    .active(shell.pins.sidebar)
+                    .keeps_open(),
+                label,
+            )
+        }),
+        MenuPart::Row({
+            let label = words!(address_panel_pin = "Keep the panel open");
+            let tip = if shell.pins.preview {
+                words!(address_panel_unpin = "Float the panel over the files")
+            } else {
+                label.clone()
+            };
+            menu_item(
+                Button::new("menu-preview-pin", "", tip, "ui.layout")
+                    .args(serde_json::json!({ "preview_pinned": !shell.pins.preview }))
+                    .active(shell.pins.preview)
+                    .keeps_open(),
+                label,
+            )
+        }),
     ]);
     parts
 }
@@ -2005,6 +2100,19 @@ pub fn corner(shell: &Shell, cx: &mut Context<Shell>) -> [AnyElement; 2] {
         )
             .active(shell.sidebar_drawn > 0.)
             .render(shell, cx)
+            .on_mouse_down(
+                gpui::MouseButton::Right,
+                cx.listener(|this, _, window, cx| {
+                    cx.stop_propagation();
+                    window.prevent_default();
+                    this.run(
+                        "ui.layout",
+                        serde_json::json!({ "sidebar_pinned": !this.pins.sidebar }),
+                        window,
+                        cx,
+                    );
+                }),
+            )
             .into_any_element(),
         Button::new(
             "tools-more",
@@ -2077,18 +2185,39 @@ pub fn panel_toggles(
         properties
             .active(shell.preview.properties_on)
             .render(shell, cx)
+            .on_mouse_down(
+                gpui::MouseButton::Right,
+                cx.listener(|this, _, window, cx| {
+                    cx.stop_propagation();
+                    window.prevent_default();
+                    this.run(
+                        "ui.layout",
+                        serde_json::json!({ "preview_pinned": !this.pins.preview }),
+                        window,
+                        cx,
+                    );
+                }),
+            )
             .into_any_element(),
         preview
             .active(shell.preview.preview_on)
             .render(shell, cx)
+            .on_mouse_down(
+                gpui::MouseButton::Right,
+                cx.listener(|this, _, window, cx| {
+                    cx.stop_propagation();
+                    window.prevent_default();
+                    this.run(
+                        "ui.layout",
+                        serde_json::json!({ "preview_pinned": !this.pins.preview }),
+                        window,
+                        cx,
+                    );
+                }),
+            )
             .into_any_element(),
     ]
     .into_iter()
-    // Use the panel bar on the side, and the pane bar for a bottom panel
-    // whose own header was put away. Never duplicate buttons on a surface.
-    .chain((shell.preview.panel_open() && (!shell.layout.bottom() || !shell.prefs.preview_header))
-        .then(|| [panel_pin(shell, cx).into_any_element(), panel_position(shell, cx).into_any_element()])
-        .into_iter().flatten())
 }
 
 pub(crate) fn panel_pin(shell: &Shell, cx: &mut Context<Shell>) -> gpui::Stateful<gpui::Div> {
@@ -2146,21 +2275,6 @@ pub fn sidebar_header(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
         })
         .children(buttons)
         .child(toggle)
-        .child(
-            Button::new(
-                "sidebar-pin",
-                "pin",
-                if shell.pins.sidebar {
-                    words!(address_sidebar_unpin = "Float the sidebar over the files")
-                } else {
-                    words!(address_sidebar_pin = "Keep the sidebar open")
-                },
-                "ui.layout",
-            )
-            .args(serde_json::json!({ "sidebar_pinned": !shell.pins.sidebar }))
-            .active(shell.pins.sidebar)
-            .render(shell, cx),
-        )
         .child(div().flex_1())
         .child(more)
         .into_any_element()
@@ -2868,11 +2982,7 @@ fn pane_row(
         let toggles = panel_toggles(shell, labeled, cx);
         let buttons = crate::title_bar::top_row_buttons(shell, crate::title_bar::End::End, cx);
         if notched {
-            end = Some(on_frame(
-                shell,
-                &theme,
-                toggles.chain(buttons),
-            ));
+            end = Some(on_frame(shell, &theme, toggles.chain(buttons)));
         } else {
             line = line
                 .child(toolbar::separator(&theme))

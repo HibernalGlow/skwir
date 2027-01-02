@@ -182,6 +182,10 @@ fn card_picture(
     } else {
         pic_size
     };
+    let original = match &thumb {
+        ThumbView::Ready(image) if matched_cover.is_some() => Some(image.clone()),
+        _ => None,
+    };
     let fallback: AnyElement = match thumb {
         ThumbView::Ready(thumb) => div()
             .size(px(side))
@@ -226,6 +230,7 @@ fn card_picture(
             pic_size,
             metrics.thumb_size,
             theme,
+            original,
             fallback,
             cx,
         ),
@@ -246,100 +251,99 @@ pub(super) fn card_element(
     cx: &mut Context<Shell>,
 ) -> AnyElement {
     let look = &card.row.look;
-    let el =
-        if let Some(captions) = captions {
-            grid::tile(
-                shell,
-                theme,
-                &card.row,
-                metrics.pic_size as u32,
-                GridView::name_lines(&look.name, metrics.pic_size as u32, MAX_NAME_LINES, cx),
-                captions,
-                cx,
-            )
-        } else {
-            let scale = crate::views::list::files_scale(theme);
-            let picture = card_picture(shell, look, metrics, theme, cx);
-            let act = card
-                .ix
-                .map(|_| Shell::tag_act(shell.pane, Some(look.id), false, cx));
-            let base = div()
-                .id(crate::elements::known_by("card", look.id))
-                .relative()
-                .h(px(metrics.card_h))
-                .flex_1()
-                .min_w_0()
-                .rounded_md()
-                .border_1()
-                .border_color(match (look.cursor, look.ring) {
-                    (true, _) if look.on_selection() => theme.selection_text,
-                    (true, _) => theme.accent,
-                    (false, Some(ring)) => theme.tag(ring),
-                    (false, None) => theme.border,
-                })
-                .map(|d| match (look.selected, look.quiet, look.ring) {
-                    (true, false, _) => d.chosen(theme),
-                    (true, true, _) => d.bg(theme.highlight),
-                    (false, _, Some(ring)) => d.bg(theme.tag_fill(ring)),
-                    (false, _, None) => d.bg(theme.surface),
-                })
-                .when(!look.selected, |d| d.hover(|s| s.bg(theme.hover)));
+    let el = if let Some(captions) = captions {
+        grid::tile(
+            shell,
+            theme,
+            &card.row,
+            metrics.pic_size as u32,
+            GridView::name_lines(&look.name, metrics.pic_size as u32, MAX_NAME_LINES, cx),
+            captions,
+            cx,
+        )
+    } else {
+        let scale = crate::views::list::files_scale(theme);
+        let picture = card_picture(shell, look, metrics, theme, cx);
+        let act = card
+            .ix
+            .map(|_| Shell::tag_act(shell.pane, Some(look.id), false, cx));
+        let base = div()
+            .id(crate::elements::known_by("card", look.id))
+            .relative()
+            .h(px(metrics.card_h))
+            .flex_1()
+            .min_w_0()
+            .rounded_md()
+            .border_1()
+            .border_color(match (look.cursor, look.ring) {
+                (true, _) if look.on_selection() => theme.selection_text,
+                (true, _) => theme.accent,
+                (false, Some(ring)) => theme.tag(ring),
+                (false, None) => theme.border,
+            })
+            .map(|d| match (look.selected, look.quiet, look.ring) {
+                (true, false, _) => d.chosen(theme),
+                (true, true, _) => d.bg(theme.highlight),
+                (false, _, Some(ring)) => d.bg(theme.tag_fill(ring)),
+                (false, _, None) => d.bg(theme.surface),
+            })
+            .when(!look.selected, |d| d.hover(|s| s.bg(theme.hover)));
 
-            base.px_2()
-                .flex()
-                .items_center()
-                .gap_2()
-                .child(picture)
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .child(
-                            div()
-                                .min_w_0()
-                                .flex()
-                                .items_center()
-                                .gap_1()
-                                .child(crate::views::entry::name(
-                                    div().id("card-name").text_body(),
-                                    look,
-                                ))
-                                .children(
-                                    look.writing
-                                        .then(|| {
-                                            crate::views::arriving::writing_pill(PillOn::Row, theme)
+        base.px_2()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(picture)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .child(crate::views::entry::name(
+                                div().id("card-name").text_body(),
+                                look,
+                            ))
+                            .children(
+                                look.writing
+                                    .then(|| {
+                                        crate::views::arriving::writing_pill(PillOn::Row, theme)
+                                    })
+                                    .or_else(|| {
+                                        look.read_progress.map(|p| {
+                                            crate::views::arriving::read_progress_pill(
+                                                p,
+                                                PillOn::Row,
+                                                theme,
+                                            )
                                         })
-                                        .or_else(|| {
-                                            look.read_progress.map(|p| {
-                                                crate::views::arriving::read_progress_pill(
-                                                    p,
-                                                    PillOn::Row,
-                                                    theme,
-                                                )
-                                            })
-                                        }),
-                                ),
+                                    }),
+                            ),
+                    )
+                    .when(!look.tags.is_empty(), |d| {
+                        d.child(
+                            div()
+                                .flex()
+                                .w_full()
+                                .h(scale.px(crate::tags::CHIP_HEIGHT))
+                                .child(crate::views::entry::tags(
+                                    look,
+                                    crate::tags::StripOn::Row {
+                                        selected: look.on_selection(),
+                                    },
+                                    theme,
+                                    act,
+                                )),
                         )
-                        .when(!look.tags.is_empty(), |d| {
-                            d.child(
-                                div()
-                                    .flex()
-                                    .w_full()
-                                    .h(scale.px(crate::tags::CHIP_HEIGHT))
-                                    .child(crate::views::entry::tags(
-                                        look,
-                                        crate::tags::StripOn::Row {
-                                            selected: look.on_selection(),
-                                        },
-                                        theme,
-                                        act,
-                                    )),
-                            )
-                        }),
-                )
-        };
+                    }),
+            )
+    };
 
     let el = if card.ix.is_some() {
         crate::views::entry::behave(el, look, seat, shell, cx)

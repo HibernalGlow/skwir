@@ -383,9 +383,10 @@ pub fn matches_member_preset(
 /// Deterministic 128-bit FNV-1a hex key for naming cached matched-page covers.
 fn deterministic_cover_key(
     archive_path: &Path,
-    mtime_secs: i64,
-    size: i64,
+    modified: u128,
+    size: u64,
     member_index: u64,
+    member_path: &str,
 ) -> String {
     fn fnv64(seed: u64, parts: &[&[u8]]) -> u64 {
         let mut h = seed;
@@ -395,10 +396,10 @@ fn deterministic_cover_key(
         h
     }
     let path_bytes = archive_path.as_os_str().as_encoded_bytes();
-    let m = mtime_secs.to_le_bytes();
+    let m = modified.to_le_bytes();
     let s = size.to_le_bytes();
     let i = member_index.to_le_bytes();
-    let h1 = fnv64(0xcbf2_9ce4_8422_2325, &[path_bytes, &m, &s, &i]);
+    let h1 = fnv64(0xcbf2_9ce4_8422_2325, &[path_bytes, &m, &s, &i, member_path.as_bytes()]);
     let h2 = fnv64(0x8422_2325_cbf2_9ce4, &[&i, &s, &m, path_bytes]);
     format!("{h1:016x}{h2:016x}")
 }
@@ -413,19 +414,14 @@ pub fn ensure_matched_cover_file(
     cancel: &CancelToken,
 ) -> Option<PathBuf> {
     let meta = std::fs::metadata(archive_path).ok()?;
-    let mtime_secs = meta
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
-        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
-    let size = i64::try_from(meta.len()).unwrap_or(0);
-
+    let modified = meta.modified().ok()?.duration_since(SystemTime::UNIX_EPOCH).ok()?.as_nanos();
+    if cancel.is_cancelled() { return None; }
     let ext = Path::new(&hit.member_path)
         .extension()
         .and_then(|e| e.to_str())
         .filter(|e| !e.is_empty() && e.len() <= 8)
         .unwrap_or("img");
-    let key = deterministic_cover_key(archive_path, mtime_secs, size, hit.member_index);
+    let key = deterministic_cover_key(archive_path, modified, meta.len(), hit.member_index, &hit.member_path);
     let dir = app.cache.namespace(MATCH_THUMB_NAMESPACE).folder("pages");
     let out_path = dir.join(format!("{key}.{ext}"));
 
@@ -438,7 +434,7 @@ pub fn ensure_matched_cover_file(
     let member = listing
         .members
         .iter()
-        .find(|m| m.index == hit.member_index && m.regular && !m.encrypted)
+        .find(|m| m.index == hit.member_index && m.name == hit.member_path && m.regular && !m.encrypted)
         .cloned()?;
 
     let mut extracted: Option<Vec<u8>> = None;
@@ -453,12 +449,16 @@ pub fn ensure_matched_cover_file(
     }
 
     std::fs::create_dir_all(&dir).ok()?;
-    let tmp_path = dir.join(format!(".tmp-{key}-{}.part", std::process::id()));
+    if cancel.is_cancelled() { return None; }
+    static SERIAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let serial = SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp_path = dir.join(format!(".tmp-{key}-{}-{serial}.part", std::process::id()));
     std::fs::write(&tmp_path, &bytes).ok()?;
     if std::fs::rename(&tmp_path, &out_path).is_err() {
         let _ = std::fs::remove_file(&tmp_path);
         return out_path.is_file().then_some(out_path);
     }
+    app.cache.namespace(MATCH_THUMB_NAMESPACE).trim_soon(bytes.len() as u64, 256 << 20);
     Some(out_path)
 }
 
@@ -501,6 +501,9 @@ pub fn attach_matched_cover(
     cancel: &CancelToken,
 ) {
     mark_match(entry, first.page_num, parts);
+    if !crate::matched_covers_enabled(app) {
+        return;
+    }
     let Some(cover_path) = ensure_matched_cover_file(app, &first.archive_path, first, cancel) else {
         return;
     };

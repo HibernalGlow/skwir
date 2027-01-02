@@ -18,6 +18,8 @@ query_accept_filter = Filter
 # The button that searches with a value typed in a search's chip.
 query_accept_search = Search
 
+query_add_pool_folds = Add to incremental preset { $name }
+
 # Chooses a tag to type, among the tags the files have.
 query_another_tag = Another tag…
 
@@ -453,7 +455,7 @@ query_group_unrated = Unrated
 query_group_unscored = Unscored
 
 # Menu item in a group heading's preset submenu: update an existing search preset with the pane's current folded groups.
-query_group_update_preset = Update { $name }
+query_group_update_preset = Add to { $name }
 
 # A group's heading, grouped by a date.
 query_group_yesterday = Yesterday
@@ -770,7 +772,7 @@ query_preset_saved_already = This preset is already saved as { $name }
 query_preset_taken = this preset is already saved as { $name }
 
 # Sidebar menu item on a search preset: save the active pane's folded groups and parent-directory super-groups into this preset.
-query_preset_update_folds_menu = Update fold state from current pane
+query_preset_update_folds_menu = Add folded groups from current pane
 
 # A rating a search offers.
 query_rating_five = Five stars

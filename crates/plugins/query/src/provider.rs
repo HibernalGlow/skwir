@@ -593,76 +593,6 @@ pub struct Shared {
     counted: Counted,
 }
 
-/// Extract concrete `tag:`, `ai:`, and `manual:` include/exclude terms from a
-/// native `query:` criteria string so SQLite-cached inner archive pages can be
-/// surfaced in `query:` results without requiring the `pool:` protocol.
-fn extract_query_tag_filter(criteria: &str) -> Option<(Vec<String>, Vec<String>)> {
-    let mut tokens = Vec::new();
-    let mut cur = String::new();
-    let mut in_quotes = false;
-    let mut chars = criteria.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '\\' if in_quotes => {
-                if let Some(next) = chars.next() {
-                    cur.push(next);
-                }
-            }
-            '"' => in_quotes = !in_quotes,
-            c if c.is_whitespace() && !in_quotes => {
-                if !cur.is_empty() {
-                    tokens.push(std::mem::take(&mut cur));
-                }
-            }
-            '(' | ')' if !in_quotes => {
-                if !cur.is_empty() {
-                    tokens.push(std::mem::take(&mut cur));
-                }
-            }
-            _ => cur.push(c),
-        }
-    }
-    if !cur.is_empty() {
-        tokens.push(cur);
-    }
-
-    let mut include = Vec::new();
-    let mut exclude = Vec::new();
-    let mut negate_next = false;
-    for raw in tokens {
-        if raw.eq_ignore_ascii_case("NOT") {
-            negate_next = true;
-            continue;
-        }
-        if raw.eq_ignore_ascii_case("AND") || raw.eq_ignore_ascii_case("OR") {
-            negate_next = false;
-            continue;
-        }
-        let (negated, token) = if let Some(rest) = raw.strip_prefix('-') {
-            (true, rest)
-        } else {
-            (negate_next, raw.as_str())
-        };
-        negate_next = false;
-        let value = ["tag:", "ai:", "manual:"].iter().find_map(|prefix| {
-            (token.len() >= prefix.len() && token[..prefix.len()].eq_ignore_ascii_case(prefix))
-                .then(|| token[prefix.len()..].trim())
-        });
-        let Some(value) = value.filter(|v| !v.is_empty() && *v != "*") else {
-            continue;
-        };
-        let list = if negated { &mut exclude } else { &mut include };
-        if !list.iter().any(|existing: &String| existing.eq_ignore_ascii_case(value)) {
-            list.push(value.to_owned());
-        }
-    }
-    if include.is_empty() {
-        None
-    } else {
-        Some((include, exclude))
-    }
-}
-
 #[cfg(test)]
 struct Counted {
     rechecks: std::sync::atomic::AtomicUsize,
@@ -819,7 +749,6 @@ struct Results {
     matched: HashMap<EntryId, skwir_core::fields::Matched>,
     /// Inner-page archive matches discovered via `search-pool`'s SQLite
     /// `pool_archive_members` index for the current `query:` tag search.
-    archive_matches: skwir_core::hashing::Map<EntryId, (skwir_plugin_search_pool::ArchiveHit, u32)>,
     archive_matches_by_path: HashMap<PathBuf, (skwir_plugin_search_pool::ArchiveHit, u32)>,
     /// How many ranked paths plans' changes followed (`Results::rerank`).
     #[cfg(test)]
@@ -1041,7 +970,6 @@ impl Results {
         self.moving.remove(&id);
         self.scores.remove(&id);
         self.matched.remove(&id);
-        self.archive_matches.remove(&id);
         Some(path)
     }
 
@@ -1354,6 +1282,7 @@ impl Results {
         self.asking = None;
         self.scores.clear();
         self.matched.clear();
+        self.archive_matches_by_path.clear();
         // The rechecks to tell them were the old walk's, ended with it.
         self.moving.clear();
         for asked in self.asked.values_mut() {
@@ -2091,7 +2020,7 @@ impl QueryLocation {
             #[cfg(test)]
             counted: Counted::default(),
         });
-        Shared::start(&shared, &location, query);
+        Shared::start(&shared, &location, query, true);
         Arc::new(QueryLocation {
             location,
             shared,
@@ -2139,7 +2068,12 @@ impl Shared {
 
     /// Walk for `query`, and list again when its periods move on
     /// (`modified:today` at midnight).
-    fn start(this: &Arc<Self>, location: &Location, mut query: Query) {
+    fn start(
+        this: &Arc<Self>,
+        location: &Location,
+        mut query: Query,
+        allow_cached_complete: bool,
+    ) {
         // Re-parsing on refresh or Enter must inherit the same visibility as open.
         query.hidden = query.hidden_asked.unwrap_or(this.ctx.hidden_shown);
         let cancel = {
@@ -2162,11 +2096,31 @@ impl Shared {
             "query.walk",
             cancel.clone(),
             move || {
-                s.seed_cached(&query, &cancel);
+                if s.seed_cached(&query, &cancel, allow_cached_complete) {
+                    return;
+                }
                 let lane = skwir_core::scheduler::running_lane().unwrap_or(Lane::SHARED);
                 Shared::begin(&s, query, cancel, lane);
             },
         );
+    }
+
+    fn load_archive_matches(
+        &self,
+        root: &Path,
+        cancel: &CancelToken,
+    ) -> HashMap<PathBuf, (skwir_plugin_search_pool::ArchiveHit, u32)> {
+        let Some(app) = self.app.upgrade() else {
+            return HashMap::new();
+        };
+        let Some(filter) = self
+            .criteria
+            .as_deref()
+            .and_then(skwir_plugin_search_pool::query_hits::parse_query_tags)
+        else {
+            return HashMap::new();
+        };
+        skwir_plugin_search_pool::query_hits::discover(&app, root, &filter, cancel)
     }
 
     fn tracked_cache(&self) -> Option<(&crate::cache::ResultCache, &str)> {
@@ -2211,20 +2165,23 @@ impl Shared {
         });
     }
 
-    /// Seed a saved, preset or recent search, then arm ADR-166 in-place
-    /// refresh so the walk updates existing rows and removes stale ones.
-    fn seed_cached(&self, query: &Query, cancel: &CancelToken) {
+    /// Seed a saved, preset or recent search. When `allow_complete` is true
+    /// and a saved preset/search cache hit succeeds, display those results and
+    /// finish immediately without re-walking the filesystem; manual refresh
+    /// passes `allow_complete = false` to rescan and update the cache in place.
+    fn seed_cached(&self, query: &Query, cancel: &CancelToken, allow_complete: bool) -> bool {
         if query.ranking().is_some() || cancel.is_cancelled() {
-            return;
+            return false;
         }
         // A resumed listing already has newer rows. Avoid reading and
         // statting a whole persisted snapshot just to reject it below.
         if self.results.lock().again.is_some() {
-            return;
+            return false;
         }
         let saved = self
             .tracked_cache()
             .and_then(|(cache, criteria)| cache.get(criteria, &self.root));
+        let from_saved_cache = saved.is_some();
         let Some(cached_paths) = saved.or_else(|| {
             let (scope, hidden) = self.recent.as_ref()?;
             // Re-typing an identical query may reuse a completed batch. Only
@@ -2247,39 +2204,49 @@ impl Shared {
                     .collect(),
             )
         }) else {
-            return;
+            return false;
         };
         if cached_paths.is_empty() {
-            return;
+            return false;
         }
         let mut statter = Statter::default();
         let mut seeded = Vec::with_capacity(cached_paths.len());
         for path in cached_paths {
             if cancel.is_cancelled() {
-                return;
+                return false;
             }
             if let Some(entry) = statter.stat(&path) {
                 seeded.push((entry, path));
             }
         }
         if seeded.is_empty() {
-            return;
+            return false;
         }
         let _walk = self.walk.lock();
         if cancel.is_cancelled() {
-            return;
+            return false;
         }
         let mut results = self.results.lock();
         if !results.by_id.is_empty() || results.again.is_some() {
-            return;
+            return false;
         }
         let mut entries = Vec::with_capacity(seeded.len());
         for (entry, path) in seeded {
             results.insert(entry.id, path, false);
+            results.note(&entry);
             entries.push(entry);
+        }
+        if allow_complete && from_saved_cache {
+            results.walking = false;
+            self.tx.send(ListingEvent::RestsOn(None));
+            self.tx.send(ListingEvent::WalkedWithout(None));
+            self.tx.send(ListingEvent::Added(entries));
+            self.tx.send(ListingEvent::Complete);
+            return true;
         }
         results.again = Some(skwir_core::hashing::Set::default());
         self.tx.send(ListingEvent::Added(entries));
+        false
     }
 
     /// Opening the root can wait too. Start in its known lane; if its
@@ -2366,7 +2333,7 @@ impl Shared {
                 this.tx.send(ListingEvent::Removed(old));
             }
         }
-        Shared::start(this, location, query);
+        Shared::start(this, location, query, false);
     }
 
     /// Shown again after the pane kept it (ADR-166): searched again with
@@ -2388,11 +2355,16 @@ impl Shared {
             if results.host.defer() || results.walking || this.lifetime.is_cancelled() {
                 return;
             }
+            // Saved searches and presets stay on their cached snapshot until
+            // the user explicitly refreshes (F5 / `rewalk`).
+            if this.tracked_cache().is_some() && !results.by_id.is_empty() {
+                return;
+            }
             walk.cancel();
             *walk = this.lifetime.child();
             results.again = Some(skwir_core::hashing::Set::default());
         }
-        Shared::start(this, location, query);
+        Shared::start(this, location, query, false);
     }
 
     /// At `when`, walk again, unless this walk ended first (a refresh, the
@@ -3056,6 +3028,8 @@ impl Shared {
         let mut again = Vec::new();
         // What a search by meaning's ranking lets go of as its run ends.
         let mut let_go = BTreeMap::new();
+        let page_search = self.criteria.as_deref()
+            .and_then(skwir_plugin_search_pool::query_hits::parse_query_tags).is_some();
         {
             let _walk = self.walk.lock();
             if cancel.is_cancelled() {
@@ -3071,13 +3045,17 @@ impl Shared {
                             return None;
                         }
                         results.score(&mut entry, &path);
-                        if let Some((first, parts)) =
-                            results.archive_matches_by_path.get(&path).cloned()
-                        {
+                        let matched = results.archive_matches_by_path.get(&path).cloned();
+                        if let Some((ref first, parts)) = matched {
                             skwir_plugin_search_pool::mark_match(&mut entry, first.page_num, parts);
-                            results.archive_matches.insert(entry.id, (first, parts));
                         }
                         results.project(&mut entry, self.ctx.reads);
+                        if page_search && entry.metadata.is_filled() && skwir_plugin_search_pool::is_archive_path(&path) {
+                            // A provider sort may already have all outer metadata.
+                            // The visible slice still needs its page lookup.
+                            entry.metadata.set("search_pool.lookup", skwir_core::Value::Bool(true),
+                                skwir_core::entry::Provenance::Plugin { name: Arc::from(crate::ID) });
+                        }
                         results.insert(entry.id, path, entry.metadata.is_filled());
                         results.note(&entry);
                         // Told bare after a pane asked it read (a walk
@@ -3239,6 +3217,14 @@ impl Shared {
             let mut statter = Statter::default();
             consider(q, &q.root, (name, known), &batcher, &deferred, &mut statter);
         }
+        // Cached summaries annotate the first batch. Visible rows independently
+        // resolve the current archive stamp, even if discovery is disabled.
+        let archive_matches = self.load_archive_matches(&q.root, cancel);
+        {
+            let _walk = self.walk.lock();
+            if cancel.is_cancelled() { return; }
+            self.results.lock().archive_matches_by_path = archive_matches.clone();
+        }
         // What an index says may match, considered first; the walk skips it.
         let (hinted, answered) = {
             let hinted = self.hinted(q, &below, cancel, &batcher, &deferred);
@@ -3283,27 +3269,9 @@ impl Shared {
         // What a names index proves, considered instead of a walk; what it
         // does not cover walked (ADR-150, 5).
         let mut considered = hinted;
-        if let Some(app) = self.app.upgrade()
-            && let Some((include_tags, exclude_tags)) = self
-                .criteria
-                .as_deref()
-                .and_then(extract_query_tag_filter)
-            && let Some(matches) = skwir_plugin_search_pool::find_matching_archives(
-                &app,
-                Some(&q.root),
-                &include_tags,
-                &exclude_tags,
-            )
-            && !matches.is_empty()
-        {
+        if !archive_matches.is_empty() {
             let mut statter = Statter::default();
-            let mut by_path = HashMap::with_capacity(matches.len());
-            for (arch_path, hits) in matches {
-                let Some(first) = hits.first().cloned() else {
-                    continue;
-                };
-                let parts = u32::try_from(hits.len()).unwrap_or(u32::MAX);
-                by_path.insert(arch_path.clone(), (first.clone(), parts));
+            for (arch_path, (first, parts)) in archive_matches {
                 if considered.contains(&arch_path) {
                     continue;
                 }
@@ -3314,9 +3282,6 @@ impl Shared {
                     considered.insert(arch_path.clone());
                     batcher.push(entry, arch_path);
                 }
-            }
-            if !by_path.is_empty() {
-                self.results.lock().archive_matches_by_path = by_path;
             }
         }
         if let Some(Proven {
@@ -4525,6 +4490,26 @@ impl Shared {
         if read.found.is_empty() && read.gone.is_empty() && read.unread.is_empty() {
             return;
         }
+        let mut read = read;
+        // Archive I/O must never hold either lock. Discovery only adds extra
+        // candidates. Ordinary tag hits and saved rows need covers too.
+        if let Some(app) = self.app.upgrade()
+            && let Some(filter) = self.criteria.as_deref()
+                .and_then(skwir_plugin_search_pool::query_hits::parse_query_tags)
+        {
+            for (entry, _) in &mut read.found {
+                if cancel.is_cancelled() { return; }
+                if let Some(path) = asked.get(&entry.id)
+                    && let Some((first, count)) = skwir_plugin_search_pool::query_hits::first_hit_for(
+                        &app, path, &filter, cancel,
+                    )
+                {
+                    skwir_plugin_search_pool::attach_matched_cover(
+                        &app, entry, &first, count, cancel,
+                    );
+                }
+            }
+        }
         let _walk = self.walk.lock();
         // A refresh walks again: what this read is the old walk's.
         if cancel.is_cancelled() {
@@ -4546,18 +4531,11 @@ impl Shared {
                 if let Some(path) = asked.get(&entry.id) {
                     results.score(&mut entry, path);
                 }
-                if let Some((first, parts)) = results.archive_matches.get(&entry.id).cloned()
-                    && let Some(app) = self.app.upgrade()
-                {
-                    skwir_plugin_search_pool::attach_matched_cover(
-                        &app,
-                        &mut entry,
-                        &first,
-                        parts,
-                        cancel,
-                    );
+                if entry.metadata.value(skwir_core::entry::keys::MATCHED).is_some() {
+                    results.note(&entry);
+                } else {
+                    results.noted(&mut entry);
                 }
-                results.noted(&mut entry);
                 updated.push(entry);
             }
         }
@@ -4695,6 +4673,17 @@ mod tests {
         hints: Arc<skwir_core::hints::Hints>,
         fields: Arc<skwir_core::fields::Fields>,
     ) -> (Arc<QueryLocation>, Location) {
+        open_reading_app(root,expr,metadata,hints,fields,Weak::new())
+    }
+
+    fn open_reading_app(
+        root: &Path,
+        expr: &str,
+        metadata: Arc<skwir_core::metadata::MetadataProviders>,
+        hints: Arc<skwir_core::hints::Hints>,
+        fields: Arc<skwir_core::fields::Fields>,
+        app: Weak<App>,
+    ) -> (Arc<QueryLocation>, Location) {
         let location = crate::location_for(expr, Some(root));
         let ctx = OpenContext {
             scheduler: skwir_core::scheduler::Scheduler::new(2),
@@ -4720,7 +4709,7 @@ mod tests {
             rule,
             Typing::No,
             None,
-            Weak::new(),
+            app,
         );
         (open, location)
     }

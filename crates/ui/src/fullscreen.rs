@@ -17,7 +17,7 @@
 use crate::gpui_compat::*;
 use std::time::Duration;
 
-use gpui::{AnyElement, Context, FocusHandle, Pixels, Point, Task, Window, div, prelude::*};
+use gpui::{Animation, AnimationExt, AnyElement, Context, FocusHandle, Pixels, Point, Task, Window, div, prelude::*};
 
 use crate::{
     keymap,
@@ -632,6 +632,26 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
                 .child(content),
         )
         .children(bar);
+    if !fullscreen.controls_hidden
+        && let Some(label) = shell.preview.reader.session.as_ref()
+            .and_then(|session| session.info().labels.get(shell.preview.page.saturating_sub(1) as usize))
+            .filter(|label| label.starts_with("★ P."))
+    {
+        use crate::sizes::TextSizes;
+        let badge = div().absolute().bottom(gpui::px(18.)).left(gpui::px(18.))
+            .px(gpui::px(9.)).py(gpui::px(4.)).rounded_md()
+            .text_small().bg(theme.accent).text_color(theme.on_accent)
+            .child(label.clone());
+        canvas = if cx.reduce_motion() {
+            canvas.child(badge)
+        } else {
+            canvas.child(badge.with_animation(
+                ("matched-page", u64::from(shell.preview.page)),
+                Animation::new(Duration::from_millis(160)).with_easing(gpui::ease_out_quint()),
+                |badge, t| badge.opacity(t).bottom(gpui::px(10. + 8. * t)),
+            ))
+        };
+    }
     if let Some(focus) = shell.preview.peek_focus.as_ref() {
         canvas = canvas.track_focus(focus);
     }

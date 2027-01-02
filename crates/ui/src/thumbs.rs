@@ -3,6 +3,8 @@
 //! (`backdrop::Picture`), and keeps a byte-capped LRU that releases atlas
 //! textures on eviction.
 
+mod tilted;
+
 use std::sync::Arc;
 use std::time::SystemTime;
 

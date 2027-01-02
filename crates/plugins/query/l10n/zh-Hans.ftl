@@ -1343,7 +1343,7 @@ query_group_save_new_preset = 另存为新预设…
 query_group_save_preset_menu = 保存折叠状态到预设
 
 # draft
-query_group_update_preset = 更新“{ $name }”
+query_group_update_preset = 添加到{ $name }
 
 # draft
 query_no_preset_to_update = 未找到可更新的已保存预设
@@ -1361,7 +1361,7 @@ query_preset_default_set = 已将“{ $name }”设为默认搜索折叠预设
 query_preset_folds_updated = 已更新搜索预设“{ $name }”的折叠状态
 
 # draft
-query_preset_update_folds_menu = 用当前分组折叠更新此预设
+query_preset_update_folds_menu = 添加当前折叠组
 
 # draft
 query_save_new_preset_accept = 保存
@@ -1383,3 +1383,10 @@ query_update_preset = 更新搜索预设
 
 # draft
 query_update_preset_description = 用当前面板的分组与折叠状态（含上级目录大组）更新已有搜索预设
+query_edit_preset_menu = 编辑预设…
+query_edit_preset_title = 编辑搜索预设
+query_rename_preset_placeholder = 输入名称，留空则根据搜索条件命名
+query_rename_preset_title = 重命名搜索预设
+query_preset_saved = 已保存搜索预设{ $name }
+query_preset_saved_already = 相同条件已保存为{ $name }，可将折叠组添加到该预设
+query_add_pool_folds = 添加到增量预设{ $name }

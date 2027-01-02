@@ -112,6 +112,6 @@ impl QueryLocation {
         rows.walking = true;
         drop(rows);
         drop(walk);
-        Shared::start(shared, &self.location, query);
+        Shared::start(shared, &self.location, query, false);
     }
 }

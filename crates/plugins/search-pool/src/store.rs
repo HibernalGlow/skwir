@@ -16,6 +16,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 mod summary;
+mod query;
+mod folds;
 
 /// A saved incremental search preset.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -171,6 +173,11 @@ impl PoolStore {
                 updated_at INTEGER NOT NULL DEFAULT 0
             );
 
+            CREATE TABLE IF NOT EXISTS preset_folds (
+                preset_id TEXT PRIMARY KEY REFERENCES search_presets(preset_id) ON DELETE CASCADE,
+                rules TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS pool_items (
                 path TEXT PRIMARY KEY,
                 dir_path TEXT NOT NULL,
@@ -206,6 +213,15 @@ impl PoolStore {
                 size INTEGER NOT NULL DEFAULT 0,
                 page_count INTEGER NOT NULL DEFAULT 0,
                 scanned_at INTEGER NOT NULL DEFAULT 0
+            );
+
+            CREATE TABLE IF NOT EXISTS pool_query_matches (
+                archive_path TEXT NOT NULL REFERENCES pool_archive_watermarks(archive_path) ON DELETE CASCADE,
+                filter TEXT NOT NULL,
+                first_page TEXT NOT NULL,
+                pages TEXT NOT NULL,
+                total INTEGER NOT NULL,
+                PRIMARY KEY (archive_path, filter)
             );
 
             CREATE TABLE IF NOT EXISTS pool_archive_members (
@@ -469,6 +485,7 @@ impl PoolStore {
         let mut conn = self.conn.lock();
         let tx = conn.transaction()?;
         let arch_str = path_to_str(archive_path);
+        tx.execute("DELETE FROM pool_query_matches WHERE archive_path=?1", [&arch_str])?;
         let now = now_secs();
         tx.execute(
             "DELETE FROM pool_archive_members WHERE archive_path = ?1",
@@ -970,52 +987,13 @@ impl PoolStore {
         if include_tags.is_empty() {
             return Ok(Vec::new());
         }
-        let conn = self.conn.lock();
-        let mut stmt = conn.prepare(
-            "
-            SELECT archive_path, member_index, member_path, page_num, tags_json
-            FROM pool_archive_members
-            ORDER BY archive_path ASC, page_num ASC
-            ",
-        )?;
-        let mut by_archive: HashMap<PathBuf, Vec<ArchiveHit>> = HashMap::new();
-        let rows = stmt.query_map([], |r| {
-            let arch_str: String = r.get(0)?;
-            let idx: i64 = r.get(1)?;
-            let member_path: String = r.get(2)?;
-            let page: i64 = r.get(3)?;
-            let tags_json: String = r.get(4)?;
-            Ok((arch_str, idx, member_path, page, tags_json))
-        })?;
-        for row in rows {
-            let (arch_str, idx, member_path, page, tags_json) = row?;
-            let arch_path = PathBuf::from(arch_str);
-            if let Some(root) = root
-                && !arch_path.starts_with(root)
-            {
-                continue;
-            }
-            let tags: Vec<String> = serde_json::from_str(&tags_json).unwrap_or_default();
-            let has_tag = |wanted: &str| {
-                tags.iter()
-                    .any(|t| skwir_core::metadata::tag_within(t, wanted))
-            };
-            if include_tags.iter().all(|w| has_tag(w))
-                && !exclude_tags.iter().any(|b| has_tag(b))
-            {
-                by_archive
-                    .entry(arch_path.clone())
-                    .or_default()
-                    .push(ArchiveHit {
-                        archive_path: arch_path,
-                        member_index: u64::try_from(idx.max(0)).unwrap_or(0),
-                        member_path,
-                        page_num: u32::try_from(page.max(1)).unwrap_or(1),
-                    });
+        let mut out = Vec::new();
+        for path in self.indexed_paths(root)? {
+            let hits = self.query_hits(&path, include_tags, exclude_tags)?;
+            if !hits.is_empty() {
+                out.push((path,hits));
             }
         }
-        let mut out: Vec<(PathBuf, Vec<ArchiveHit>)> = by_archive.into_iter().collect();
-        out.sort_by(|a, b| a.0.cmp(&b.0));
         Ok(out)
     }
 

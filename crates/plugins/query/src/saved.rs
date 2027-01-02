@@ -16,38 +16,7 @@ use skwir_core::os_path::PathArg;
 use skwir_core::words;
 use skwir_core::words::{Name, Words};
 
-/// Portable grouping and fold configuration saved with a search or preset.
-#[derive(
-    Debug, Clone, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema, PartialEq, Eq,
-)]
-pub struct SavedFolds {
-    /// Grouping criterion to restore (e.g. `folder`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub group_by: Option<skwir_core::location::SortKey>,
-    /// Parent-directory super-groups ("buckets"): relative to the search root
-    /// with `/` separators when portable, or normalized absolute paths.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub folder_buckets: Vec<String>,
-    /// Folded parent-directory super-groups.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub folded_buckets: Vec<String>,
-    /// Folded individual folder groups.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub folded_folders: Vec<String>,
-    /// Folded non-folder group labels.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub folded_labels: Vec<String>,
-}
-
-impl SavedFolds {
-    pub fn is_empty(&self) -> bool {
-        self.group_by.is_none()
-            && self.folder_buckets.is_empty()
-            && self.folded_buckets.is_empty()
-            && self.folded_folders.is_empty()
-            && self.folded_labels.is_empty()
-    }
-}
+pub use skwir_plugin_search_pool::fold_edit::SavedFolds;
 
 /// One saved search or saved place, as stored under `query.saved`.
 #[derive(
@@ -223,6 +192,7 @@ pub enum Edit {
     },
     /// Update the saved grouping and fold configuration of an existing entry.
     UpdateFolds {
+        change: super::fold_edit::FoldEdit,
         key: Key,
         folds: SavedFolds,
     },
@@ -372,15 +342,17 @@ impl Edit {
                     to: key.expr.clone(),
                 })
             }
-            Edit::UpdateFolds { key, folds } => {
+            Edit::UpdateFolds { key, folds, change } => {
                 let Some(entry) = list.iter_mut().find(|s| s.key() == *key) else {
                     return Ok(None);
                 };
-                if entry.folds == *folds {
+                let next = change.apply(&entry.folds, folds)?;
+                if entry.folds == next {
                     return Ok(None);
                 }
-                let old = std::mem::replace(&mut entry.folds, folds.clone());
+                let old = std::mem::replace(&mut entry.folds, next);
                 Some(Edit::UpdateFolds {
+                    change: Default::default(),
                     key: key.clone(),
                     folds: old,
                 })

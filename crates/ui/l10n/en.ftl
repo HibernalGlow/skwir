@@ -553,6 +553,30 @@ address_panes_auto = Automatic: one above the other while the window is taller t
 # What a screen reader calls the address's trail of folders.
 address_path = Path
 
+address_pool_cache = Archive SQLite cache
+
+address_pool_cache_tip = Persist scanned archive image lists and directory watermarks in SQLite for faster query: tag searches
+
+address_pool_inner_pages = Discover untagged archive hits
+
+address_pool_inner_pages_tip = Include cached archives in query: tag searches even when the outer archive has no matching tag
+
+address_pool_matched_covers = Matched page covers
+
+address_pool_matched_covers_tip = Use the first matched inner page as a temporary archive cover during query: tag searches
+
+address_pool_matched_only = Send only matching pages to Reader
+
+address_pool_matched_only_tip = Open only matching pages when the archive contains search hits
+
+address_pool_pin_hits = Pin and highlight matched pages
+
+address_pool_pin_hits_tip = Show matching pages first in archive previews with their original page numbers
+
+address_pool_resume_prompt = Resume last opened file prompt
+
+address_pool_resume_prompt_tip = Offer jumping back to the last opened file when reopening a search preset or query
+
 # A button that shows or hides the preview panel.
 address_preview = Preview
 

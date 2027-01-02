@@ -56,6 +56,7 @@ pub const ID: &str = "light_reader";
 pub const VENIRE_MENU_OWNER: &str = "light_reader.venire";
 pub const CMD_OPEN_IN_VENIRE: &str = "venire.open";
 pub const CMD_COPY_MATCHED_PAGES: &str = "light_reader.copy_matched_pages";
+pub const CMD_MATCHED_HITS: &str = "light_reader.matched_hits";
 
 const ARCHIVE_READER_ID: &str = "light_reader.archive";
 const ARCHIVE_TREE_WAY_ID: &str = "light_reader.archive_tree";
@@ -70,13 +71,21 @@ pub fn active_matched_hits(
     archive_path: &Path,
     cancel: &CancelToken,
 ) -> Option<Vec<ArchiveHit>> {
-    if let Some(hits) = skwir_plugin_search_pool::active_archive_hits(app, archive_path) {
+    active_matched_hits_in_pane(app, None, archive_path, cancel)
+}
+
+/// Same as [`active_matched_hits`], scoped to `pane_id` when given.
+pub fn active_matched_hits_in_pane(
+    app: &App,
+    pane_id: Option<skwir_core::workspace::PaneId>,
+    archive_path: &Path,
+    cancel: &CancelToken,
+) -> Option<Vec<ArchiveHit>> {
+    if let Some(hits) = skwir_plugin_search_pool::archive_hits_in_pane(app, pane_id, archive_path) {
         return Some(hits);
     }
-    let filter = query_hits::active_query_tag_filter(app)?;
-    static SHARED_CACHE: std::sync::LazyLock<query_hits::QueryHitCache> =
-        std::sync::LazyLock::new(query_hits::QueryHitCache::default);
-    SHARED_CACHE.hits_for(app, archive_path, &filter, cancel)
+    let filter = query_hits::active_query_tag_filter_in(app, pane_id)?;
+    skwir_plugin_search_pool::query_hits::hits_for(app, archive_path, &filter, cancel)
 }
 
 /// Setting key & upstream defaults from `skwir-ui::settings` (kept as literals
@@ -123,6 +132,13 @@ const READABLE_IMAGE_EXTS: [&str; 13] = [
 struct OpenInVenireArgs {
     #[serde(default)]
     entries: Vec<EntryArg>,
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+struct MatchedHitsArgs {
+    path: skwir_core::os_path::PathArg,
+    #[serde(default)]
+    pane: Option<skwir_core::workspace::PaneId>,
 }
 
 /// The lightweight image reader & search-hit pinning plugin.
@@ -227,6 +243,33 @@ impl Plugin for LightReaderPlugin {
             },
         );
 
+        app.commands
+            .register::<MatchedHitsArgs, _>(
+                ID,
+                Topic::Find,
+                CMD_MATCHED_HITS,
+                Words::as_written("Get matched archive pages"),
+                Words::as_written(
+                    "Return ordered matched member paths inside an archive for the active pool: or native query: tag search",
+                ),
+                |args, app| {
+                    let cancel = CancelToken::new();
+                    let path = args.path.into_inner();
+                    let pages: Vec<String> =
+                        active_matched_hits_in_pane(app, args.pane, &path, &cancel)
+                            .unwrap_or_default()
+                            .into_iter()
+                            .map(|h| h.member_path)
+                            .collect();
+                    let first = pages.first().cloned();
+                    Ok(Outcome::Value(serde_json::json!({
+                        "pages": pages,
+                        "first": first,
+                    })))
+                },
+            )
+            .data();
+
         app.registry.menus.add(
             ID,
             MenuItem::new(
@@ -263,13 +306,11 @@ impl Plugin for LightReaderPlugin {
         );
 
         let probe_cache = Arc::new(ArchiveProbeCache::default());
-        let query_hit_cache = Arc::new(query_hits::QueryHitCache::default());
         app.previews.register(
             ID,
             Arc::new(ArchiveLightReader {
                 app: app.weak(),
                 probe_cache: Arc::clone(&probe_cache),
-                query_hit_cache,
             }),
         );
         app.previews
@@ -494,6 +535,14 @@ pub fn apply_hit_pinning(
     pages: Vec<archive::Member>,
     hits: Option<&[ArchiveHit]>,
 ) -> (Vec<archive::Member>, Vec<String>, Vec<Outline>) {
+    page_order(pages, hits, false)
+}
+
+fn page_order(
+    pages: Vec<archive::Member>,
+    hits: Option<&[ArchiveHit]>,
+    only: bool,
+) -> (Vec<archive::Member>, Vec<String>, Vec<Outline>) {
     let Some(hits) = hits.filter(|h| !h.is_empty()) else {
         return (pages, Vec::new(), Vec::new());
     };
@@ -524,7 +573,7 @@ pub fn apply_hit_pinning(
 
     let rest: Vec<(u32, archive::Member)> = numbered
         .into_iter()
-        .filter(|(_, m)| !pinned_indices.contains(&m.index))
+        .filter(|(_, m)| !only && !pinned_indices.contains(&m.index))
         .collect();
 
     let mut ordered_pages = Vec::with_capacity(pinned.len() + rest.len());
@@ -659,7 +708,6 @@ impl ArchiveProbeCache {
 struct ArchiveLightReader {
     app: Weak<App>,
     probe_cache: Arc<ArchiveProbeCache>,
-    query_hit_cache: Arc<query_hits::QueryHitCache>,
 }
 
 impl ArchiveLightReader {
@@ -669,7 +717,7 @@ impl ArchiveLightReader {
             return Some(hits);
         }
         let filter = query_hits::active_query_tag_filter(&app)?;
-        self.query_hit_cache.hits_for(&app, path, &filter, cancel)
+        skwir_plugin_search_pool::query_hits::hits_for(&app, path, &filter, cancel)
     }
 }
 
@@ -710,10 +758,13 @@ impl PreviewProvider for ArchiveLightReader {
             return Ok(None);
         }
 
-        let hits = archive_path
-            .as_deref()
+        let app = self.app.upgrade();
+        let setting = |key| app.as_ref().and_then(|a| a.settings.get::<bool>(key));
+        let pin = setting(skwir_plugin_search_pool::SETTING_PIN_HITS).unwrap_or(true);
+        let only = setting(skwir_plugin_search_pool::SETTING_MATCHED_ONLY).unwrap_or(false);
+        let hits = archive_path.as_deref().filter(|_| pin || only)
             .and_then(|p| self.active_hits(p, lifetime));
-        let (pages, labels, outlines) = apply_hit_pinning(pages, hits.as_deref());
+        let (pages, labels, outlines) = page_order(pages, hits.as_deref(), only);
         let count = u32::try_from(pages.len())?;
         let mut reader = ArchiveImageDocument {
             session,
@@ -1318,6 +1369,13 @@ mod tests {
             },
         ];
 
+        let (subset, labels, outlines) = page_order(pages.clone(), Some(&hits), true);
+        assert_eq!(subset.iter().map(|p| p.index).collect::<Vec<_>>(), [12, 13]);
+        assert_eq!(labels, ["★ P.3", "★ P.4"]);
+        assert_eq!(outlines.len(), 3);
+        let (plain, labels, _) = page_order(pages.clone(), None, false);
+        assert_eq!(plain[0].index, 10);
+        assert!(labels.is_empty());
         let (ordered, labels, outlines) = apply_hit_pinning(pages, Some(&hits));
         let names: Vec<&str> = ordered.iter().map(|m| m.name.as_str()).collect();
         assert_eq!(names, vec!["003.avif", "004.avif", "001.avif", "002.avif"]);

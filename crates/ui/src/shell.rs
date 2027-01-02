@@ -5872,8 +5872,7 @@ impl Shell {
     }
 
     /// Ask the host (or fallback) to open only the tag-matching inner pages
-    /// of `id` in an archive, triggered directly by clicking its badge or the
-    /// front matched cover without selecting the full archive first.
+    /// of `id` in an archive when its match badge is clicked.
     pub(crate) fn open_matched_entry(
         &mut self,
         id: skwir_core::EntryId,
@@ -5909,13 +5908,10 @@ impl Shell {
                 crate::embed::OpenEntryOutcome::PassThrough => {}
             }
         }
-        // Standalone Skwir fallback: open the entry normally so light-reader
-        // can jump to the active archive hits.
-        let _ = self.app.dispatch(&Invocation::with_args(
-            "open",
-            &serde_json::json!({ "location": location.to_string(), "pane": self.pane }),
-        ));
-        cx.notify();
+        // Standalone: keep the query active while the built-in preview reads
+        // its page order. Opening an archive as a folder loses that context.
+        self.select_ids(vec![id], "replace", window, cx);
+        self.open_peek(window, cx);
     }
 
     fn open_fallback(&mut self, window: &mut Window, cx: &mut Context<Self>) {

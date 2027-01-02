@@ -6,7 +6,10 @@
 //! local SQLite pool alongside directory and archive watermarks.
 
 mod archive_index;
+pub mod fold_edit;
+mod pool_folds;
 mod provider;
+pub mod query_hits;
 mod refresh;
 mod store;
 
@@ -25,6 +28,7 @@ use skwir_core::permissions::{Capabilities, Capability};
 use skwir_core::plugin::{Group, Plugin};
 use skwir_core::registry::{MenuItem, Opens, Place, groups};
 use skwir_core::scheduler::Priority;
+use skwir_core::settings::SettingSpec;
 use skwir_core::words;
 use skwir_core::words::Words;
 use skwir_core::workspace::PaneId;
@@ -40,6 +44,42 @@ pub use store::{
 
 pub const ID: &str = "search_pool";
 pub(crate) const RESUME_PROMPT_OWNER: &str = "search_pool.resume";
+
+pub const SETTING_ARCHIVE_CACHE: &str = "search_pool.archive_cache";
+pub const SETTING_INNER_PAGE_DISCOVERY: &str = "search_pool.inner_page_discovery";
+pub const SETTING_MATCHED_COVERS: &str = "search_pool.matched_covers";
+pub const SETTING_PIN_HITS: &str = "search_pool.pin_hits";
+pub const SETTING_MATCHED_ONLY: &str = "search_pool.matched_only";
+pub const SETTING_RESUME_PROMPT: &str = "search_pool.resume_prompt";
+
+const ALL_TOGGLE_KEYS: &[&str] = &[
+    SETTING_ARCHIVE_CACHE,
+    SETTING_INNER_PAGE_DISCOVERY,
+    SETTING_MATCHED_COVERS,
+    SETTING_PIN_HITS,
+    SETTING_MATCHED_ONLY,
+    SETTING_RESUME_PROMPT,
+];
+
+pub fn archive_cache_enabled(app: &App) -> bool {
+    app.settings.get::<bool>(SETTING_ARCHIVE_CACHE).unwrap_or(true)
+}
+
+pub fn inner_page_discovery_enabled(app: &App) -> bool {
+    app.settings
+        .get::<bool>(SETTING_INNER_PAGE_DISCOVERY)
+        .unwrap_or(true)
+}
+
+pub fn matched_covers_enabled(app: &App) -> bool {
+    app.settings
+        .get::<bool>(SETTING_MATCHED_COVERS)
+        .unwrap_or(true)
+}
+
+pub fn resume_prompt_enabled(app: &App) -> bool {
+    app.settings.get::<bool>(SETTING_RESUME_PROMPT).unwrap_or(true)
+}
 
 /// Process-local registry mapping each active `App` address to its `PoolStore`
 /// so sibling plugins (such as `skwir-plugin-light-reader`) can query active
@@ -63,9 +103,13 @@ fn unregister_active_store(app: &App) {
 /// search preset and `archive_path` has internal page hits for that preset,
 /// returns the ordered list of matched pages.
 pub fn active_archive_hits(app: &App, archive_path: &Path) -> Option<Vec<ArchiveHit>> {
+    archive_hits_in_pane(app, None, archive_path)
+}
+
+pub fn archive_hits_in_pane(app: &App, pane: Option<PaneId>, archive_path: &Path) -> Option<Vec<ArchiveHit>> {
     let preset_id = {
         let ws = app.workspace.read();
-        let loc = ws.active().location()?;
+        let loc = match pane { Some(id) => ws.pane(id)?, None => ws.active() }.location()?;
         preset_id_of(loc)?
     };
     let store = {
@@ -94,6 +138,9 @@ pub fn cached_archive_members(
     archive_path: &Path,
     cancel: &CancelToken,
 ) -> Option<Vec<ArchiveMember>> {
+    if !archive_cache_enabled(app) {
+        return None;
+    }
     let store = active_store(app)?;
     let meta = std::fs::metadata(archive_path).ok()?;
     if !meta.is_file() {
@@ -124,6 +171,9 @@ pub fn find_matching_archives(
     include_tags: &[String],
     exclude_tags: &[String],
 ) -> Option<Vec<(PathBuf, Vec<ArchiveHit>)>> {
+    if !inner_page_discovery_enabled(app) {
+        return None;
+    }
     let store = active_store(app)?;
     store
         .find_archives_matching_tags(root, include_tags, exclude_tags)
@@ -251,8 +301,16 @@ struct MatchedHitsArgs {
     pane: Option<PaneId>,
 }
 
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+struct ToggleSettingArgs {
+    key: String,
+}
+
+type FoldSnapshots = HashMap<String, (PathBuf, fold_edit::SavedFolds)>;
+
 #[derive(Clone)]
 struct Runtime {
+    fold_snapshots: Arc<Mutex<FoldSnapshots>>,
     store: Arc<PoolStore>,
     pools: Arc<provider::PoolLocations>,
     refreshing: Arc<Mutex<HashSet<String>>>,
@@ -264,6 +322,11 @@ impl Runtime {
         let Ok(summaries) = self.store.list_preset_summaries(4) else {
             return;
         };
+        let Ok(folds) = self.store.all_folds() else { return };
+        *self.fold_snapshots.lock() = summaries.iter().filter_map(|s| {
+            let id = &s.preset.preset_id;
+            Some((id.clone(), (s.preset.root_path.clone(), folds.get(id)?.clone())))
+        }).collect();
         let places = summaries.into_iter().map(|summary| {
             let id = summary.preset.preset_id.clone();
             let name = summary.preset.name.clone();
@@ -281,7 +344,7 @@ impl Runtime {
                     "field": "name",
                 }),
             );
-            let menu = vec![
+            let mut menu = vec![
                 MenuItem::new(
                     "place",
                     words!(search_pool_menu_refresh = "Refresh incrementally"),
@@ -314,7 +377,12 @@ impl Runtime {
                     Invocation::with_args("pool.delete", &serde_json::json!({ "preset_id": id })),
                 ),
             ];
+            let activate = folds.get(&id).map(|saved| {
+                fold_edit::menu(saved, &mut menu, Invocation::new("pool.edit_folds").with("preset_id", &id));
+                Invocation::new("pool.open_folded").with("preset_id", &id)
+            });
             Place {
+                activate,
                 menu,
                 forget: Some(Invocation::with_args(
                     "pool.delete",
@@ -618,11 +686,13 @@ impl Plugin for SearchPoolPlugin {
         let pools =
             provider::PoolLocations::new(Arc::clone(&store), app, lifetime.clone(), on_refresh);
         let runtime = Runtime {
+            fold_snapshots: Arc::default(),
             store: Arc::clone(&store),
             pools: Arc::clone(&pools),
             refreshing,
             lifetime: lifetime.clone(),
         };
+        pool_folds::register(app, runtime.clone());
         *rt_slot.lock() = Some(runtime.clone());
         *self.runtime.lock() = Some(runtime.clone());
 
@@ -940,6 +1010,10 @@ impl Plugin for SearchPoolPlugin {
                         "Show a quiet prompt to jump to the last opened file in the active search preset"
                 ),
                 move |a, app| {
+                    if !resume_prompt_enabled(app) {
+                        app.take_back_question(RESUME_PROMPT_OWNER);
+                        return Ok(Outcome::Done);
+                    }
                     let pane_id = app.pane_or_active(a.pane);
                     let active_target = {
                         let ws = app.workspace.read();
@@ -1225,6 +1299,105 @@ impl Plugin for SearchPoolPlugin {
                 .data();
         }
 
+        // Plugin settings (visible under Settings -> General -> Address bar).
+        app.settings.declare(
+            SettingSpec::toggle(
+                SETTING_ARCHIVE_CACHE,
+                words!(search_pool_setting_archive_cache = "Cache archive members in SQLite"),
+                words!(
+                    search_pool_setting_archive_cache_description =
+                        "Persist scanned archive image lists and directory watermarks in search_pools.sqlite for faster query: tag searches."
+                ),
+                true,
+            )
+            .page(skwir_core::settings::page::GENERAL)
+            .section(skwir_core::settings::section::ADDRESS),
+        );
+        app.settings.declare(
+            SettingSpec::toggle(
+                SETTING_INNER_PAGE_DISCOVERY,
+                words!(
+                    search_pool_setting_inner_page_discovery =
+                        "Discover untagged archives by inner pages"
+                ),
+                words!(
+                    search_pool_setting_inner_page_discovery_description =
+                        "Surface cached archives in query: tag searches even when the outer archive itself has no matching tag."
+                ),
+                true,
+            )
+            .page(skwir_core::settings::page::GENERAL)
+            .section(skwir_core::settings::section::ADDRESS),
+        );
+        app.settings.declare(
+            SettingSpec::toggle(
+                SETTING_MATCHED_COVERS,
+                words!(search_pool_setting_matched_covers = "Use matched page as archive cover"),
+                words!(
+                    search_pool_setting_matched_covers_description =
+                        "Extract a temporary thumbnail of the first matched page when an archive hits a query: tag search."
+                ),
+                true,
+            )
+            .page(skwir_core::settings::page::GENERAL)
+            .section(skwir_core::settings::section::ADDRESS),
+        );
+        for setting in [
+            SettingSpec::toggle(
+                SETTING_PIN_HITS,
+                words!(search_pool_pin_hits = "Pin and highlight matched pages"),
+                words!(search_pool_pin_hits_tip = "Show matching pages first in archive previews and mark their original page numbers with a star."),
+                true,
+            ),
+            SettingSpec::toggle(
+                SETTING_MATCHED_ONLY,
+                words!(search_pool_matched_only = "Send only matching pages to Reader"),
+                words!(search_pool_matched_only_tip = "When opening an archive with page matches, send only those pages to the reader."),
+                false,
+            ),
+        ] {
+            app.settings.declare(setting.page(skwir_core::settings::page::GENERAL)
+                .section(skwir_core::settings::section::ADDRESS));
+        }
+        app.settings.declare(
+            SettingSpec::toggle(
+                SETTING_RESUME_PROMPT,
+                words!(search_pool_setting_resume_prompt = "Offer to resume last opened file"),
+                words!(
+                    search_pool_setting_resume_prompt_description =
+                        "Show a quiet prompt to jump back to the last opened file when reopening a search preset or query."
+                ),
+                true,
+            )
+            .page(skwir_core::settings::page::GENERAL)
+            .section(skwir_core::settings::section::ADDRESS),
+        );
+        app.commands.register::<ToggleSettingArgs, _>(
+            ID,
+            Topic::Find,
+            "pool.toggle",
+            words!(search_pool_toggle_title = "Toggle search-pool feature"),
+            words!(
+                search_pool_toggle_description =
+                    "Toggle one of the incremental search pool feature switches"
+            ),
+            |a, app| {
+                if !ALL_TOGGLE_KEYS.contains(&a.key.as_str()) {
+                    return Err(anyhow::anyhow!(
+                        "unknown search_pool setting key: {}",
+                        a.key
+                    ));
+                }
+                let current = app.settings.get::<bool>(&a.key).unwrap_or(a.key != SETTING_MATCHED_ONLY);
+                app.settings.set(&a.key, toml::Value::Boolean(!current));
+                let _ = app.settings.save();
+                if a.key == SETTING_RESUME_PROMPT && current {
+                    app.take_back_question(RESUME_PROMPT_OWNER);
+                }
+                Ok(Outcome::Done)
+            },
+        );
+
         // Sidebar heading action (`sidebar:searches`) & folder context menu entry.
         let ask_new = Invocation::with_args(
             "ui.ask",
@@ -1469,6 +1642,20 @@ mod tests {
         let p = ws.pane(pane).unwrap();
         assert_eq!(p.sort.key, SortKey::Name);
         assert!(p.sort.ascending);
+    }
+
+    #[test]
+    fn matched_page_toggles_are_independent() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = App::new(AppConfig::ephemeral(tmp.path())).unwrap();
+        app.plugins.add(Arc::new(SearchPoolPlugin::default()), &app);
+        for (key, initial) in [(SETTING_MATCHED_COVERS,true),(SETTING_PIN_HITS,true),(SETTING_MATCHED_ONLY,false)] {
+            let toggle = Invocation::with_args("pool.toggle",&serde_json::json!({"key":key}));
+            app.dispatch(&toggle).unwrap();
+            assert_eq!(app.settings.get::<bool>(key),Some(!initial));
+            app.dispatch(&toggle).unwrap();
+            assert_eq!(app.settings.get::<bool>(key),Some(initial));
+        }
     }
 
     #[test]
