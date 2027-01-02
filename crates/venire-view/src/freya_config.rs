@@ -5,7 +5,8 @@
 //! standalone Skwir's native `settings.toml` as a read-only fallback base:
 //! - `settings.toml` (`~/.freya/projects/skwir/settings.toml`) — embedded-only read-write
 //! - `base_settings_path` (`Settings::default_path()`)         — standalone fallback (read-only)
-//! - `state.toml`    (`~/.freya/projects/skwir/state.toml`)    — embedded card tabs & layout
+//! - `state.toml`    (`~/.freya/projects/skwir/state.toml`)    — embedded-only state overrides
+//! - `base_state_path` (`Settings::default_state_path()`)      — standalone state fallback (read-only)
 //! - `data.toml`     (`Settings::default_data_path()`)         — shared user data (bookmarks, tags)
 //! - `cache_root`    (`Cache::default_root()`)                 — shared cache
 use std::fs;
@@ -20,6 +21,7 @@ pub struct SkwirConfigPaths {
     pub freya_settings: PathBuf,
     pub freya_state: PathBuf,
     pub shared_settings: PathBuf,
+    pub shared_state: Option<PathBuf>,
     pub shared_data: Option<PathBuf>,
     pub shared_cache: PathBuf,
 }
@@ -41,6 +43,7 @@ pub fn resolve_paths() -> SkwirConfigPaths {
     let freya_state = freya_dir.join("state.toml");
 
     let shared_settings = Settings::default_path();
+    let shared_state = Settings::default_state_path();
     let shared_data = Settings::default_data_path();
     let shared_cache = Cache::default_root();
 
@@ -49,6 +52,7 @@ pub fn resolve_paths() -> SkwirConfigPaths {
         freya_settings,
         freya_state,
         shared_settings,
+        shared_state,
         shared_data,
         shared_cache,
     }
@@ -68,6 +72,7 @@ pub fn embedded_app_config() -> AppConfig {
         data_path: paths.shared_data,
         state_path: Some(paths.freya_state),
         base_settings_path: Some(paths.shared_settings),
+        base_state_path: paths.shared_state,
         base_data_path: None,
         ..AppConfig::default()
     }
@@ -94,5 +99,6 @@ mod tests {
         let state = cfg.state_path.expect("state_path must be set");
         assert!(state.ends_with(PathBuf::from(".freya/projects/skwir/state.toml")));
         assert_ne!(Some(state), default.state_path);
+        assert_eq!(cfg.base_state_path, default.state_path);
     }
 }

@@ -314,6 +314,9 @@ pub struct AppConfig {
     /// Optional read-only base settings file (e.g. native Skwir config)
     /// consulted behind `settings_path` without ever writing to it.
     pub base_settings_path: Option<PathBuf>,
+    /// Optional read-only base state file consulted behind `state_path`
+    /// without ever writing to it.
+    pub base_state_path: Option<PathBuf>,
     /// Optional read-only base data file consulted behind `data_path`.
     pub base_data_path: Option<PathBuf>,
     /// Scheduler threads; 0 picks a default.
@@ -339,6 +342,7 @@ impl Default for AppConfig {
             state_path: Settings::default_state_path(),
             data_path: Settings::default_data_path(),
             base_settings_path: None,
+            base_state_path: None,
             base_data_path: None,
             workers: 0,
             stand_ins: true,
@@ -357,6 +361,7 @@ impl AppConfig {
             state_path: None,
             data_path: None,
             base_settings_path: None,
+            base_state_path: None,
             base_data_path: None,
             workers: 0,
             stand_ins: true,
@@ -675,6 +680,9 @@ impl App {
                 }
                 if config.base_settings_path.is_some() || config.base_data_path.is_some() {
                     settings = settings.with_base(config.base_settings_path, config.base_data_path);
+                }
+                if let Some(base_state) = config.base_state_path {
+                    settings = settings.with_base_state(base_state);
                 }
                 settings
             }

@@ -253,13 +253,16 @@ impl EmbeddedSkwirRoot {
         let app_for_open = Arc::clone(&skwir_app);
         let on_open_entry: skwir_ui::embed::OpenEntryCallback =
             Rc::new(move |location, kind, listing, _window, _cx| {
-                let modes_snapshot = modes_for_open.get();
+                let mut modes_snapshot = modes_for_open.get();
+                modes_snapshot.matched_pages_only = app_for_open.settings
+                    .get::<bool>(rossi_plugin::MATCHED_ONLY_KEY).unwrap_or(modes_snapshot.matched_pages_only);
                 let (mut outcome, mut events) =
                     rossi_plugin::handle_entry(location, kind, listing, modes_snapshot);
                 let explicit_matched = matches!(
                     kind,
                     skwir_ui::embed::OpenEntryKind::Custom(cmd)
                         if cmd == rossi_plugin::CMD_OPEN_MATCHED_IN_READER
+                            || cmd == "pool.open_matched"
                 );
                 let should_filter_matched = explicit_matched
                     || (modes_snapshot.matched_pages_only
@@ -295,9 +298,14 @@ impl EmbeddedSkwirRoot {
                         if let Some(pages) = matched.filter(|p| !p.is_empty()) {
                             for event in &mut events {
                                 if let rossi_plugin::RossiHostEvent::Open {
-                                    matched_pages, ..
+                                    initial_page_name,
+                                    matched_pages,
+                                    ..
                                 } = event
                                 {
+                                    if initial_page_name.is_none() {
+                                        *initial_page_name = pages.first().cloned();
+                                    }
                                     *matched_pages = Some(pages.clone());
                                 }
                             }

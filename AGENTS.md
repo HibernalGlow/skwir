@@ -18,6 +18,13 @@ upstream Skwir rules below (clippy.toml disallowed APIs, `sizes::TextSizes`,
 parity via `os_path::as_compared` and `location::escape`) so changes can be
 upstreamed cleanly without rework.
 
+### Feature addition order (binding)
+
+When adding a new feature to Skwir:
+1. Check upstream (`skwir-org/skwir` and existing `crates/`) first to verify whether it already exists or partially exists.
+2. If missing, prefer adding a plugin; editing core/UI source directly is acceptable when needed.
+3. Simultaneously open an issue on `skwir-org/skwir` describing the need, gap, and proposed design.
+
 Skwir is an experimental file manager in Rust with a GPU-accelerated UI
 (gpui): a small core, everything else a plugin, driven alike by people,
 scripts and AI agents. This file is the context every contributor, human

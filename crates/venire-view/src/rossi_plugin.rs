@@ -35,6 +35,7 @@ pub const CMD_TOGGLE_PENETRATION: &str = "rossi.toggle_penetration";
 pub const CMD_TOGGLE_NEW_TAB: &str = "rossi.toggle_open_folder_in_new_tab";
 pub const CMD_TOGGLE_ARCHIVE_MODE: &str = "rossi.toggle_archive_mode";
 pub const CMD_TOGGLE_SINGLE_CLICK: &str = "rossi.toggle_single_click";
+pub const MATCHED_ONLY_KEY: &str = "search_pool.matched_only";
 pub const CMD_TOGGLE_MATCHED_PAGES_ONLY: &str = "rossi.toggle_matched_pages_only";
 
 const ROSSI_ARCHIVES_WHEN: &str =
@@ -160,7 +161,11 @@ impl RossiModeController {
                 .write()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             let before = *guard;
+            guard.matched_pages_only = app.settings.get::<bool>(MATCHED_ONLY_KEY).unwrap_or(guard.matched_pages_only);
             guard.apply_json(obj);
+            if obj.get("matchedPagesOnly").and_then(JsonValue::as_bool).is_some() {
+                app.settings.set(MATCHED_ONLY_KEY, guard.matched_pages_only.into());
+            }
             if *guard == before {
                 return;
             }
@@ -180,6 +185,7 @@ impl RossiModeController {
                 .options
                 .write()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
+            guard.matched_pages_only = app.settings.get::<bool>(MATCHED_ONLY_KEY).unwrap_or(guard.matched_pages_only);
             match command {
                 CMD_TOGGLE_PENETRATION => {
                     guard.penetration_enabled = !guard.penetration_enabled;
@@ -203,6 +209,10 @@ impl RossiModeController {
             }
             *guard
         };
+        if command == CMD_TOGGLE_MATCHED_PAGES_ONLY {
+            app.settings.set(MATCHED_ONLY_KEY, next.matched_pages_only.into());
+            let _ = app.settings.save();
+        }
         if command == CMD_TOGGLE_SINGLE_CLICK {
             app.settings
                 .set(skwir_ui::settings::SINGLE_CLICK_KEY, next.single_click.into());
@@ -276,6 +286,7 @@ impl RossiHostEvent {
                 if let Some(pages) = matched_pages
                     && !pages.is_empty()
                 {
+                    payload["matchedOnly"] = JsonValue::Bool(true);
                     payload["matchedPages"] = JsonValue::Array(
                         pages.iter().cloned().map(JsonValue::String).collect(),
                     );
@@ -497,6 +508,7 @@ pub fn register(app: &Arc<SkwirApp>, modes: &Arc<RossiModeController>) {
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         guard.single_click = persisted_single_click;
+        guard.matched_pages_only = app.settings.get::<bool>(MATCHED_ONLY_KEY).unwrap_or(false);
     }
 
     sync_mode_menus(app, modes.get());
@@ -603,7 +615,9 @@ pub fn handle_entry(
                 (OpenEntryOutcome::PassThrough, events)
             }
         }
-        OpenEntryKind::Custom(cmd) if cmd == CMD_OPEN_MATCHED_IN_READER => {
+        OpenEntryKind::Custom(cmd)
+            if cmd == CMD_OPEN_MATCHED_IN_READER || cmd == "pool.open_matched" =>
+        {
             let nav_json = build_book_navigation_json(
                 listing.directory.as_deref(),
                 &listing.entries,
@@ -1015,6 +1029,7 @@ mod tests {
         assert_eq!(opts.archive_action, ArchiveAction::BrowseVirtual);
         assert!(opts.single_click);
         assert!(opts.matched_pages_only);
+        assert_eq!(app.settings.get::<bool>(MATCHED_ONLY_KEY), Some(true));
         assert_eq!(
             app.settings.get::<bool>(skwir_ui::settings::SINGLE_CLICK_KEY),
             Some(true)

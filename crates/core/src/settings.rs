@@ -3685,6 +3685,18 @@ impl Settings {
         self
     }
 
+    /// Attach a read-only base state file (e.g. standalone Skwir's native
+    /// `state.toml`) behind this overlay store. Values are read as fallbacks
+    /// only; writes never mutate the base file.
+    #[must_use]
+    pub fn with_base_state(self, state_path: impl Into<PathBuf>) -> Self {
+        let path = state_path.into();
+        if let Ok(table) = Self::on_disk(&path) {
+            Self::merge_into(&mut self.base_values.write(), table);
+        }
+        self
+    }
+
     #[must_use]
     pub fn with_data(mut self, path: impl Into<PathBuf>) -> Self {
         let path = path.into();
