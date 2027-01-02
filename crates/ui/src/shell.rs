@@ -29,6 +29,7 @@ use crate::keymap::{self, RunCommand};
 use crate::list::{ListState, Step};
 use crate::menu::MenuState;
 use crate::palette::PaletteState;
+use crate::panel_layout::Placement;
 use crate::preview::PreviewState;
 use crate::prompts::{ConfirmState, Confirmed, PromptKind, PromptState};
 use crate::renamebulk::BulkState;
@@ -636,13 +637,13 @@ pub struct Shell {
     /// What the Usage map's blocks say: the room, the files, their age
     /// or their kinds.
     pub usage_mode: crate::usage::Mode,
+    /// Whether each side panel is docked beside the files, or floats over
+    /// them (`panel_layout`).
     pub(crate) pins: crate::panel_layout::Pins,
-    /// A compact host limits floating panels without changing the session.
+    /// The sidebar put away, or opened over the files.
+    pub(crate) sidebar: crate::panel_layout::Sidebar,
+    /// Host layout hint kept for embedded hosts.
     pub(crate) compact_panels: bool,
-    /// Unpinned sidebar opened for this window only.
-    pub(crate) sidebar_requested: bool,
-    /// The saved preference for a docked sidebar.
-    pub sidebar_hidden: bool,
     /// How wide the sidebar was dragged (`Shell::sidebar_drawn_width`).
     pub sidebar_width: f32,
     /// The window's Folders pane (ADR-154): its UI once a folder first
@@ -801,6 +802,8 @@ pub struct Shell {
     /// (`sidebar_drawn_width`; 0 when it is not): drawn, its header holds
     /// the window's toggle and More (`corner_at`).
     pub(crate) sidebar_drawn: f32,
+    /// Whether it is docked this frame, not over the files.
+    pub(crate) sidebar_docked: bool,
     /// What skwir draws of the window's title bar this frame (ADR-138),
     /// read before anything is built: the rows that hold the window's
     /// tools hold its buttons too while they are in the top row.
@@ -955,8 +958,7 @@ pub struct Shell {
     pub sidebar_scroll: gpui::ScrollHandle,
     /// The sidebar's keyboard (F6): its focus and its cursor.
     pub sidebar_keys: crate::sidebar::Keys,
-    /// Focus handle for floating preview/properties panels so F6 can reach
-    /// properties-only panels and Escape can dismiss them.
+    /// Focus stop for a floating preview/inspector panel without its own focus handle.
     pub(crate) preview_panel_focus: gpui::FocusHandle,
     /// What the window's first frame is timed from, until it is logged.
     first_frame: Option<FirstFrame>,
@@ -1184,10 +1186,9 @@ impl Shell {
             swimlanes_zoom: crate::views::swimlanes::DEFAULT_SWIMLANES_ZOOM,
             levels: crate::usage::DEFAULT_LEVELS,
             usage_mode: crate::usage::Mode::default(),
-            sidebar_hidden: false,
             pins: crate::panel_layout::Pins::default(),
+            sidebar: crate::panel_layout::Sidebar::default(),
             compact_panels: false,
-            sidebar_requested: false,
             sidebar_width: sidebar::DEFAULT_WIDTH,
             folders: None,
             folders_given: None,
@@ -1255,6 +1256,7 @@ impl Shell {
             dismissed: None,
             held: None,
             sidebar_drawn: 0.,
+            sidebar_docked: false,
             title_bar: crate::title_bar::Frame::default(),
             window_press: crate::elements::window_drag::Press::default(),
             #[cfg(target_os = "macos")]
@@ -1433,8 +1435,7 @@ impl Shell {
         }
         self.usage_mode = session.usage_mode;
         self.pins = session.pins;
-        self.sidebar_hidden = session.sidebar_hidden;
-        self.sidebar_requested = false;
+        self.sidebar.hidden = session.sidebar_hidden;
         self.sidebar_sections = session.sidebar_sections;
         // The folders (ADR-155, 8): the roots chosen for a section; what
         // was open, opened again as a start allows, once the first frame is
@@ -1721,9 +1722,12 @@ impl Shell {
     /// Where the sidebar toggle and More are this frame (`address::corner`),
     /// Split, Properties and Preview in mirror: the sidebar's header while it is
     /// drawn, else the start of the row beside it, the tab strip while it
-    /// shows, else the first pane's (left, or top).
+    /// shows, else the first pane's (left, or top). Under a sidebar over the
+    /// files the row keeps their room, and nothing in it moves as the
+    /// sidebar comes and goes (`corner_covered`); a screen reader is told
+    /// of each button once, so while one listens the row has none.
     pub fn corner_at(&self) -> CornerAt {
-        if self.sidebar_drawn > 0. {
+        if self.sidebar_drawn > 0. && (self.sidebar_docked || self.a11y) {
             return CornerAt::Sidebar;
         }
         if self.strip_shown() {
@@ -1738,9 +1742,12 @@ impl Shell {
     /// More in mirror (`corner_at`): the panel's own bar while it is open at the
     /// right, else the right end of the tab strip while it shows, else the
     /// end of the row of the pane at the window's right (the top one when
-    /// the split is stacked).
+    /// the split is stacked). Under a panel over the files, as `corner_at`.
     pub fn toggles_at(&self) -> TogglesAt {
-        if self.preview.panel_open() && !self.layout.bottom() {
+        if self.preview.panel_open()
+            && !self.layout.bottom()
+            && (self.a11y || !self.toggles_covered())
+        {
             return TogglesAt::Preview;
         }
         if self.strip_shown() {
@@ -1752,6 +1759,17 @@ impl Shell {
             self.panes.last()
         };
         pane.map_or(TogglesAt::Strip, |p| TogglesAt::Pane(p.id))
+    }
+
+    /// Whether the row `corner_at` names is under the sidebar, whose header
+    /// has its buttons: it keeps their room, and draws none.
+    pub(crate) fn corner_covered(&self) -> bool {
+        self.sidebar_drawn > 0. && !self.sidebar_docked
+    }
+
+    /// The same of the row `toggles_at` names, and the panel at the right.
+    pub(crate) fn toggles_covered(&self) -> bool {
+        self.preview_floats() && !self.layout.bottom()
     }
 
     /// Whether the tabs are listed: two tabs or more, or one asked for
@@ -1772,9 +1790,10 @@ impl Shell {
 
     /// Whether the tab strip shows: the tabs are listed, and not by the
     /// sidebar drawn this frame. A sidebar put away, or a window too narrow
-    /// for it, gives them the strip back, so the tabs are always in sight.
+    /// for it, gives them the strip back, so the tabs are always in sight;
+    /// one over the files leaves them there.
     pub fn strip_shown(&self) -> bool {
-        self.tabs_listed() && !(self.sidebar_lists_tabs() && self.sidebar_drawn > 0.)
+        self.tabs_listed() && !(self.sidebar_lists_tabs() && self.sidebar_docked)
     }
 
     /// The UI of pane `id` where this window presents it: of the tab
@@ -3061,7 +3080,7 @@ impl Shell {
             .then(|| self.shown_focus())
             .flatten()
             .or_else(|| {
-                self.floating_preview_open(window)
+                self.preview_floats()
                     .then(|| self.preview_panel_focus.clone())
             });
         // The player pinned at the panel's foot, while it shows (issue #36).
@@ -4846,18 +4865,7 @@ impl Shell {
                 self.omnibox_begin(crate::omnibox::Begin::Path, None, window, cx);
             }
             "focus_pane" => {
-                if self.floating_sidebar_open(window)
-                    && self.sidebar_keys.focus.contains_focused(window, cx)
-                {
-                    self.dismiss_floating_sidebar(window, cx);
-                } else if self.floating_preview_open(window)
-                    && (self.preview_panel_focus.contains_focused(window, cx)
-                        || self
-                            .shown_focus()
-                            .is_some_and(|f| f.contains_focused(window, cx)))
-                {
-                    self.dismiss_preview_overlay(window, cx);
-                }
+                self.close_panel_left(window, cx);
                 window.focus(&self.ui().focus, cx);
             }
             "dismiss_floating_panel" => self.dismiss_floating_panel(window, cx),
@@ -6887,7 +6895,13 @@ impl Shell {
         if let Some(under) = &under {
             self.sync_unfolded(under, window, cx);
         }
-        let footer = status::render(self, under.as_ref(), cx);
+        // In what the preview over the files leaves in sight, at the right.
+        let covered = px(self.preview_covers(window));
+        let footer = div()
+            .flex_none()
+            .w_full()
+            .when(last, |d| crate::sides::Sides::pad_end(d, covered))
+            .child(status::render(self, under.as_ref(), cx));
         // The window's own, with its state: the last answer over the files
         // at their lower right, where the list shows sizes and dates rather
         // than names; above Activity while it is open there (its strip draws
@@ -7253,18 +7267,25 @@ impl Render for Shell {
         ) {
             crate::title_bar::put_lights(&self.lights_at, at, window);
         }
+        // The window's own width is known before layout, unlike an element's.
         let panels = self.panels(window);
-        let floating_side = panels.sidebar == crate::panel_layout::Placement::Floating;
         let sidebar_width = panels.sidebar_width;
         // Where the window's own tools go this frame (`corner_at`), read by
         // the sidebar, the strip and the panes' rows built below.
         self.sidebar_drawn = sidebar_width;
+        self.sidebar_docked = panels.sidebar == Placement::Docked;
+        if self.sidebar_docked {
+            self.sidebar.over = false;
+        }
         self.more_anchor = crate::elements::popover::PopoverAnchor::default();
-        let mut side =
-            (sidebar_width > 0.).then(|| sidebar::render(self, sidebar_width, window, cx));
-        let sidebar_over = side
-            .take_if(|_| floating_side)
-            .map(|el| self.floating_panel(el, panels::Edge::Start, &theme, window, cx));
+        let side = (sidebar_width > 0.).then(|| sidebar::render(self, sidebar_width, window, cx));
+        let (docked_side, floating_side) = match (panels.sidebar, side) {
+            (Placement::Floating, Some(el)) => (
+                None,
+                Some(self.floating_panel(el, panels::Edge::Start, &theme, window, cx)),
+            ),
+            (_, el) => (el, None),
+        };
         let strip = crate::tabs::render(self, cx);
         let pane_ids: Vec<PaneId> = self.panes.iter().map(|p| p.id).collect();
         let split = pane_ids.len() == 2;
@@ -7290,16 +7311,21 @@ impl Render for Shell {
         } else {
             panels.preview_limit
         };
-        let mut panel =
-            preview::render_panel(self, bottom, limit, self.dock_height_limit(window), cx);
-        let preview_over = panel.take_if(|_| panels.preview_floats).map(|el| {
-            let edge = if bottom {
-                panels::Edge::Bottom
-            } else {
-                panels::Edge::End
-            };
-            self.floating_panel(el, edge, &theme, window, cx)
-        });
+        let panel = preview::render_panel(self, bottom, limit, self.dock_height_limit(window), cx);
+        let (docked_panel, floating_panel) = match (!self.pins.preview, panel) {
+            (true, Some(el)) => {
+                let edge = if bottom {
+                    panels::Edge::Bottom
+                } else {
+                    panels::Edge::End
+                };
+                (
+                    None,
+                    Some(self.floating_panel(el, edge, &theme, window, cx)),
+                )
+            }
+            (_, el) => (el, None),
+        };
         let terminal = self.render_terminal(window, cx);
         // As cards, the terminal's edge is the gutter above it.
         let terminal_gutter = (theme.cards && terminal.is_some()).then(|| self.terminal_gutter(cx));
@@ -7309,8 +7335,8 @@ impl Render for Shell {
             .settings
             .clone()
             .map(gpui::IntoElement::into_any_element);
-        // The whole screen covers the window: what answers the user is
-        // said over it (else over the last pane's files, `render_pane`, or
+        // The preview covers the window, or some of the files: what answers
+        // the user is said over it (else over the last pane's files, `render_pane`, or
         // above Activity: `Shell::answer_at`).
         let toast_over =
             crate::toast::render_answer(self, crate::toast::AnswerAt::Screen, cx).map(|answer| {
@@ -7362,15 +7388,8 @@ impl Render for Shell {
                 if self.chooser.is_some() {
                     context.add("choosing");
                 }
-                if !self.modal_open()
-                    && self.toolbar_menu.is_none()
-                    && self.preview.menu.is_none()
-                    && !self.preview.peek
-                    && self.chooser.is_none()
-                    && !self.plans.making()
-                    && (self.floating_sidebar_open(window) || self.floating_preview_open(window))
-                {
-                    context.add("floating_panel");
+                if self.floating_panel_closes() {
+                    context.add("floats");
                 }
                 context
             })
@@ -7424,60 +7443,75 @@ impl Render for Shell {
             .text_color(theme.text)
             .children(above)
             .child(
-                self.framed(
-                    &theme,
-                    window,
-                    band,
-                    div()
-                        .flex()
-                        .flex_row()
-                        .flex_1()
-                        .min_h_0()
-                        .w_full()
-                        .relative()
-                        .children(side)
-                        // The panes and the preview: a row with the panel at the
-                        // right edge, a column with it at the bottom; the panes
-                        // among themselves, side by side or stacked.
-                        .child(
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .child(
+                        self.framed(
+                            &theme,
+                            window,
+                            band,
                             div()
                                 .flex()
+                                .flex_row()
                                 .flex_1()
-                                .min_w_0()
                                 .min_h_0()
-                                .when(bottom, gpui::Styled::flex_col)
-                                // The tabs over the panes they arrange, and the
-                                // terminal under them, whose top edge is dragged
-                                // within this column.
+                                .w_full()
+                                .children(docked_side)
+                                // The panes and the preview: a row with the panel at the
+                                // right edge, a column with it at the bottom; the panes
+                                // among themselves, side by side or stacked.
                                 .child(
                                     div()
                                         .flex()
-                                        .flex_col()
                                         .flex_1()
                                         .min_w_0()
                                         .min_h_0()
-                                        .on_drag_move(cx.listener(Self::on_terminal_height_drag))
-                                        .children(strip)
+                                        .when(bottom, gpui::Styled::flex_col)
+                                        // The tabs over the panes they arrange, and the
+                                        // terminal under them, whose top edge is dragged
+                                        // within this column.
                                         .child(
                                             div()
                                                 .flex()
+                                                .flex_col()
                                                 .flex_1()
                                                 .min_w_0()
                                                 .min_h_0()
-                                                .when(stacked, gpui::Styled::flex_col)
-                                                // The edge between split panes is
-                                                // dragged within these bounds.
-                                                .on_drag_move(cx.listener(Self::on_split_drag))
-                                                .children(columns),
+                                                .on_drag_move(
+                                                    cx.listener(Self::on_terminal_height_drag),
+                                                )
+                                                .children(strip)
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .flex_1()
+                                                        .min_w_0()
+                                                        .min_h_0()
+                                                        .when(stacked, gpui::Styled::flex_col)
+                                                        // The edge between split panes is
+                                                        // dragged within these bounds.
+                                                        .on_drag_move(
+                                                            cx.listener(Self::on_split_drag),
+                                                        )
+                                                        .children(columns),
+                                                )
+                                                .children(terminal_gutter)
+                                                .children(terminal),
                                         )
-                                        .children(terminal_gutter)
-                                        .children(terminal),
-                                )
-                                .children(panel),
-                        )
-                        .children(preview_over)
-                        .children(sidebar_over),
-                ),
+                                        .children(docked_panel),
+                                ),
+                        ),
+                    )
+                    // Over the window's areas alone: never over the title
+                    // bar above them, nor the bar of a dialog's answer
+                    // under them.
+                    .children(floating_panel)
+                    .children(floating_side),
             )
             .children(chooser_bar)
             .children(about)

@@ -578,6 +578,9 @@ address_palette = Paleta de comandos…
 address_palette_tip = Paleta de comandos
 
 # draft
+address_panel_pin = Encaixar o painel ao lado dos arquivos
+
+# draft
 address_panes_auto = Automático: um acima do outro quando a janela é mais alta do que larga, senão lado a lado
 
 # draft
@@ -606,6 +609,9 @@ address_preview = Pré-visualização
 
 # draft
 address_preview_auto = Automático: embaixo quando a janela é mais alta do que larga, senão à direita
+
+# draft
+address_preview_floats = Pré-visualização sobre os arquivos
 
 # draft
 address_properties = Propriedades
@@ -685,6 +691,12 @@ address_side_by_side = Lado a lado
 
 # draft
 address_sidebar = Barra lateral
+
+# draft
+address_sidebar_floats = Barra lateral sobre os arquivos
+
+# draft
+address_sidebar_pin = Encaixar a barra lateral ao lado dos arquivos
 
 # draft
 address_size = Tamanho
@@ -1322,6 +1334,12 @@ commands_dismiss = Cancelar
 
 # draft
 commands_dismiss_description = Responder não à pergunta feita
+
+# draft
+commands_dismiss_floating_panel = Fechar o painel sobre os arquivos
+
+# draft
+commands_dismiss_floating_panel_description = Fechar a barra lateral, ou então o painel da pré-visualização, quando está sobre os arquivos, e devolver o teclado ao painel ativo
 
 # draft
 commands_family_preview_page = Pré-visualização: virar a página
@@ -4419,6 +4437,9 @@ keymap_flag_file = em um arquivo
 
 # draft
 keymap_flag_filtered = filtrado por nome
+
+# draft
+keymap_flag_floats = enquanto um painel está aberto sobre os arquivos
 
 # draft
 keymap_flag_folder = em uma pasta

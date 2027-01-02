@@ -19,8 +19,6 @@
 //! where a place the user keeps is its owner's to arrange (`Role`). F6
 //! gives the sidebar the keyboard (`Keys`, `Shell::sidebar_key`).
 
-#[allow(unused_imports)]
-use crate::gpui_compat::*;
 use crate::sides::Sides;
 use crate::sizes::TextSizes;
 use crate::sizes::sized;
@@ -1316,7 +1314,7 @@ pub fn render(
         shell.ringed = None;
     }
     // The tabs, first, while the sidebar lists them (`ui.tabs_at`).
-    let tabs: Vec<TabId> = if shell.sidebar_lists_tabs() {
+    let tabs: Vec<TabId> = if shell.sidebar_lists_tabs() && shell.sidebar_docked {
         shell.sync_tab_labels();
         shell.tab_labels.labels.iter().map(|l| l.tab).collect()
     } else {
@@ -1515,8 +1513,7 @@ pub fn render(
     let mut last_group: Option<String> = None;
     let mut indices: HashMap<(String, String), usize> = HashMap::new();
     // A group's tags, drawn as their chips, wrapping together.
-    let mut pills: Vec<(Option<&'static str>, Item, AnyElement)> = Vec::new();
-    let mut last_pill_suggested: Option<bool> = None;
+    let mut pills: Vec<AnyElement> = Vec::new();
     // As they read among each other (ADR-175).
     let raw_tags: Vec<&str> = places
         .iter()
@@ -1536,8 +1533,7 @@ pub fn render(
         let name = place.tag.as_ref().and_then(|_| chips.next());
         let folded = sections.folded.contains(&place.group);
         if last_group.as_deref() != Some(place.group.as_str()) {
-            column = wrap_pills(column, &mut pills, &mut children, &mut drawn, &theme);
-            last_pill_suggested = None;
+            column = wrap_pills(column, &mut pills, &mut children);
             if section_left && sections.rank(crate::unfold::SECTION) < sections.rank(&place.group) {
                 section_left = false;
                 let (heading, body) = folders_section(
@@ -1590,21 +1586,11 @@ pub fn render(
         let named = place.location.to_string();
         let is_current = (named == current || current_kept.as_ref() == Some(&named))
             && (place.is_its_location() || place.filter() == filter.as_deref());
-        let color = place
-            .color
-            .as_deref()
-            .and_then(|c| {
-                skwir_core::metadata::TAG_COLORS
-                    .iter()
-                    .position(|x| *x == c)
-            })
-            .map(|c| {
-                if skwir_core::tag_categories::is_active() {
-                    place.tag.as_deref().map_or(c, |t| shell.tag_colors.of(t))
-                } else {
-                    c
-                }
-            });
+        let color = place.color.as_deref().and_then(|c| {
+            skwir_core::metadata::TAG_COLORS
+                .iter()
+                .position(|x| *x == c)
+        });
         // Its position among the places it moves among, if it moves.
         let index = moves.as_ref().map(|moves| {
             let index = indices.entry(mover(&place.group, moves)).or_default();
@@ -1628,10 +1614,6 @@ pub fn render(
             .and_then(|moves| orders.get(&mover(&place.group, moves)))
             .unwrap_or(&no_order);
         if let Some(color) = color {
-            if last_pill_suggested == Some(false) && place.suggested {
-                column = wrap_pills(column, &mut pills, &mut children, &mut drawn, &theme);
-            }
-            last_pill_suggested = Some(place.suggested);
             let mut pill = pill(i, (place, name), color, is_current, at_cursor, cx)
                 .role(gpui::Role::TreeItem)
                 .when(a11y, |d| {
@@ -1654,15 +1636,11 @@ pub fn render(
                 pill = movable_pill(pill, said.clone(), drag, order, cx);
             }
             // In the line of pills that is the column's next child.
-            let category = place
-                .tag
-                .as_deref()
-                .and_then(skwir_core::tag_categories::category);
-            pills.push((category, item, pill.into_any_element()));
+            drawn.push((item, children));
+            pills.push(pill.into_any_element());
             continue;
         }
-        column = wrap_pills(column, &mut pills, &mut children, &mut drawn, &theme);
-        last_pill_suggested = None;
+        column = wrap_pills(column, &mut pills, &mut children);
         // Present but not mounted: clicking mounts it (or asks to unlock it).
         let open = open_invocation(place);
         let waiting = place.unavailable.is_some();
@@ -1816,7 +1794,7 @@ pub fn render(
                     this.sidebar_keys.cursor = Some(item.clone());
                     // A second click while it unlocks would ask again.
                     if !busy {
-                        this.dismiss_sidebar_overlay(cx);
+                        this.close_floating_sidebar(cx);
                         let run = clicked(&clicks, &open, ev.modifiers(), this.pane);
                         this.run(&run.name, run.args, window, cx);
                     }
@@ -1945,7 +1923,7 @@ pub fn render(
             children += 1;
         }
     }
-    column = wrap_pills(column, &mut pills, &mut children, &mut drawn, &theme);
+    column = wrap_pills(column, &mut pills, &mut children);
     if section_left {
         let (heading, body) = folders_section(
             shell,
@@ -2212,96 +2190,25 @@ fn group_header(
 /// The pills gathered so far, as one line that wraps, left-aligned (a
 /// justified line would stretch the gaps of its last pills apart).
 fn wrap_pills(
-    mut column: gpui::Stateful<gpui::Div>,
-    pills: &mut Vec<(Option<&'static str>, Item, AnyElement)>,
+    column: gpui::Stateful<gpui::Div>,
+    pills: &mut Vec<AnyElement>,
     children: &mut usize,
-    drawn: &mut Vec<(Item, usize)>,
-    theme: &Theme,
 ) -> gpui::Stateful<gpui::Div> {
     if pills.is_empty() {
         return column;
     }
-    let grouped =
-        skwir_core::tag_categories::is_active() && pills.iter().any(|(cat, _, _)| cat.is_some());
-    if !grouped {
-        let mut els = Vec::with_capacity(pills.len());
-        for (_, item, el) in pills.drain(..) {
-            drawn.push((item, *children));
-            els.push(el);
-        }
-        *children += 1;
-        return column.child(
-            div()
-                .flex_none()
-                .mx_1()
-                .px_1()
-                .py_1()
-                .flex()
-                .flex_wrap()
-                .gap(sized(4.))
-                .children(els),
-        );
-    }
-
-    let mut groups: Vec<(Option<&'static str>, Vec<(Item, AnyElement)>)> = Vec::new();
-    for (cat, item, el) in pills.drain(..) {
-        if let Some((_, bucket)) = groups.iter_mut().find(|(c, _)| *c == cat) {
-            bucket.push((item, el));
-        } else {
-            groups.push((cat, vec![(item, el)]));
-        }
-    }
-    groups.sort_by(|(a, _), (b, _)| {
-        let ra = a.map_or(usize::MAX, skwir_core::tag_categories::category_rank);
-        let rb = b.map_or(usize::MAX, skwir_core::tag_categories::category_rank);
-        ra.cmp(&rb).then_with(|| a.cmp(b))
-    });
-
-    for (cat, bucket) in groups {
-        let (dot_color, heading) = match cat {
-            Some(c) => (
-                theme.tag(skwir_core::tag_categories::category_color_index(c)),
-                skwir_core::tag_categories::display_name(c),
-            ),
-            None => (
-                theme.text_muted,
-                skwir_core::tag_categories::uncategorized_name(),
-            ),
-        };
-        *children += 1;
-        column = column.child(
-            div()
-                .flex_none()
-                .mx_1()
-                .px_1()
-                .pt(sized(4.))
-                .flex()
-                .items_center()
-                .gap(sized(5.))
-                .text_small()
-                .text_color(theme.text_muted)
-                .child(div().size(px(6.)).rounded_full().bg(dot_color).flex_none())
-                .child(heading),
-        );
-        let mut els = Vec::with_capacity(bucket.len());
-        for (item, el) in bucket {
-            drawn.push((item, *children));
-            els.push(el);
-        }
-        *children += 1;
-        column = column.child(
-            div()
-                .flex_none()
-                .mx_1()
-                .px_1()
-                .py_1()
-                .flex()
-                .flex_wrap()
-                .gap(sized(4.))
-                .children(els),
-        );
-    }
-    column
+    *children += 1;
+    column.child(
+        div()
+            .flex_none()
+            .mx_1()
+            .px_1()
+            .py_1()
+            .flex()
+            .flex_wrap()
+            .gap(sized(4.))
+            .children(pills.drain(..)),
+    )
 }
 
 /// What a place's row is known by from one frame to the next: the place it
@@ -2379,15 +2286,10 @@ fn pill(
         .border_1()
         .border_color(if is_current || at_cursor {
             theme.accent
-        } else if !place.suggested {
-            tone.opacity(0.45)
         } else {
             gpui::transparent_black()
         })
         .when(is_current, |d| d.bg(theme.tag_shown(color)))
-        .when(!place.suggested, |d| {
-            d.font_weight(gpui::FontWeight::MEDIUM)
-        })
         .text_color(if place.suggested && !is_current {
             theme.text_muted
         } else {
@@ -2400,7 +2302,7 @@ fn pill(
             let item = Item::of(place);
             move |this, ev: &gpui::ClickEvent, window, cx| {
                 this.sidebar_keys.cursor = Some(item.clone());
-                this.dismiss_sidebar_overlay(cx);
+                this.close_floating_sidebar(cx);
                 let run = clicked(&clicks, &open, ev.modifiers(), this.pane);
                 this.run(&run.name, run.args, window, cx);
             }
@@ -2587,11 +2489,12 @@ fn gap(
 }
 
 impl Shell {
-    /// A temporary sidebar can be open even with the docked one put away.
+    /// Whether the sidebar is shown, docked or floating.
     pub fn sidebar_shown(&self, window: &gpui::Window) -> bool {
         self.panels(window).sidebar != Placement::Hidden
     }
 
+    /// How wide the sidebar is drawn, docked or floating, or 0 when hidden.
     pub fn sidebar_drawn_width(&self, window: &gpui::Window) -> f32 {
         self.panels(window).sidebar_width
     }
@@ -2615,26 +2518,10 @@ impl Shell {
         cx.notify();
     }
 
-    /// F9 remembers visibility only for a pinned sidebar.
-    pub fn toggle_sidebar(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {
-        let shown = self.sidebar_shown(window);
-        if self.pins.sidebar {
-            self.sidebar_hidden = shown;
-            self.remember_session();
-        } else {
-            self.sidebar_requested = !shown;
-            if !shown {
-                self.sidebar_keys.arrive();
-                window.focus(&self.sidebar_keys.focus, cx);
-            }
-        }
-        if shown {
-            self.ringed = None;
-            if self.sidebar_keys.focus.contains_focused(window, cx) {
-                window.focus(&self.ui().focus, cx);
-            }
-        }
-        cx.notify();
+    /// `ui.toggle_sidebar` (F9): put the sidebar away, or bring it back:
+    /// over the files where the window is too narrow for it beside them.
+    pub fn toggle_sidebar(&mut self, window: &gpui::Window, cx: &mut Context<Self>) {
+        self.show_sidebar(!self.sidebar_shown(window), window, cx);
     }
 
     /// The groups that have places, put away or not.
@@ -2876,16 +2763,13 @@ impl Shell {
     /// instead (`Shell::focus_next_part`).
     pub fn focus_sidebar(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {
         if self.sidebar_keys.focus.is_focused(window) {
-            self.dismiss_sidebar_overlay(cx);
+            self.close_floating_sidebar(cx);
             window.focus(&self.ui().focus, cx);
             cx.notify();
             return;
         }
         if !self.sidebar_shown(window) {
-            self.toggle_sidebar(window, cx);
-            if self.sidebar_requested {
-                return;
-            }
+            self.show_sidebar(true, window, cx);
         }
         self.sidebar_keys.arrive();
         window.focus(&self.sidebar_keys.focus, cx);
@@ -2964,12 +2848,12 @@ impl Shell {
                 self.sidebar_section(&serde_json::json!({ "group": group }), cx);
             }
             ("open", Some(Item::Tab(tab))) => {
-                self.dismiss_sidebar_overlay(cx);
+                self.close_floating_sidebar(cx);
                 window.focus(&self.ui().focus, cx);
                 self.run("tab.select", serde_json::json!({ "tab": tab }), window, cx);
             }
             ("open", Some(Item::NewTab)) => {
-                self.dismiss_sidebar_overlay(cx);
+                self.close_floating_sidebar(cx);
                 window.focus(&self.ui().focus, cx);
                 self.run("tab.new", serde_json::json!({}), window, cx);
             }
@@ -2985,7 +2869,7 @@ impl Shell {
                     open_in_tab(&arranged.place)
                 } else {
                     // Where it opens is where the keys go next.
-                    self.dismiss_sidebar_overlay(cx);
+                    self.close_floating_sidebar(cx);
                     window.focus(&self.ui().focus, cx);
                     open_invocation(&arranged.place)
                 };

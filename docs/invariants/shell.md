@@ -20,13 +20,34 @@ Views are in [views.md](views.md); what locations decide, in
   shows its words now (`toolbar::ShownTip`, by window and button id).
 - Responsive rows pick a variant by intrinsic measurement in prepaint
   (`elements/adaptive.rs`, `AdaptiveRow`); no pixel breakpoints.
-- **Floating and pinned panels** (`panel_layout.rs`, `shell/panels.rs`):
-  unpinned panels, and pinned panels in a window too narrow to keep
-  compact file space beside them, float as siblings of the file area
-  computed in the same `render` pass from the window width (single-frame
-  transition, below menus and dialogs). A floating panel joins `F6`'s
-  focus round while open and closes on `Escape` without overwriting the
-  pinned preference when auto-floated.
+- **Panels over the files** (`panel_layout.rs`, `shell/panels.rs`, issue
+  #87). The sidebar and the panel of the preview and Properties are each
+  docked beside the files, as they are by default, or float over them, as
+  More says (`Pins`, a window's own). Nothing floats by itself: a window
+  too narrow for the sidebar hides it, and F9 opens it over the files
+  there; the docked preview narrows, as `panel_layout::preview_max` has it.
+  - Where each is is worked out in `render` from the window's width alone,
+    in the frame that draws the rest. One that floats takes no room of the
+    files nor of the other panel, and leaves some of the files in sight.
+  - Nothing under it moves as it comes and goes: the row under it keeps
+    the room of the buttons its bar took (`corner_covered`,
+    `toggles_covered`), and the tabs stay in the strip.
+  - They are over the window's areas alone (`Shell::render`), never over
+    the title bar Skwir draws. What the window says stays in sight: the
+    last pane's footer ends where the preview begins (`preview_covers`),
+    or is under it at the bottom, with the terminal (`preview_foot`),
+    and an answer is said over the preview (`AnswerAt::Screen`).
+  - The sidebar over the files is open until it is used: a place opened, a
+    press on the files (at its release, so that files can be dragged to
+    it), Escape or F9 closes it. The preview stays open as the files are
+    walked, until Escape from it or its own switch.
+  - What is kept is whether each is docked, and a docked sidebar put away
+    with F9 (`Sidebar::hidden`): opening or closing one over the files
+    never changes that, and a window opens again with none open.
+  - It is a part of the window like the docked one: F6 goes to it, and a
+    preview that takes no keys still holds the keyboard there.
+  - A button to dock it again is on its bar while the user keeps it
+    floating; docked, no bar has a button more.
 - Text cut to fit (`truncate`, `text_ellipsis_middle`, a clamp) is drawn
   through `elements/clip.rs`: while cut, its tooltip shows it whole,
   before its container's tooltip (`clipped_with`). Whether it was cut is
@@ -416,7 +437,7 @@ draws none, Compact; below).
   the margin skwir's frame leaves (`title_bar::body`), never
   `viewport_size`.
 
-- **Sidebar header** (`address::sidebar_header`): the sidebar toggle, pin and
+- **Sidebar header** (`address::sidebar_header`): the sidebar toggle and
   More (everything without a button). Without a sidebar they start the
   row its header would share: the tab strip while it shows, else the
   first pane's row. One rule decides (`Shell::corner_at`). More hangs
@@ -434,8 +455,8 @@ draws none, Compact; below).
   more, or one with `ui.single_tab`) and not by the sidebar drawn this
   frame (`Shell::strip_shown`). With `ui.tabs_at` = sidebar, the tabs
   are the sidebar's first group and the panes' rows are the window's
-  top. A closed sidebar gives the strip back, including in a narrow
-  window until the floating sidebar is requested.
+  top; a sidebar put away or a window too narrow for it gives the strip
+  back, so the tabs are always in sight.
 - **Pane row** (`render_address`): Back, Forward, and Up where the user
   asked for it; the address (trail or edited text), ending with Search,
   the keep-in-sidebar button and then one button per other way to see the
@@ -2892,20 +2913,8 @@ listing them on a worker (`choose.rs`; `option` adds a flag such as
   The same at the bottom (`preview::max_height`). The pinned player's dock
   is bounded by the panel (`Shell::dock_height_limit`); until the edge is
   dragged, the default height adds the dock's.
-- `panel_layout::Panels` gives each edge its place before rendering. The
-  sidebar and shared inspector start unpinned. Either pin reserves space
-  while that panel is shown. Where even one small tile per pane and
-  the panel minima do not fit, overlay the inspector, then navigation,
-  leaving the pins and width preferences intact. Each panel has one
-  instance and keeps its resize handle. Choosing a place dismisses
-  transient navigation. Pressing the files dismisses a transient inspector.
-- `ui.layout` accepts `sidebar_pinned` and `preview_pinned` independently.
-  Pinning Automatic remembers the visible edge. The inspector's bar on
-  the side or its header at the bottom offers the other edge and the pin.
-  With no header at the bottom, the switches hold both actions. More still
-  offers Automatic. Neither moving nor pinning changes the two switches.
-  Only pinned panels reopen with the session. Embedded shells restore the
-  pins, position, sizes and view zooms without taking host window placement.
+- The sidebar's width is bounded likewise (`sidebar::max_width`), and the
+  sidebar hides below a window width computed in `Shell::render`.
 - The split edge stores a share, not pixels (the panes' flex grow); the
   drag reads the container bounds from `DragMoveEvent`. Brought near the
   middle, the edge goes there (`edge::share`'s magnet), so the panes are

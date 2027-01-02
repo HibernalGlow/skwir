@@ -747,6 +747,7 @@ fn row(
             .items_center()
             .gap(sized(2.))
             .px(sized(6.))
+            .when(shell.toggles_covered(), gpui::Styled::invisible)
             .children(switches)
             .children(buttons)
     });
@@ -762,6 +763,7 @@ fn row(
             .items_center()
             .gap(sized(2.))
             .px(sized(6.))
+            .when(shell.corner_covered(), gpui::Styled::invisible)
             .children(buttons)
             .child(toggle)
             .child(more)

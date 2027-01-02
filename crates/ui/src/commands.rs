@@ -122,15 +122,6 @@ mod args {
         dir: Option<String>,
     }
 
-    #[derive(Deserialize, JsonSchema)]
-    pub(super) struct ViewZoom {
-        #[serde(default)]
-        dir: Option<String>,
-        /// A registered grid picture size in pixels. Other views ignore presets.
-        #[serde(default)]
-        size: Option<u32>,
-    }
-
     /// A part of the window's text size (ADR-117): `interface`, `files`,
     /// `reading` or `code` (`files` when absent), and which way (`reset`
     /// when absent).
@@ -159,30 +150,6 @@ mod args {
     #[derive(Deserialize, JsonSchema)]
     pub(super) struct UsageMode {
         mode: crate::usage::Mode,
-    }
-
-    /// Card layout for the Swimlanes view (`compact` or `gallery`); toggles when absent.
-    #[derive(Deserialize, JsonSchema)]
-    pub(super) struct SwimlanesCardStyle {
-        #[serde(default)]
-        style: Option<crate::views::swimlanes::SwimlanesCardStyle>,
-    }
-
-    #[derive(Deserialize, JsonSchema)]
-    #[serde(rename_all = "lowercase")]
-    pub(super) enum SwimlanesMergeStep {
-        Up,
-        Down,
-        Reset,
-    }
-
-    /// Upward folder merge level for Swimlanes (`up`, `down`, `reset`, or explicit `level`).
-    #[derive(Deserialize, JsonSchema)]
-    pub(super) struct SwimlanesFolderMerge {
-        #[serde(default)]
-        dir: Option<SwimlanesMergeStep>,
-        #[serde(default)]
-        level: Option<u32>,
     }
 
     /// A text to start from.
@@ -488,12 +455,6 @@ mod args {
 
     #[derive(Deserialize, JsonSchema)]
     pub(super) struct Layout {
-        /// Keep navigation beside the files, or open it over them.
-        #[serde(default)]
-        sidebar_pinned: Option<bool>,
-        /// Keep the shared inspector beside or below the files.
-        #[serde(default)]
-        preview_pinned: Option<bool>,
         /// Where split panes go: `auto`, `row` or `column`.
         #[serde(default)]
         panes: Option<String>,
@@ -503,6 +464,14 @@ mod args {
         /// Where a file of an archive is previewed: `auto`, `right` or `bottom`.
         #[serde(default)]
         member: Option<String>,
+        /// Whether the sidebar is docked beside the files; `false` floats it
+        /// over them.
+        #[serde(default)]
+        sidebar_pinned: Option<bool>,
+        /// Whether the panel of the preview and the properties is docked
+        /// beside or below the files; `false` floats it over them.
+        #[serde(default)]
+        preview_pinned: Option<bool>,
     }
 
     #[derive(Deserialize, JsonSchema)]
@@ -778,7 +747,6 @@ const SHOWS: &[&str] = &[
     "ui.select_group",
     "ui.zoom",
     "ui.quick_filters",
-    "ui.stack_toggle",
     "ui.peek",
     "ui.peek_close",
     "ui.usage_refresh",
@@ -918,8 +886,6 @@ const KEEPS: &[&str] = &[
     "ui.text_size",
     "ui.grid_pack_folders",
     "ui.grid_fill",
-    "ui.grid_hide_empty_captions",
-    "ui.single_click",
     "ui.printed_pages",
     "ui.wrap_lines",
     "ui.text_continuous",
@@ -936,14 +902,6 @@ const KEEPS: &[&str] = &[
     "ui.toggle_folders",
     "ui.preview_header",
     "ui.peek_header",
-    "ui.search_open_in_tab",
-    "ui.swimlanes_show_paths",
-    "ui.swimlanes_scroll_names",
-    "ui.swimlanes_search_expand",
-    "ui.swimlanes_jump",
-    "ui.swimlanes_group_by_folder",
-    "ui.swimlanes_folder_merge",
-    "ui.swimlanes_card_style",
 ];
 
 /// The window's commands an agent's call runs only once the user allows
@@ -2403,8 +2361,7 @@ pub fn declare_all(app: &App) {
             commands_up_button_description = "Show Up after Back and Forward on each pane's row, or leave it to the trail and Alt+Up"
         ),
     );
-    crate::view_sizes::register(app);
-    declare::<args::ViewZoom>(
+    declare::<Dir>(
         app,
         Topic::View,
         "ui.zoom",
@@ -2447,102 +2404,6 @@ pub fn declare_all(app: &App) {
             note = "A window command's title: thumbnails cropped to fill their box in the grid, or not."
         ),
         words!(commands_grid_fill_description = "Crop thumbnails in the grid to fill their box"),
-    );
-    none(
-        Topic::View,
-        "ui.grid_hide_empty_captions",
-        words!(
-            commands_grid_hide_empty_captions = "Toggle hiding empty grid captions",
-            note = "A window command's title: hide chosen caption lines under names in the grid when an item has no value for them, or keep them."
-        ),
-        words!(
-            commands_grid_hide_empty_captions_description = "Hide chosen caption lines under names in the grid when an item has no value for them"
-        ),
-    );
-    declare::<On>(
-        app,
-        Topic::View,
-        "ui.swimlanes_show_paths",
-        crate::settings::swimlanes_show_paths(),
-        crate::settings::swimlanes_show_paths_description(),
-    );
-    declare::<On>(
-        app,
-        Topic::View,
-        "ui.swimlanes_scroll_names",
-        crate::settings::swimlanes_scroll_names(),
-        crate::settings::swimlanes_scroll_names_description(),
-    );
-    declare::<On>(
-        app,
-        Topic::View,
-        "ui.swimlanes_search_expand",
-        words!(commands_swimlanes_search_expand = "Expand subfolders in search results"),
-        words!(
-            commands_swimlanes_search_expand_description = "In Swimlanes, toggle expanding matched subfolders as columns instead of laying search results flat"
-        ),
-    );
-    declare::<Key>(
-        app,
-        Topic::View,
-        "ui.swimlanes_jump",
-        words!(commands_swimlanes_jump = "Go to a swimlane"),
-        words!(
-            commands_swimlanes_jump_description =
-                "Reveal a swimlane by its location without changing the selection"
-        ),
-    );
-    declare::<On>(
-        app,
-        Topic::View,
-        "ui.swimlanes_group_by_folder",
-        words!(commands_swimlanes_group_by_folder = "Group swimlanes by smallest folder"),
-        words!(
-            commands_swimlanes_group_by_folder_description =
-                "Toggle grouping entries into swimlanes by their immediate parent folder"
-        ),
-    );
-    declare::<args::SwimlanesFolderMerge>(
-        app,
-        Topic::View,
-        "ui.swimlanes_folder_merge",
-        words!(commands_swimlanes_folder_merge = "Swimlanes folder merge level"),
-        words!(
-            commands_swimlanes_folder_merge_description = "Adjust how many parent folder levels are merged in Swimlanes folder grouping (0 to 6)"
-        ),
-    );
-    declare::<args::SwimlanesCardStyle>(
-        app,
-        Topic::View,
-        "ui.swimlanes_card_style",
-        words!(commands_swimlanes_card_style = "Swimlanes card layout"),
-        words!(
-            commands_swimlanes_card_style_description =
-                "Switch Swimlanes cards between compact rows and large gallery cards"
-        ),
-    );
-    none(
-        Topic::View,
-        "ui.stack_toggle",
-        words!(
-            commands_stack_toggle = "Toggle filename stacking",
-            note = "A window command's title: ephemerally stack similar filenames in the current folder."
-        ),
-        words!(
-            commands_stack_toggle_description = "Stack similar filenames and image variants in the current folder (view-only, never writes sidecars)"
-        ),
-    );
-    none(
-        Topic::View,
-        "ui.single_click",
-        words!(
-            commands_single_click = "Toggle single-click to open",
-            note = "A window command's title: open files and folders with a single click or a double click."
-        ),
-        words!(
-            commands_single_click_description =
-                "Toggle single-click or double-click to open files and folders"
-        ),
     );
     none(
         Topic::Find,
@@ -3174,9 +3035,9 @@ pub fn declare_all(app: &App) {
     none(
         Topic::Window,
         "ui.dismiss_floating_panel",
-        words!(commands_dismiss_floating_panel = "Close floating panel"),
+        words!(commands_dismiss_floating_panel = "Close the panel over the files"),
         words!(
-            commands_dismiss_floating_panel_description = "Close a floating sidebar or preview panel and return the keyboard to the active pane"
+            commands_dismiss_floating_panel_description = "Close the sidebar, or else the preview's panel, where it floats over the files, and give the keyboard to the active pane"
         ),
     );
     none(
@@ -3759,15 +3620,6 @@ pub fn declare_all(app: &App) {
         "ui.minimize_window",
         words!(commands_minimize_window = "Minimize window"),
         words!(commands_minimize_window_description = "Hide this window until it is chosen again"),
-    );
-    declare::<On>(
-        app,
-        Topic::Tabs,
-        "ui.search_open_in_tab",
-        words!(commands_search_open_in_tab = "Open search results in a new tab"),
-        words!(
-            commands_search_open_in_tab_description = "Toggle whether opening a folder or place while viewing search results opens it in a new tab instead of replacing the search"
-        ),
     );
     // The preview.
     none(
@@ -4368,34 +4220,6 @@ pub fn declare_all(app: &App) {
 #[cfg(test)]
 mod tests {
     use skwir_core::command::{CommandError, Effect, Invocation};
-
-    #[test]
-    fn swimlane_commands_validate_the_controls_and_reject_unknown_choices() {
-        use serde_json::json;
-        let tmp = tempfile::tempdir().unwrap();
-        let app = skwir_core::App::new(skwir_core::app::AppConfig::ephemeral(tmp.path())).unwrap();
-        super::declare_all(&app);
-        let check = |name: &str, args| app.commands.check(&Invocation::with_args(name, &args));
-        for name in [
-            "ui.swimlanes_show_paths",
-            "ui.swimlanes_scroll_names",
-            "ui.swimlanes_search_expand",
-            "ui.swimlanes_group_by_folder",
-        ] {
-            assert!(check(name, json!({})).is_ok());
-            assert!(check(name, json!({"on": true})).is_ok());
-            assert!(check(name, json!({"on": "true"})).is_err());
-        }
-        for style in ["compact", "gallery"] {
-            assert!(check("ui.swimlanes_card_style", json!({"style": style})).is_ok());
-        }
-        assert!(check("ui.swimlanes_card_style", json!({"style": "unknown"})).is_err());
-        for dir in ["up", "down", "reset"] {
-            assert!(check("ui.swimlanes_folder_merge", json!({"dir": dir})).is_ok());
-        }
-        assert!(check("ui.swimlanes_folder_merge", json!({"level": 6})).is_ok());
-        assert!(check("ui.swimlanes_folder_merge", json!({"dir": "left"})).is_err());
-    }
 
     /// A text size goes in, out or back to 100 %: any other way is refused,
     /// the refusal naming the three, never taken for a reset.

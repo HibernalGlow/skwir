@@ -1715,7 +1715,8 @@ fn view_buttons_menu(shell: &Shell) -> Vec<MenuPart> {
 }
 
 /// More's layout: the window's panel without a button of its own (the
-/// terminal), checked while open, then where the split's panes, the
+/// terminal), checked while open, and which side panels float over the
+/// files (`panel_layout`), then where the split's panes, the
 /// preview and a file of an archive go, each a setting on one row. What a
 /// pane shows above and under its files (Quick filters, the timeline) is
 /// the View menu's, as its view is.
@@ -1723,22 +1724,46 @@ fn layout_parts(shell: &Shell) -> Vec<MenuPart> {
     let mut parts = Vec::new();
     // The terminal is a plugin's: without it, nothing says it exists.
     if shell.app.terminals.provider().is_some() {
-        parts.extend([
-            MenuPart::Row({
-                let terminal = words!(
-                    address_terminal = "Terminal",
-                    note = "An item of the More menu: open or close the terminal panel."
-                );
-                menu_item(
-                    Button::new("menu-terminal", "", terminal.clone(), "ui.terminal")
-                        .active(shell.terminal.open),
-                    terminal,
-                )
-            }),
-            MenuPart::Line,
-        ]);
+        parts.push(MenuPart::Row({
+            let terminal = words!(
+                address_terminal = "Terminal",
+                note = "An item of the More menu: open or close the terminal panel."
+            );
+            menu_item(
+                Button::new("menu-terminal", "", terminal.clone(), "ui.terminal")
+                    .active(shell.terminal.open),
+                terminal,
+            )
+        }));
     }
+    let floats = |id: &'static str, said: Words, arg: &str, pinned: bool| {
+        MenuPart::Row(menu_item(
+            Button::new(id, "", said.clone(), "ui.layout")
+                .args(serde_json::json!({ arg: !pinned }))
+                .active(!pinned),
+            said,
+        ))
+    };
     parts.extend([
+        floats(
+            "menu-sidebar-floats",
+            words!(
+                address_sidebar_floats = "Sidebar over the files",
+                note = "An item of the More menu, checked while on: the sidebar opens over the files rather than beside them, and closes once used."
+            ),
+            "sidebar_pinned",
+            shell.pins.sidebar,
+        ),
+        floats(
+            "menu-preview-floats",
+            words!(
+                address_preview_floats = "Preview over the files",
+                note = "An item of the More menu, checked while on: the preview's panel opens over the files rather than beside or below them."
+            ),
+            "preview_pinned",
+            shell.pins.preview,
+        ),
+        MenuPart::Line,
         MenuPart::Choice(
             words!(
                 address_layout_split = "Split",
@@ -1766,36 +1791,6 @@ fn layout_parts(shell: &Shell) -> Vec<MenuPart> {
             .into(),
             layout_values(shell, "member"),
         ),
-        MenuPart::Row({
-            let label = words!(address_sidebar_pin = "Keep the sidebar open");
-            let tip = if shell.pins.sidebar {
-                words!(address_sidebar_unpin = "Float the sidebar over the files")
-            } else {
-                label.clone()
-            };
-            menu_item(
-                Button::new("menu-sidebar-pin", "", tip, "ui.layout")
-                    .args(serde_json::json!({ "sidebar_pinned": !shell.pins.sidebar }))
-                    .active(shell.pins.sidebar)
-                    .keeps_open(),
-                label,
-            )
-        }),
-        MenuPart::Row({
-            let label = words!(address_panel_pin = "Keep the panel open");
-            let tip = if shell.pins.preview {
-                words!(address_panel_unpin = "Float the panel over the files")
-            } else {
-                label.clone()
-            };
-            menu_item(
-                Button::new("menu-preview-pin", "", tip, "ui.layout")
-                    .args(serde_json::json!({ "preview_pinned": !shell.pins.preview }))
-                    .active(shell.pins.preview)
-                    .keeps_open(),
-                label,
-            )
-        }),
     ]);
     parts
 }
@@ -2278,19 +2273,6 @@ pub fn panel_toggles(
     .into_iter()
 }
 
-pub(crate) fn panel_pin(shell: &Shell, cx: &mut Context<Shell>) -> gpui::Stateful<gpui::Div> {
-    let pinned = shell.pins.preview;
-    let tip = if pinned {
-        words!(address_panel_unpin = "Float the panel over the files")
-    } else {
-        words!(address_panel_pin = "Keep the panel open")
-    };
-    Button::new("panel-pin", "pin", tip, "ui.layout")
-        .args(serde_json::json!({ "preview_pinned": !pinned }))
-        .active(pinned)
-        .render(shell, cx)
-}
-
 pub(crate) fn panel_position(shell: &Shell, cx: &mut Context<Shell>) -> gpui::Stateful<gpui::Div> {
     let (edge, icon) = shell.layout.other_preview_edge();
     let tip = if shell.layout.bottom() {
@@ -2307,6 +2289,54 @@ pub(crate) fn panel_position(shell: &Shell, cx: &mut Context<Shell>) -> gpui::St
     Button::new("panel-position", icon, tip, "ui.layout")
         .args(serde_json::json!({ "preview": edge }))
         .render(shell, cx)
+}
+
+/// Docks a panel that floats over the files, on the panel's own bar: there
+/// while the user keeps it floating alone (More floats it, `layout_parts`).
+fn pin(
+    id: &'static str,
+    tip: Words,
+    args: serde_json::Value,
+    shell: &Shell,
+    cx: &mut Context<Shell>,
+) -> AnyElement {
+    Button::new(id, "pin", tip, "ui.layout")
+        .args(args)
+        .render(shell, cx)
+        .into_any_element()
+}
+
+/// The pin of the panel of the preview and Properties, while it floats.
+pub(crate) fn panel_pin(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
+    (!shell.pins.preview).then(|| {
+        pin(
+            "panel-pin",
+            words!(
+                address_panel_pin = "Dock the panel beside the files",
+                note = "The tooltip of a button on the preview's panel while it floats over the files: the files make room for it again."
+            ),
+            serde_json::json!({ "preview_pinned": true }),
+            shell,
+            cx,
+        )
+    })
+}
+
+/// The sidebar's pin, while the user keeps it floating: not where a window
+/// too narrow for it alone floats it, which pinning would not change.
+fn sidebar_pin(shell: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
+    (!shell.pins.sidebar).then(|| {
+        pin(
+            "sidebar-pin",
+            words!(
+                address_sidebar_pin = "Dock the sidebar beside the files",
+                note = "The tooltip of a button on the sidebar while it floats over the files: the files make room for it again."
+            ),
+            serde_json::json!({ "sidebar_pinned": true }),
+            shell,
+            cx,
+        )
+    })
 }
 
 /// The sidebar's header: its toggle, and More. As tall as a pane's row,
@@ -2333,6 +2363,7 @@ pub fn sidebar_header(shell: &Shell, cx: &mut Context<Shell>) -> AnyElement {
         })
         .children(buttons)
         .child(toggle)
+        .children(sidebar_pin(shell, cx))
         .child(div().flex_1())
         .child(more)
         .into_any_element()
@@ -2976,14 +3007,18 @@ fn pane_row(
             start = Some(on_frame(
                 shell,
                 &theme,
+                shell.corner_covered(),
                 buttons.into_iter().chain([toggle, more]),
             ));
         } else {
-            line = line
-                .children(buttons)
-                .child(toggle)
-                .child(more)
-                .child(toolbar::separator(&theme));
+            line = line.child(beside_the_field(
+                shell.corner_covered(),
+                buttons.into_iter().chain([
+                    toggle,
+                    more,
+                    toolbar::separator(&theme).into_any_element(),
+                ]),
+            ));
         }
     }
     line = line
@@ -3040,12 +3075,19 @@ fn pane_row(
         let toggles = panel_toggles(shell, labeled, cx);
         let buttons = crate::title_bar::top_row_buttons(shell, crate::title_bar::End::End, cx);
         if notched {
-            end = Some(on_frame(shell, &theme, toggles.chain(buttons)));
+            end = Some(on_frame(
+                shell,
+                &theme,
+                shell.toggles_covered(),
+                toggles.chain(buttons),
+            ));
         } else {
-            line = line
-                .child(toolbar::separator(&theme))
-                .children(toggles)
-                .children(buttons);
+            line = line.child(beside_the_field(
+                shell.toggles_covered(),
+                std::iter::once(toolbar::separator(&theme).into_any_element())
+                    .chain(toggles)
+                    .chain(buttons),
+            ));
         }
     }
     if !notched {
@@ -3104,6 +3146,7 @@ fn notched(theme: &Theme, ends: Ends) -> bool {
 fn on_frame(
     shell: &Shell,
     theme: &Theme,
+    covered: bool,
     buttons: impl IntoIterator<Item = AnyElement>,
 ) -> AnyElement {
     crate::elements::frame::notch(
@@ -3116,9 +3159,23 @@ fn on_frame(
             .items_center()
             .gap(sized(2.))
             .px(sized(6.))
+            .when(covered, gpui::Styled::invisible)
             .children(buttons),
     )
     .into_any_element()
+}
+
+/// The window's buttons in a pane's row without notches: room alone while
+/// a floating panel, whose bar has them, is over them (`covered`).
+fn beside_the_field(covered: bool, buttons: impl IntoIterator<Item = AnyElement>) -> gpui::Div {
+    div()
+        .flex_none()
+        .h_full()
+        .flex()
+        .items_center()
+        .gap(sized(3.))
+        .when(covered, gpui::Styled::invisible)
+        .children(buttons)
 }
 
 /// A crumb's label as a sentence names it: Skwir's own words for a place

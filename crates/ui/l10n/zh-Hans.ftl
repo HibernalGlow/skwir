@@ -550,6 +550,9 @@ address_palette = 命令面板…
 address_palette_tip = 命令面板
 
 # draft
+address_panel_pin = 将面板停靠在文件旁
+
+# draft
 address_panes_auto = 自动：窗口高度大于宽度时上下排列，否则左右并排
 
 # draft
@@ -578,6 +581,9 @@ address_preview = 预览
 
 # draft
 address_preview_auto = 自动：窗口高度大于宽度时位于底部，否则位于右侧
+
+# draft
+address_preview_floats = 预览浮于文件上方
 
 # draft
 address_properties = 属性
@@ -659,6 +665,12 @@ address_side_by_side = 左右并排
 
 # draft
 address_sidebar = 侧边栏
+
+# draft
+address_sidebar_floats = 侧边栏浮于文件上方
+
+# draft
+address_sidebar_pin = 将侧边栏停靠在文件旁
 
 # draft
 address_size = 大小
@@ -1262,6 +1274,12 @@ commands_dismiss = 取消
 
 # draft
 commands_dismiss_description = 对所提的问题回答“否”
+
+# draft
+commands_dismiss_floating_panel = 关闭浮于文件上方的面板
+
+# draft
+commands_dismiss_floating_panel_description = 关闭浮于文件上方的侧边栏，若无则关闭预览面板，并将键盘焦点交还给活动窗格
 
 # draft
 commands_family_preview_page = 预览：翻页
@@ -4278,6 +4296,9 @@ keymap_flag_file = 在文件上
 
 # draft
 keymap_flag_filtered = 已按名称筛选
+
+# draft
+keymap_flag_floats = 面板浮于文件上方时
 
 # draft
 keymap_flag_folder = 在文件夹中

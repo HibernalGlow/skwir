@@ -559,6 +559,9 @@ address_palette = Palette de commandes…
 address_palette_tip = Palette de commandes
 
 # draft
+address_panel_pin = Ancrer le panneau à côté des fichiers
+
+# draft
 address_panes_auto = Automatique : l’un au-dessus de l’autre tant que la fenêtre est plus haute que large, sinon côte à côte
 
 # draft
@@ -587,6 +590,9 @@ address_preview = Aperçu
 
 # draft
 address_preview_auto = Automatique : en bas tant que la fenêtre est plus haute que large, sinon à droite
+
+# draft
+address_preview_floats = Aperçu par-dessus les fichiers
 
 # draft
 address_properties = Propriétés
@@ -662,6 +668,12 @@ address_side_by_side = Côte à côte
 
 # draft
 address_sidebar = Barre latérale
+
+# draft
+address_sidebar_floats = Barre latérale par-dessus les fichiers
+
+# draft
+address_sidebar_pin = Ancrer la barre latérale à côté des fichiers
 
 # draft
 address_size = Taille
@@ -1299,6 +1311,12 @@ commands_dismiss = Annuler
 
 # draft
 commands_dismiss_description = Répondre non à la question posée
+
+# draft
+commands_dismiss_floating_panel = Fermer le panneau par-dessus les fichiers
+
+# draft
+commands_dismiss_floating_panel_description = Fermer la barre latérale, sinon le panneau de l’aperçu, quand ils s’affichent par-dessus les fichiers, et rendre le clavier au panneau actif
 
 # draft
 commands_family_preview_page = Aperçu : tourner la page
@@ -4401,6 +4419,9 @@ keymap_flag_file = sur un fichier
 
 # draft
 keymap_flag_filtered = filtré par nom
+
+# draft
+keymap_flag_floats = quand un panneau s’affiche par-dessus les fichiers
 
 # draft
 keymap_flag_folder = dans un dossier
