@@ -165,6 +165,9 @@ convert_failed = No copy could be made in that format ({ $status }): { $said }
 # The helper program that converts files to other formats is missing. program: its name.
 convert_install = Install { $program } to convert files
 
+# Why a sound or a film was not converted: reading it failed before its end (its drive was pulled out, its server stopped answering). said: why, as ffmpeg says it, in English.
+convert_media_cut_short = ffmpeg could not read all of it: { $said }
+
 # Why a sound or a film was not converted: what ffmpeg wrote is empty.
 convert_media_empty = ffmpeg made an empty copy
 
@@ -721,6 +724,9 @@ open_no_terminal = no terminal emulator found (set $TERMINAL)
 
 # Why a position is not shown in the desktop's maps application: it is no geo: address.
 open_not_geo = not a map location
+
+# Why a game is not started: its address is none of a launcher's own.
+open_not_launcher = not a game launcher's address
 
 # Why a link in a document or the terminal is not followed: it is neither a web page nor a mail address.
 open_not_web_or_mail = only web and mail links open from here

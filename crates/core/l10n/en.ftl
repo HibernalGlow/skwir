@@ -609,11 +609,14 @@ app_notes_read_merged = Read, what it keeps is shown merged with the other place
 # A choice of a place notes are kept: when Skwir writes notes there.
 app_notes_write = Write
 
+# Under the Write choice of a place notes are kept in a file's attributes: its choices (Off, Update existing, Create), in order.
+app_notes_write_attributes = Never; only where a file already has notes here; or for every file edited.
+
 # Under the Write choice of the notes kept in a file's name: its choices, Off and Update existing, in order.
 app_notes_write_renames = Never; or, where a file's name already holds tags, rename the file as an edit changes them.
 
-# Under the Write choice of a place notes are kept: its choices (Off, Update existing, Where attributes are missing, Create), in order.
-app_notes_write_when = Never; only where a file already has notes here; also where a file's volume keeps no attributes; or for every file edited.
+# Under the Write choice of a place notes are kept in files beside each file (a sidecar): its choices (Off, Update existing, Where attributes are missing, Create), in order.
+app_notes_write_when = Never; only where a file already has notes here; also where its volume keeps no attributes; or beside every file edited, in a file sync tools carry along.
 
 # An error: Take out of here asked in a folder, where files are not listed from elsewhere. Move to Trash is the action of that name.
 app_nothing_taken_out = nothing is taken out of here: Move to Trash deletes
@@ -667,6 +670,9 @@ app_remember_order_description = Remember how the folder a pane shows is sorted,
 app_rename = Rename
 
 app_rename_description = Rename the selected entry, or the one given (plan)
+
+# An error: Rename asked of what is listed but is no file, and whose name no one here may change (an application). name: its name.
+app_rename_fixed = { $name } cannot be renamed
 
 # An error: Rename asked with none, or several, selected.
 app_rename_one = rename needs exactly one entry
@@ -2328,6 +2334,8 @@ plugins_set_group = Turn a group of plugins on or off
 
 plugins_set_group_description = Switch a group of plugins and remember the choice: its plugins ticked turn on with it, all of them off; each keeps its own tick
 
+plugins_suggested = The plugins Skwir offered to turn on
+
 # Said to an agent or a script: no plugin has this id (as written).
 plugins_unknown = unknown plugin: { $id }
 
@@ -2930,6 +2938,9 @@ settings_section_previews = Previews
 
 # A heading of a section of the settings.
 settings_section_servers = Servers
+
+# A heading of a section of the settings: the shelf, where files are collected.
+settings_section_shelf = Shelf
 
 # A heading of a section of the settings.
 settings_section_sizes = Sizes

@@ -20,7 +20,9 @@ the others with no UI branch.
 | whether it lists the files used lately, a dialog opening files' first place and start (ADR-144) | `LocationProvider::lists_recent`, `App::lists_recent` |
 | its name, glyph, empty text | `title`, `icon`, `empty_state` |
 | its trail | `LocationProvider::trail` |
-| what gestures mean there | `LocationProvider::verbs` |
+| what gestures mean there, opening an entry included | `LocationProvider::verbs` |
+| the view it is shown in where nothing remembers one, the grid or one of its own, offered there alone | `LocationProvider::view`, `ViewRole::Place` |
+| what its entries are sorted by, in its words (ADR-184) | `LocationProvider::criteria`, read through `Shell::sort_keys` and `sort_title` |
 | the tags it says of every entry, which they leave out | `LocationProvider::tags_shown` |
 | whether notes keep a rating | `NoteStores::held` |
 | a modified click on a place | `Place::clicks` |
@@ -92,6 +94,7 @@ sends by itself:
   | drop or paste | `drop` |
   | Delete | `remove` (run by the core `take_out`) |
   | New Folder key and item | `create` (`ui.create_here`) |
+  | Enter, a double click, where that is not showing where an entry leads | `open`, run with `pane` and `ids` |
   | F2 on a place | `rename` |
   | its own pane-row buttons | `tools` |
 
@@ -102,7 +105,30 @@ sends by itself:
   follow the place; commands keep their meaning (on the shelf Delete
   unshelves, Move to Trash still trashes). The menu adds the location's
   own items (`menu::verb_items`); the key context gets `refs`, `drops`,
-  `creates`, `restores`, `place`.
+  `creates`, `restores`, `opens`, `place`.
+- A location that says what opening means (`Verbs::open`) has entries that
+  are no files: Cut, Copy, Rename and the plain Open are off there
+  (`!opens`, in menus and keys alike), their commands refuse without
+  touching the clipboard, and its own item leads the menu.
+- Between two locations of one scheme that ask the same order, the sort
+  chosen stays; a search asks its own anew.
+- A place whose icon the desktop's theme lacks is drawn in the sidebar
+  with its provider's glyph.
+- A place among entries that `location_of` leads nowhere is no `dir` to a
+  menu: it opens in no tab.
+- **The shelf is one with the desktop's** where the desktop serves
+  `sh.mandara.Shelf1` (Linux, ADR-185, `docs/shelf-service.md`). What
+  is to be told is the difference with what it held when last read
+  (`desktop::Mirror`), never a change noted as it is made; what is read
+  is laid over both under the shelf's lock (`State::merge`), so nothing
+  is echoed. A row a read finds gone goes through `State::lose`, which
+  leaves the desktop's; the user's gesture and a plan's change through
+  `State::forget`, which is told. The desktop is told a path only once
+  `desktop::told` found it anyone's (`Keeper::is_private`, ADR-172), and
+  what a list cut short leaves out is not gone. Nothing is asked of the
+  bus without a window, nor while the shelf is empty and not shown; no
+  call to the service is made on the window's thread or on the shared
+  connection.
 
 ## Tag locations (ADR-032)
 
@@ -323,8 +349,13 @@ sends by itself:
   (`FieldProvider::parts`), never a type list. A search with a content
   term says so in its trail (`Trail::matches`), and the window's Matched
   detail applies there alone; a document's preview opens at a page or a
-  slide noted. A match across two parts, a text of one part, a match by
-  name note nothing.
+  slide noted, once for each location it is come to in
+  (`preview::page_to_open`). A match across two parts, a text of one
+  part, a match by name, words left out, the part of an OR that does not
+  hold note nothing (`Expr::eval`); nor does a text whose parts are no
+  place (`parts` answering `None`, a message's). Parts are joined by
+  `fields::text_of` alone, which leaves no form feed within one (a text
+  file's own text, `fields::own_text`, keeps its own, and has no parts).
 - **The tags `tag:` and `#` offer** are the folder's first, those its
   listing read (`tags.list`), then every other tag the user has, from
   the tags plugin's memory (`tags.known`: pinned, given, seen on files,

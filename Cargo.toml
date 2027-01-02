@@ -31,6 +31,7 @@ members = [
     "crates/kmtp-worker",
     "crates/tree-sitter-worker",
     "crates/print-worker",
+    "crates/package-worker",
     "crates/shrink",
     "crates/words-macros",
     "crates/delta",
@@ -61,6 +62,7 @@ default-members = [
     "crates/kmtp-worker",
     "crates/tree-sitter-worker",
     "crates/print-worker",
+    "crates/package-worker",
     "crates/shrink",
     "crates/words-macros",
     "crates/delta",
@@ -72,7 +74,7 @@ default-members = [
 exclude = ["spikes", "vendor/zed", "vendor/gpui-fast", "vendor/skwird-protocol", "vendor/skwird-client"]
 
 [workspace.package]
-version = "0.11.0"
+version = "0.12.0"
 edition = "2024"
 license = "Apache-2.0"
 rust-version = "1.97"
@@ -112,6 +114,7 @@ skwir-plugin-xmp = { path = "crates/plugins/xmp" }
 skwir-plugin-tagspaces = { path = "crates/plugins/tagspaces" }
 skwir-plugin-folder-icons = { path = "crates/plugins/folder-icons" }
 skwir-plugin-reading-progress = { path = "crates/plugins/reading-progress" }
+skwir-plugin-notes-sync = { path = "crates/plugins/notes-sync" }
 skwir-plugin-name-tags = { path = "crates/plugins/name-tags" }
 skwir-plugin-shell = { path = "crates/plugins/shell" }
 skwir-plugin-custom-actions = { path = "crates/plugins/custom-actions" }
@@ -121,6 +124,7 @@ skwir-plugin-media = { path = "crates/plugins/media" }
 skwir-plugin-hex = { path = "crates/plugins/hex" }
 skwir-plugin-git = { path = "crates/plugins/git" }
 skwir-plugin-markdown = { path = "crates/plugins/markdown" }
+skwir-plugin-applications = { path = "crates/plugins/applications" }
 skwir-plugin-archives = { path = "crates/plugins/archives" }
 skwir-plugin-books = { path = "crates/plugins/books" }
 skwir-plugin-tables = { path = "crates/plugins/tables" }
@@ -138,6 +142,7 @@ skwir-plugin-comics = { path = "crates/plugins/comics" }
 skwir-plugin-djvu = { path = "crates/plugins/djvu" }
 skwir-plugin-documents = { path = "crates/plugins/documents" }
 skwir-plugin-terminal = { path = "crates/plugins/terminal" }
+skwir-plugin-games = { path = "crates/plugins/games" }
 skwir-plugin-geo = { path = "crates/plugins/geo" }
 skwir-plugin-map-tiles = { path = "crates/plugins/map-tiles" }
 skwir-plugin-vim = { path = "crates/plugins/vim" }
@@ -227,7 +232,7 @@ inotify = "0.11"
 schemars = "1"
 thiserror = "2"
 dirs = "7"
-blake3 = "1"
+blake3 = { version = "1", features = ["zeroize"] }
 # What the cache keeps of an encrypted volume, sealed (ADR-172); the TLS
 # of the platform's HTTP client brings it already.
 ring = "0.17"

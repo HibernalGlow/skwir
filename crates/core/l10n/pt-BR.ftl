@@ -670,10 +670,13 @@ app_notes_read_merged = Ler, o que ele guarda é mostrado mesclado com as anota�
 app_notes_write = Escrever
 
 # draft
+app_notes_write_attributes = Nunca; só onde um arquivo já tem anotações aqui; ou para todo arquivo editado.
+
+# draft
 app_notes_write_renames = Nunca; ou, onde o nome de um arquivo já contém etiquetas, renomear o arquivo conforme uma edição as muda.
 
 # draft
-app_notes_write_when = Nunca; só onde um arquivo já tem anotações aqui; também onde o volume de um arquivo não guarda atributos; ou para todo arquivo editado.
+app_notes_write_when = Nunca; só onde um arquivo já tem anotações aqui; também onde o volume dele não guarda atributos; ou ao lado de todo arquivo editado, em um arquivo que as ferramentas de sincronização levam junto.
 
 # draft
 app_nothing_taken_out = nada é tirado daqui: Mover para a Lixeira exclui
@@ -734,6 +737,9 @@ app_rename = Renomear
 
 # draft
 app_rename_description = Renomear o item selecionado, ou o dado (plano)
+
+# draft
+app_rename_fixed = { $name } não pode ser renomeado
 
 # draft
 app_rename_one = renomear precisa de exatamente um item
@@ -2473,6 +2479,9 @@ plugins_set_group = Ativar ou desativar um grupo de plugins
 plugins_set_group_description = Alternar um grupo de plugins e lembrar a escolha: seus plugins marcados são ativados com ele, todos eles desativados; cada um mantém sua própria marca
 
 # draft
+plugins_suggested = Os plugins que o Skwir sugeriu ativar
+
+# draft
 plugins_unknown = plugin desconhecido: { $id }
 
 # draft
@@ -3095,6 +3104,9 @@ settings_section_previews = Pré-visualizações
 
 # draft
 settings_section_servers = Servidores
+
+# draft
+settings_section_shelf = Prateleira
 
 # draft
 settings_section_sizes = Tamanhos

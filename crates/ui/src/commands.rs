@@ -1693,7 +1693,10 @@ fn dialogs_by(name: &str) -> Option<fn(&App, &serde_json::Value) -> InDialogs> {
                         app.registry
                             .views
                             .find(|view| &*view.id == id)
-                            .is_none_or(|view| view.role != skwir_core::registry::ViewRole::Lens)
+                            .is_none_or(|view| {
+                                use skwir_core::registry::ViewRole;
+                                !matches!(view.role, ViewRole::Lens | ViewRole::Place)
+                            })
                     }),
             )
         },
@@ -2939,9 +2942,10 @@ pub fn declare_all(app: &App) {
         |_, _| Ok(Outcome::Value(crate::settings::grammar_folder_records())),
     );
     // Settings › Privacy's list of the passwords Skwir keeps (ADR-172,
-    // 16): read by anyone, never a password; forgotten and the keyring
-    // unlocked by the user's hand alone (an agent asks the owner's own
-    // forget, which asks the user).
+    // 16): never a password, and no name where an agent asks
+    // (`remembered::records`); forgotten and the keyring unlocked by the
+    // user's hand alone (an agent asks the owner's own forget, which asks
+    // the user).
     app.commands
         .register_raw::<NoArgs, _>(
             OWNER,
@@ -2949,7 +2953,7 @@ pub fn declare_all(app: &App) {
             "ui.remembered",
             words!(commands_remembered = "Remembered passwords"),
             words!(
-                commands_remembered_description = "The passwords Skwir keeps in the keyring because the user asked it to remember them, by the names the keyring gives them, grouped by what they open; never a password",
+                commands_remembered_description = "The passwords Skwir keeps in the keyring because the user asked it to remember them, by the names the keyring gives them, grouped by what they open; never a password. An agent is told their ids and groups, not their names",
                 note = "Read by agents and in F1's list of actions."
             ),
             |_, app| Ok(Outcome::Value(crate::remembered::records(app))),
@@ -3315,7 +3319,7 @@ pub fn declare_all(app: &App) {
             note = "A window command's title: one of the menus of the row above the files or of the preview."
         ),
         words!(
-            commands_toolbar_menu_description = "Open or close More, the View menu, the choice of view buttons, the Map view's backgrounds or the pinned player's More (kind: more, view_options, view_buttons, map_backgrounds, player)"
+            commands_toolbar_menu_description = "Open or close More, the View menu, the choice of view buttons, the Map view's backgrounds, the Games view's order or the pinned player's More (kind: more, view_options, view_buttons, map_backgrounds, games_sort, player)"
         ),
     );
     declare::<FieldReference>(

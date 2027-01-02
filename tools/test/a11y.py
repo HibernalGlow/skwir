@@ -33,6 +33,8 @@ gi.require_version("Atspi", "2.0")
 gi.require_version("Gio", "2.0")
 from gi.repository import Atspi, Gio, GLib  # noqa: E402
 
+import drivers  # noqa: E402
+
 REPO = pathlib.Path(__file__).resolve().parents[2]
 DEFAULT_SKWIR = str(REPO / "target/release/skwir")
 
@@ -79,7 +81,7 @@ class Window:
             DISPLAY=self.display,
             DBUS_SESSION_BUS_ADDRESS=self.bus,
             HOME=str(self.home),
-            VK_ICD_FILENAMES=self.args.icd,
+            **drivers.one_mesa(self.args.icd),
             XDG_CONFIG_HOME=str(self.root / "config"),
             XDG_CACHE_HOME=str(self.root / "cache"),
             XDG_STATE_HOME=str(self.root / "state"),
@@ -636,6 +638,36 @@ def run(w):
           until(lambda: w.focused().get_name() == row
                 and within(w.focused())[0] == "Context menu")
           or print("  focused:", said(w.focused()), within(w.focused())))
+    # The row of tags ready (ADR-182): a group of checks, each said by its
+    # tag and whether the files have it, pressed with the menu open.
+    def tags_there():
+        try:
+            return os.getxattr(w.files / first, "user.xdg.tags").decode()
+        except OSError:
+            return ""
+
+    for _ in range(40):
+        if within(w.focused())[:1] == ["Tags"]:
+            break
+        w.keys("Down")
+    check("Down reaches the row of tags, on its first, said as a check in their group",
+          until(lambda: w.focused().get_name() == "Red"
+                and "check" in w.focused().get_role_name()
+                and within(w.focused())[:2] == ["Tags", "Context menu"])
+          or print("  focused:", said(w.focused()), within(w.focused())))
+    w.keys("Right")
+    check("Right: the next tag said", until(lambda: w.focused().get_name() == "Orange")
+          or print("  focused:", said(w.focused())))
+    w.keys("Left", "space")
+    check("Space gives the tag, said checked, the menu still open",
+          until(lambda: w.focused().get_name() == "Red" and has(w.focused(), "checked")
+                and tags_there() == "Red")
+          or print("  focused:", said(w.focused()), "tags:", tags_there()))
+    w.keys("space")
+    check("Space again takes it back, said unchecked",
+          until(lambda: w.focused().get_name() == "Red" and not has(w.focused(), "checked")
+                and tags_there() == "")
+          or print("  focused:", said(w.focused()), "tags:", tags_there()))
     w.keys("Escape")
     check("Escape: back to the entry", hears(w, f"list item {first!r} 1 of 4 selected focused"))
 

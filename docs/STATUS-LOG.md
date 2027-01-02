@@ -34077,3 +34077,719 @@ each committed apart.
   languages are drafted.
 - **Not checked.** On Windows and on a Mac, neither run; an X server
   other than Xwayland; a remote's folder.
+
+## 2026-12-30: notes on several machines (#72, ADR-181)
+
+The user chose both ways of issue 72 for 0.12.0 (HibernalGlow asked for
+WebDAV and GitHub backends; Skwir speaks neither and holds no token).
+
+- **Sidecars where files travel:** no new setting. XMP sidecars' Write
+  › Create already writes one beside every file edited; its description
+  now says sync tools carry it (a store kept beside files has words of
+  its own, and one kept in attributes no longer lists "where attributes
+  are missing", which it never offered). The guide's "On several
+  machines" says both ways, and Make notes agree for files tagged before.
+- **The `notes-sync` plugin** (Tags and notes group): `notes-sync.folders`
+  (a folder and its notes file), `notes-sync.sync` (one by `id`, or all),
+  Sync Now on each record. The notes file is JSON Lines, NFC relative
+  paths, sorted; the base is in the cache under the folder (sealed on a
+  confidential volume). A sync walks as a search does, merges, and
+  proposes a plan of `set_notes` steps and `write_notes_file`, whose
+  inverse puts the file back; the base moves when that step lands, for
+  the files whose notes are then the merged ones (read again). A notes
+  file synced before and gone (a server not mounted) is refused, never
+  made again where the mount would be.
+- **Checked:** the plugin's 15 tests (format, merge, and two machines,
+  each an app of its own with a stand-in store, meeting through one
+  file: additions both ways, a removal followed, a conflict said, a file
+  changed after the read left alone, Undo), on Linux and under Wine;
+  the binary's plugin-toggle and settings tests; the tags, xmp and
+  core notes tests (144); clippy natively and for Windows and macOS; the
+  catalogs drafted in the six languages offered (a model's drafts, to
+  review). Not tried: a real sync tool, a WebDAV mount, git merging two
+  machines' files, the window's review of a sync.
+
+## 2026-12-31: ADR-176 amended after memsafe's review (#65)
+
+mortezashojaei reviewed ADR-176's code (read, not run) and found no bug,
+and three things on wording and coverage, each checked against memsafe
+1.1.0's source and ours:
+
+- **The wording promised more than memsafe does.** The changelog and the
+  ADR's title said "memory no other program reads and that is never
+  written to disk": root, a debugger allowed to attach and hibernation
+  belie it, and only Linux leaves the page out of core dumps. Now "kept
+  out of swap, and on Linux out of core dumps"; the ADR's file is
+  renamed to match, and its "Not covered" names them.
+- **On Windows a passphrase's page is readable between reads:** memsafe's
+  seal with no access is Unix's alone (`mem_noaccess`), and Windows'
+  goes back to read-only. Said in decision 2.
+- **BLAKE3 kept copies of the drive's key.** `Key::new`, `name` and
+  `cipher` derived through `blake3::derive_key` and hashers left as they
+  were. They derive now through `sealed::derived`, a hasher in BLAKE3's
+  derive-key mode wiped after (its `zeroize` feature), and the key it
+  gives wiped once used; the naming key is derived once, onto a locked
+  page. `derive_key` and that mode give the same bytes, so nothing
+  sealed before is lost: `what_was_sealed_before_keys_were_wiped_opens`
+  derives the tag, a name and a cipher the old way, and the key opens
+  what the old cipher sealed. ring's expanded key and what BLAKE3's
+  compression leaves on the stack stay, said in the ADR.
+
+Checked: core's `sealed` and `secrets` tests (7), clippy on core,
+`lint-text`. Reply posted on the issue (approved by the user).
+
+## 2026-12-31: PR #74 merged, built for a Mac and tried under Wine
+
+theHamdiz's PR #74 (a picture or a text pasted as a file, ADR-062, 10)
+was squash-merged on GitHub as e782df3dc (the user's choice), then:
+
+- **A Mac:** never compiled by its author. Clippy for Apple silicon on
+  skwir-core, ops-basic and skwir-ui (which `check-macos` leaves out),
+  with the Mac package's SDK set-up: clean, gpui_macos included. Its
+  pasteboard reads text first, as the PR said.
+- **Windows:** clippy on core, ops-basic, ui and the binary, clean. The
+  paste, write_new and sealed tests under Wine: one failed, its Undo
+  going to the shell's trash, which Wine lacks; it skips that part under
+  Wine now, as the other trash tests do.
+- **Windows reads the text, else the picture** (gpui 0126,
+  `read_clipboard_content`): it read both, so a spreadsheet's range was
+  drawn as a picture never used (delayed rendering). Patch 0126 made
+  again from the tree, checked byte for byte first.
+- gpui_linux's patch tests (27) pass; the changelog thanks theHamdiz.
+
+## 2026-12-31: paste faults from the release review (#74, ADR-062, 10)
+
+The release review of #74 (the overnight session's, findings 2 to 9 and
+11, read in its report) found no High; each finding was checked against
+the code here first. Built:
+
+- **A list of files not read is not "no files"** (Medium). A files read
+  that timed out answered `None`, as an empty clipboard, and the paste
+  went on to the text the file manager offers beside: their paths, made
+  a text file. `ClipboardFiles::unread` (gpui 0126) says it, set where a
+  list offered could not be read (Wayland's pipes, X11's time-out,
+  Windows' clipboard held), and the window says "The clipboard could not
+  be read: try again", reading no content. A text or a picture not read
+  is `ClipboardReadError::Unavailable`, said the same, not "Nothing to
+  paste": whether a frozen owner held files is not known (X11's
+  `TARGETS` unanswered, Windows' clipboard held), so one message says
+  both.
+- **X11 waits as a worker can** (Medium, and finding 7). Each INCR piece
+  had 10 ms after the last, so a large picture from a slow owner failed;
+  off the main thread each has 4 s (`Patience::on_a_worker`), within one
+  deadline for the whole read (`CLIPBOARD_READ_LIMIT`, 15 s), and an
+  owner that does not answer `TARGETS` in time is asked nothing more
+  (`Error::TimedOut`), where each format was asked 4 s in turn (about
+  80 s for a frozen owner, by the review's count). Wayland's pipes read
+  within the same deadline (`read_fd_until`), not 4 s a wait.
+- **The pasted file is written as a copy is** (findings 4 and 6): a chunk
+  at a time through `copy_buffered`, counted (its `work` is its size) and
+  cancelled between two chunks, written through to a drive the user can
+  unplug (`pace_through`, the plan's end writing out the volume, names
+  included), its name flushed where Windows may keep it.
+- **The folder is the key's** (finding 5): `run_with_clipboard` takes
+  `Asked` at the key (a planned paste's from `plan_off`) and carries it
+  into the content's plan and the files' (`carry_out_asked`), so the
+  Folders pane's cursor moved while the clipboard was read changes
+  nothing. Files pasted had the same older gap, closed with it.
+- **A pasted text keeps its line ends** on Wayland (finding 9), as on X11
+  and Windows (`text_as_written`); a field's paste still makes them
+  Unix's.
+- **Windows tries a clipboard held by another program** ten times, 25 ms
+  apart (finding 11), then says it unread.
+- **Declined, finding 8** (an empty text hiding a picture beside it):
+  falling back to the picture would mean asking for it every time a text
+  is offered, which makes its owner draw it, or a second round trip
+  through a new gpui call, for a case no application was shown to make.
+  ADR-062 says so.
+
+Checked: the paste, clipboard, planning, `write_new` and sealed tests
+natively (38 passed), among them `a_paste_cancelled_leaves_nothing`
+(3 MiB counted, cancelled, nothing left); gpui_linux's patch tests (28,
+`an_owner_that_never_ends_is_said_unread` new: a pipe held open is said
+unread at its deadline); gpui_windows' under Wine (12,
+`clipboard_content_is_the_text_else_the_picture` new: the text taken
+over the picture, and a clipboard held 60 ms by another thread waited
+for); the paste and `write_new` tests under Wine (15); clippy for Linux,
+Windows and Apple silicon on core, ops-basic and the window. X11's
+`Patience` is compiled and checked by these tests alone: no window was
+pasted into on a plain X server since.
+
+## 2026-12-31: what was not yet reviewed of 0.12.0, reviewed
+
+What the review of 2026-12-30 left out (ADR-178, 180, 181, Convert To
+since, touch, the smaller changes), read again in six parts, each
+finding checked in the code before it was fixed:
+
+- **Notes in a file (ADR-181) merged by absence**, so a notes file saying
+  less than it did (another machine's write over ours, an older copy, a
+  file emptied) removed notes. Rewritten: each note stands beside how many
+  times it was changed, and only a removal written as one removes. A
+  model of random machines (200,000 runs, twice) settles; what it found
+  is fixed: a file replaced, notes that cannot be read, a plan stopped or
+  applied late. ADR-181 says what is left.
+- **Where a search matched (ADR-178):** a form feed inside a PDF's page
+  (`PDFium` gives one for a "fi" of some TeX fonts, seen on a PDF made
+  for it) shifted every page after it: the PDFs' text is read once more
+  for the index. Words left out of a search, and a message's body, are no
+  place to go to. A hit opens at its page once in each search, a preview
+  kept from its folder included.
+- **Convert To (ADR-179):** a film whose drive was pulled out made a copy
+  cut short, taken for whole; a film's and a sound's location stayed with
+  the location left out; a stuck ffmpeg was never seen as stuck; HEIC was
+  not offered where Skwir shows it but cannot convert it; a policy naming
+  one module twice refused PFM. Copies are made in staging folders, so
+  what a crash leaves is swept.
+- **Touch (gpui 0124):** a title bar's two taps and long press did
+  nothing: a drag claimed is a press only once the finger moved. **Film
+  frames (0123, ADR-180):** the planes of a film gone go at the first
+  frame without it; the slot has its old name again, for a helper of the
+  build before (and the AppImage's check, which still named it so).
+- **Searches kept (ADR-166)** hold no more a drive being ejected, and are
+  run again when hidden files were shown or hidden since. **Terminals:** a
+  command is waited for by a script in every one, its folder with the
+  session's own. **Usage** keeps a network folder's measure in a tab
+  asleep.
+- **Agents** are told the remembered passwords' ids and groups, not the
+  names the keyring gives, and refused at once where none is kept.
+- **A display that is gone (#75):** the file dialog's service opened on
+  the display its environment named, not there any more, and crashed.
+  The display that answers is found, else the desktop is told to ask
+  another program.
+
+Not tried: a real touchscreen, a real sync tool, real terminals (stand-ins
+in tests), calibre, a drive pulled out during a conversion (a failed read
+stood in for it).
+
+## 2026-12-31: a folder's pictures laid on its icon (ADR-177 amended)
+
+The user found a cover framed, the folder's icon small in its corner,
+too easily taken for a picture file. Six looks were drawn for them from
+the screenshots' pictures (pictures rising from behind the folder, laid
+at its bottom edge, on its front, cut to a folder's outline, the drag's
+fan with a large badge); they chose the pictures on the folder's front,
+as a pile by default, a fan or one as a setting.
+
+- **The provider makes the prints alone** (`covers::laid_out`): up to
+  three pictures, the cover in front where there is one, each cut to 3:2
+  in a thin white border with a soft shadow, laid as a pile (each a step
+  up and right), a fan (6° to either side) or one, on a clear ground of
+  3:2. It turns them itself (bilinear, weighed by coverage), as gpui
+  turns no picture. Fewer than three are one.
+- **The grid draws the folder's icon whole** and the cover on its front,
+  64 % of the icon's side wide, its bottom 12 % above the icon's
+  (`grid::covered`), never on a backdrop. `ui.grid_fill` no longer
+  touches covers.
+- **A setting**, `thumbnails.folder_cover_layout` ("Pictures on
+  folders": Pile, Fan, One), under Pictures from inside; a change makes
+  every cover again (`covers_changed`). Its words drafted in six
+  languages, the Folders setting's longer description too.
+
+Checked: the covers tests (six, the fan's new; 143 with the plugin
+toggles, settings and grid tests); the window on a
+display of its own (`covers_new.py` in the session's scratchpad, the
+README harness, release build): Pile, Fan and One at 128 px, Pile at
+64, 96 and 192 px, the dark look, and the Papirus, Adwaita and Breeze
+icons, the cover on each theme's front. Not checked: a Mac's and
+Windows' own folder icons (compiled only), whose front may lie
+elsewhere.
+
+## 2026-12-31: tags ready in the menu (ADR-182)
+
+- **Built.** The menu of files has a row of dots over its Tags submenu: the
+  pinned tags, then a Mac's seven colors, ten at most (`tags.ready`), each a
+  check of `tags.toggle`. The seven are stored by their English names and
+  shown in the window's language by the table of labels; written with the
+  Finder's digit where a Finder's list is. Gray is the palette's ninth
+  color, which no name is hashed to. A tag of files not read yet is said
+  unknown (`Check::Unknown`) and read on a worker.
+- **Found and fixed on the way.** The row came under the submenu, whose
+  first item had its order; a dot had the first letter of the name in the
+  file, not of the one shown (Y for Jaune). An answer read before a press
+  turned its dot back, and any plan's end took away what was being read: a
+  press now stands until its plan ends, and only the files a plan changed
+  are read again. `Rouge` typed in the tag editor made a second tag while
+  no file had `Red`: the editor offers the tags ready.
+- **Checked.** Tests: the row's tags, order and states; a tag pinned; none;
+  a selection past the thousand read; the digits; the labels in French,
+  under the user's dictionary; the keys along the row, the hint and the
+  menu's size. In a window of its own on Wayland (a headless compositor):
+  nothing tagged, one tagged, several differing, the dark look, a window
+  420 px wide, French, a pinned tag in Arabic; tags given by a click and by
+  Enter, taken by Space, read back from the files. With 100,000 files
+  selected, a press tagged them all in about 40 s, in the background, and
+  Ctrl+Z took them all back; the menu's answer took 2 to 8 ms (a debug
+  build). The six languages are drafted.
+- **Not checked.** A Finder, on a real Mac; Windows, not run; a screen
+  reader.
+
+## 2026-12-31: tags ready in the menu, amended in review (ADR-182)
+
+- **Spelling.** A color ready is written as the user has it: as the files
+  selected spell it, else as pinned, else as known. Before, `blue` on one
+  file and a press for the others wrote `Blue` on them, from the dot and
+  from the submenu's check, which had not done so before the row. The two
+  are one check by what they are (`MenuItem::same`).
+- **A press** stood only until its plan was told finished, which comes
+  before what follows plans is told what it changed: the dot could go back
+  to what was read before. It stands now until they were told
+  (`Executor::runs_plan`) and the source has read the files again
+  (`menu_answer_so_far`), and never for good.
+- **On a Mac** the seven are the Finder's own, by its names
+  (`NSWorkspace.fileLabels`); English elsewhere.
+- **Reading.** The files the listing does not know are read a folder's
+  together, in batches; closing the menu cancels the read and lets go of
+  what was held. The whole selection is counted from the listing, past a
+  thousand too, and after a press every file it gave the tag to is known,
+  so the next takes it back. Of 100,000 files (a release build, a listing
+  just read), counting them as the menu asks took 12 to 65 ms of the
+  window's thread: past 5,000 a worker counts them in slices, one count at
+  a time, and what the window waited was 2.3 ms at most; the count took 14
+  to 112 ms.
+- **Besides.** The dots' letters tell them apart in every language; no row
+  in the Trash; `F1` offers the pinned tags, and a color once a file has
+  it; the setting is "Tags in the files' menu".
+- **Checked.** Tests: spellings mixed across a selection, a pin's, a known
+  one's, one learned with the menu open; a press whose plan's end is seen
+  before what follows plans is told and after, one that did nothing; a
+  category of one from the row; 5,005 files given a tag and freed of it by
+  the next press; a `._` file through the command; the plugin switched off
+  during a read; the letters in every language; the Trash's menu, with the
+  plugin of the trash. Core's, the platform's, the tags' and the UI's
+  tests, and those of `skwir` about tags, settings and plugins switched off,
+  on Linux; `just check-cross`.
+- **In a window** (the release build, an X display of its own): light and
+  dark, English and Brazilian Portuguese; 14 entries, one tagged `blue`:
+  its dot a dash, a press gives them all `blue`, the next takes it back.
+  `just a11y-check`, with its new step for the row, and `just
+  frames-check`.
+- **Not checked.** A Mac, where the Finder's names are compiled only: the
+  names were given by a test. Windows, compiled only.
+
+## 2026-12-31: the games of every launcher in one place (ADR-184)
+
+- **Built.** The `games` plugin: `games:` lists what Steam (native,
+  Flatpak, Snap; every library folder, added games, what was played),
+  Heroic (Epic, GOG, Amazon and its own), Lutris, Bottles and RetroArch
+  installed, Steam and Epic on Windows and a Mac, each from its files,
+  read-only, on workers, followed only while a pane shows the place. A
+  place may ask for a view of its own, word its sorts and say what
+  opening means, with no branch in the shell. The Games view: the game
+  played last with Play, those played recently, every cover; the
+  launchers and the order in its row; the keys, the zoom, filters, the
+  mirrored window. Covers are read at the size drawn, in their own lane,
+  64 MiB at most. The sidebar draws a place the desktop has no icon for
+  with its own glyph, no more with a dot. The six languages are drafted.
+  Off until turned on in Settings › Plugins.
+- **Checked.** Tests on made-up libraries: every launcher, both of
+  Steam's layouts of pictures, two drives, shortcuts, files cut short at
+  every byte, a damaged database said and read again once whole, names
+  in Arabic and Japanese, ids no address may hold, changes followed. In
+  a headless compositor, a private home and stand-ins for the launchers:
+  light and dark, 420 px wide, the right-to-left pseudo-language, no
+  covers, a filter that finds nothing, the menu, the arrows through the
+  recent row and the grid, Enter (`steam steam://rungameid/…` asked of
+  the stand-in), Delete, F2, Ctrl+C and Ctrl+X refused, the clipboard as
+  it was. A library cut short keeps its games and says so until it is
+  whole. On a FUSE drive that answers nothing until it is told to: the
+  other libraries listed and followed, one question asked of the drive
+  however often the place is read, its games there once it answers. Games
+  hidden in Steam, by each file it kept them in, and in Heroic, left out.
+- **Measured**, a debug build on a busy computer, 1,500 games of
+  Steam's, 1,334 with covers: every game listed and the first covers
+  drawn in the first picture taken, about 0.55 s after the click. PSS
+  274 MB with the place shown, 299 after twelve pages, 267 back in the
+  home folder; 2 ticks of the processor in 5 s left alone.
+- **Merged, and offered where a game is.** Off, the plugin looks once a
+  start, on workers, for one game the place would list, and is then
+  offered in a toast (ADR-153, 11). A game added to Steam by hand starts
+  though the folder written for it is gone. Three tests.
+- **Not checked.** A real launcher started, or a real library beyond its
+  format; on Windows and on a Mac, neither run; a screen reader heard; a
+  drive unplugged while its game is asked for (a folder missing is); a
+  game hidden in a real Steam or Heroic (the files are made as their own
+  sources write them).
+
+## 2026-12-31: notes synced by themselves, through any folder (#72, ADR-181 amended)
+
+- **Merging** (ADR-181, 2 to 5): a sync folder, a file a machine, each
+  change with its time, the latest standing; nobody writes another's file,
+  so a sync tool never meets two versions of one.
+- **By itself** (6), off: what changes in Skwir is told three seconds
+  after, the others' files taken in as they change, what other programs
+  changed found by change times. No review, but for a folder's first sync
+  and notes gone outside Skwir. Core's `Plan::by_itself`: Undo passes over
+  such a plan, the History takes it back.
+- **Tags' choices** (7): colors, pins and their order, one-at-a-time
+  categories, label files kept in the sync folder. A category of one asks
+  the merge too.
+- **A command** (8) carries the folder for git and rclone, the user's
+  alone to set. The first line for WebDAV, `rclone copy --update` both
+  ways, lost a change: plain WebDAV keeps no file times, and the server's
+  were compared with the machine's. The line now sends this machine's
+  file and fetches the others', by `SKWIR_MACHINE`.
+- **Checked.** Tests: three machines merging in random orders, asked and by
+  themselves; two apps switched on following each other through their own
+  threads; clocks an hour apart; files cut short, emptied, of a later
+  version, naming what is outside the folder; Undo and the History.
+  `just notes-sync-check`: two apps following each other through a real
+  Syncthing (two of its own), git (a bare repository, two clones) and
+  rclone against its WebDAV server, on this machine alone, the guide's
+  lines run as written; the times between runs of the command cut to
+  seconds.
+- **A WebDAV folder opened in Skwir** as the sync folder, by GVfs's bridge
+  and by rclone's mount: GVfs's refused the second write (`EOPNOTSUPP`, a
+  mode it keeps not), as it did a sidecar's, rewritten there since the
+  sidecars were built. `notes::raw::replace` passes over it now, as copies
+  do (`fs::file::mode_kept`). A test does both, each change as long as
+  what it replaces.
+- **In a window** (the release build, an X display of its own): the first
+  sync asked for, looked over and applied; another machine's change come by
+  itself. The question stayed once answered another way: it is taken back.
+  The review said a file's notes were set "as synced": it says which.
+- **Reviewed apart**, before any release had it, and fixed, each with a
+  test where one could be made: a sync kept Undo from everything done
+  before it; files renamed onto each other's names took each other's
+  notes; a step left out as it ran was kept as refused for good; this
+  machine's file was written through a link planted in the sync folder; an
+  old copy's notes overrode newer ones; choices made since a sync went
+  with its undo; one folder misnamed or failing stopped or slowed the
+  others; the command ran while files were written there, on Undo, and as
+  an agent asked for a plan.
+- **Reviewed a second time**: the first fixes still guessed, by times and
+  places, which note the user had removed. A backup made by renaming
+  removed a file's notes everywhere; half a star given to an XMP sidecar
+  undid the next rating; what could not be given was never given again.
+  Skwir's own edits are now remembered note by note, and what they do not
+  explain is given back, or waits to be looked over.
+  A tag told, in a folder where 100,000 files hold notes on two machines,
+  takes 2 to 3 s of one worker (both files, 13 MB each, and the base read
+  and written whole).
+- **And a third**: ten faults, each fixed with a test or two. The edits were
+  remembered by which file it is, in a cache that keeps the last 4,000 or
+  so: a file saved anew, or a drive plugged in again, lost them, and so did
+  tagging 10,000 files at once. They are the plugin's now, by path, until
+  told (`NoteStores::observe_edits`). A rename made old notes new, or lost
+  those given before it came. A whole star after a half was taken for
+  rounding where halves are kept. A sync undone and asked again told every
+  machine this one's rating. Another machine's clock ahead hid a removal.
+- **Not checked.** A Mac; a server's folder over a real network; Nextcloud;
+  a large library through a slow server. The six languages are drafts.
+
+## 2026-12-31: one shelf with the desktop's (ADR-185)
+
+- **Built.** On Linux, where a program serves `sh.mandara.Shelf1` on the
+  session bus (`docs/shelf-service.md`), its shelf and Skwir's hold the
+  same files: what is shelved on either, or taken off it, is so on both,
+  and a file a plan renames or moves is followed there. Two Skwirs share
+  theirs through it. What is to be told is the difference with what the
+  desktop held when last read (`desktop::Mirror`), so nothing is echoed;
+  a shelf that comes later is joined, one that goes leaves Skwir's as it
+  is. One setting, on by default. Elsewhere the shelf is as before.
+- **Checked.** 14 tests against a service of the test's own on a private
+  bus, or of the merge alone: joined and left, restarted, hanging past
+  its timeout, one that follows no move, one that takes less than it is
+  given, two Skwirs at once, 5,000 files, 400 random orders of changes
+  with answers lost; the shelf's 25 passed 15 times in a row. Beside a
+  debug build of Mandara with its half of this, in its sandbox: shelved
+  and taken off on either side; renamed and undone; its shell restarted;
+  its shelves turned off, changed meanwhile and turned on; two Skwirs;
+  none open, minimized, closed; its shell stopped for 8 s (a file shelved
+  in Skwir in 111 ms, told once it went on); the setting off and on;
+  5,000 files on both in 3.6 s and off in 85 ms. Clippy on the crates
+  changed, and on the plugin for Windows and macOS. The six languages
+  are drafted.
+- **Reviewed, and put right.** A file the desktop refuses to be told of
+  keeps none of the others back; a file renamed while it is still looked
+  at is followed; one refused is offered again under a new name; turning
+  the setting off stops between two calls; a trash undone shelves its
+  files again. Calls are now promised in order, so a file taken off while
+  the desktop hangs stays off when the desktop takes it late. Five more
+  tests.
+- **Not checked.** A release build of either; a shelf served by another
+  desktop than Mandara; files on a server or an unplugged drive, but by
+  the tests' missing file.
+- **The second review.** The interface is `sh.mandara.Shelf1` now, and
+  each file is answered for. A file on an encrypted drive is never told,
+  and one moved into such a drive is taken off the desktop's shelf
+  (ADR-172). A file whose drive does not answer holds back no other: what
+  is taken off is told first, and that file is asked of again after 1, 2,
+  4, 8 and 16 seconds. Without a shelf of the desktop's, one question to
+  the bus is all, and none while Skwir's shelf is empty and not shown.
+  Only a window joins. A list cut short takes nothing off. A Replace
+  undone shelves the file that came back, and no other. The plugin's 39
+  tests pass, and with any one of ten of these fixes taken out some fail.
+- **Both halves together.** A debug build of Mandara with its half, in its
+  headless sandbox, and Skwir's half from a test, on that sandbox's bus:
+  three files shelved in 87 ms; one on an encrypted drive never told, one
+  moved into it taken off in 42 ms; beside a drive that never answered (a
+  FUSE mount only Mandara saw), a rename, a removal and a new file were
+  told in 1.04 s, one more meanwhile in 14 ms, and what waited 2.8 s after
+  the drive was back; 4,980 more in 4.2 s; 40 more on the desktop cut its
+  list at 5,000, with nothing taken off here, and the rest came once 30
+  were taken off; a shelf that is full leaves the file on Skwir's own.
+- **Merged, with three faults of a third review put right.** What an undo
+  puts back is shelved again by which file it is: undoing a Replace made
+  by a copy lost the file shelved, or shelved the copy's name. A file
+  moved into an encrypted drive while the desktop hung could leave
+  Skwir's shelf too, the answer lost. A URI no file has (the root's) is
+  not taken from the desktop. Four more tests.
+- **Not checked, still.** The two windows side by side since the second
+  review; a real encrypted drive (the tests say which folder is one); a
+  file of Skwir's falling out of a list cut short, but by the tests:
+  Mandara adds new files last.
+
+## 2026-12-31: applications as a place (ADR-183)
+
+- **Built.** `applications:` in the sidebar lists what is installed, in
+  the grid. On Linux an `AppImage`, an archive or a Flatpak dropped,
+  pasted or Install… is a plan to review, for the user alone; Delete
+  uninstalls. An `AppImage`'s entry and icon are read by a SquashFS
+  reader of the plugin's own (gzip and zstd; one squeezed otherwise is
+  known by its file's name). A file given in a window goes to the
+  desktop's installer where one answers. A system's package, and any file
+  on a Mac or on Windows, is said not to be installed from here yet.
+- **Each step has its notes** (`Operation::notes`): what an application
+  claims and replaces is under its own step, with several files too, and
+  marks a plan is given do not hide them. The name the user will see is
+  the one reviewed, the plain one beside it where they differ; a version
+  that is no version is not said; the copy given to Flatpak is made in the
+  cache or beside a file on an encrypted volume, never in `/var/tmp`.
+- **Checked.** Tests, with folders and programs of their own: the
+  listing's rules; install, update, uninstall and undo of an `AppImage`
+  and an archive; hostile archives writing nothing; a file changed after
+  its review; a record damaged, changed meanwhile, or written by the
+  desktop's installer; an installer absent, old, refusing, hanging or
+  trickling; Flatpak by a stand-in.
+- **Reviewed twice, merged and put right.** A reference to a Flatpak was
+  read 4 MiB far: a second name further on was installed, unsaid. It is
+  read whole or refused. A site read in the clear with no key is refused;
+  what is not signed, what Undo leaves, the file an application comes from
+  and the program an archive starts are said; Cancel stops Flatpak; one
+  that does not answer is no "not installed"; a menu on a server's archive
+  downloads nothing; the record is read whole or not at all.
+- **Flatpak 1.18.6 by hand**, in a folder of its own, with a repository and
+  a runtime made for it: the commands Skwir runs install a bundle, put a
+  newer one in its place and uninstall it; a reference installs from a
+  server here, and is refused by Flatpak where the application is there
+  already (`--or-update` or not): Skwir says so before.
+- **Not checked.** Flathub; the real desktop's installer; a file
+  dragged there by the pointer (its paste runs the same command); macOS
+  and Windows, not run.
+
+## 2026-12-31: 0.12.0 checked whole twice, and held for what came by contributors
+
+- **A first 0.12.0** (186d560ba) passed `release-check` whole (16 checks)
+  and GitHub's full workflow, then was not released: four pull requests
+  had come (#81 to #84), and the notes' sync was made automatic (ADR-181).
+  Its own idle share was 88.2 MiB of the 100 budgeted, its first frame 60
+  to 67 ms, its idle CPU 0 %.
+- **Found on the way.** `skwir-media` hung once as it closed under Wine, 1
+  time in 43 plays; the cause is not known. A test of `semantic` took the
+  pack in use for the harvest fed, and raced on GitHub's Windows (fixed).
+- **What came since, together**: lint of the workspace, 3,808 tests of the
+  core, the platform, the window, the binary and the notes' sync, 161 of
+  the shelf, Games and Applications; Windows and macOS compiled and linted.
+- **GitHub's Windows and macOS** (c24e92bff): seven tests failed, one
+  fault behind two of them: Windows gives a file renamed to a name let go
+  of a moment ago the birth of the one that had it, and the notes' sync
+  took it for another (fixed; Wine does not do it). The five others asked
+  what those systems do not have. Linux, its packages and arm64's passed.
+- **Idle**: own share 93.1 MiB of 100 (4 of the 5 more are the Inter font,
+  mapped by no other program that day), first frame 63 to 78 ms, idle CPU
+  0 %. A panel's header kept a folder for an application's own picture,
+  seen in the window and fixed.
+- **`release-check` stopped once**, on a test of rclone's uploads, and it
+  was no fault of the test: rclone empties its record of a file, then
+  writes it in place, and Skwir reading it between the two took it for no
+  record at all, and waited for the queue alone. A record caught so is
+  now not sent yet, and read again.
+- **An advisory came between the check and the build** (2027-01-01):
+  RUSTSEC-2026-0752, a deadlock in zbus where a service adds or removes an
+  object while it answers a call, as the file dialog does for each request
+  (`chooser.rs`). Not seen in Skwir. zbus 5.19.3 and 6.12.0 have the fix;
+  the commit that had passed was checked again with them.
+- **The Nix package** (`just package-nix-check`): `base` and `default`
+  built and looked over, `full` evaluated; 282.7 and 887.4 MiB with what
+  they need.
+- **Under Wine, twice no fault of a test.** The check stopped as one of
+  skwir's programs was killed while it listed its tests (by what is not
+  known): they are now asked four at a time, and again when killed. Then a
+  run of skwir's tests stood still: Wine 11.0's server went round for good
+  in `req_cancel_async`, read from its core, every program waiting for it.
+  Begun again, 161 of 161 passed in 44 s. Nothing ends such a server yet.
+- **`release-check` passed whole** on 5855eb81f (16 checks; two tests
+  passed at their second try under Wine), and GitHub's full workflow on
+  e480bbd8f (18 jobs, Windows and macOS included); what came between is
+  tests and documents.
+- **The packages** (`release-build`, 2 h 17 min). The first build was lost
+  with the reference machine, which died during Arch's package: begun
+  again from the start on another one, slower (14 threads, 9 W), all
+  eight packages and the patches passed.
+- **Published 2027-01-01**: 101 files, each checked against GitHub's copy.
+
+## 2027-01-02: the system's packages in Applications (ADR-183 amended)
+
+- **Built.** A `.deb`, an `.rpm` or pacman's package dropped on
+  Applications is a plan to review, then installed for everyone by apt,
+  dnf or pacman, whichever the system is made with; what one brought is
+  uninstalled by it. The review says what else is installed, updated or
+  removed with it, and that the version installed is a later one. The
+  root side is `skwir-package-worker`, run by `pkexec`: the file comes
+  open as its input, is copied where only root enters, and is held there
+  to the sum, the name and the version reviewed, and no package is
+  removed that the review did not name.
+- **Checked.** `tools/test/packages.sh`, in rootless containers of Debian
+  stable, Fedora 45 and Arch: a package made there and the system's own
+  `tree` really installed and removed by each manager; updated, a file of
+  settings changed by hand kept (Debian); put back to an earlier version,
+  by apt only where it was said; one that takes the place of another
+  (`Conflicts`, `Obsoletes`) stopped, or installed once that was said
+  (Fedora); another distribution's manager installed beside, a file
+  swapped after the review, or written over and renamed while the helper
+  reads it, an unsigned package said to be a trusted maker's (Fedora),
+  another name or version, an option for a name, a folder or an endless
+  file for the package, and an environment made to run the user's
+  programs: refused, or the package reviewed installed and no other.
+- **The password**, `tools/test/pkexec.sh`, with polkit's own daemon on
+  Debian stable and an agent that answers as a desktop's does: Cancel ends
+  with 126 and a wrong password with 127, nothing installed; the right one
+  installs the package, its file read from the input `pkexec` hands on.
+- **What the managers say to a user**, asked by the plugin's own code, a
+  second at most each: apt 2.6 and 3.0, dnf 5.4 and pacman say what comes
+  with a package. Dnf 4 (AlmaLinux 9) refuses a user's question, so the
+  review says that more may come, and reads in the RPM what it takes the
+  place of. Apt downloads as its own user `_apt` all along (2.6, 2.8 and
+  3.0), though only root enters the copy's folder: its sandbox is no
+  longer turned off.
+- **Not checked.** A desktop's own window for the password, and a real
+  computer instead of a container. Zypper's packages, Alpine's and Void's,
+  which say that they are not installed from here yet.
+
+**From the second review of the pull request**, the same day:
+
+- **A package that cannot be installed is refused** as the file is looked
+  at, in the manager's words or with the packages in the way, and so is
+  the uninstall of one that others need. Several applications uninstalled
+  together go in the order that lets each go. Pacman's answer leaves
+  conflicts out, so they are read in its records; those of the packages
+  that would come along are not.
+- **The same version, built again**: apt and dnf (4 and 5) left the old
+  files and ended with 0. Both are told to install again; pacman did.
+- **Nobody to ask for the password** is said, with what to install.
+  Pkexec's own question in a terminal is turned off.
+- **The helper** is told `trusted` or `untrusted`, removes what one killed
+  halfway left in `/run` and `/var/cache`, and refuses a read-only `/usr`.
+- **Checked** in containers: `packages.sh` with apt (Debian stable), dnf 5
+  (Fedora 45), dnf 4 (AlmaLinux 9) and pacman, each with the cases above,
+  a helper killed while the manager works, and a container mounted
+  read-only; `pkexec.sh` with no agent, in two languages and in a
+  terminal. The plugin's own questions were asked of apt (Debian testing),
+  dnf 5 and pacman: dpkg 1.23 words its log's refusal otherwise than 1.22,
+  which hid what needs a package, and is read now.
+- **Not checked.** A SteamOS, whose `/usr` is a read-only volume of
+  Btrfs' rather than mounted so. Dnf 4 tells a user nothing, so there the
+  reason still comes after the password. Pacman whose helper is killed
+  ends at its next word, the package in place and its own lock left.
+
+**The password's window**, the same day: a polkit policy with a sentence
+for installing and one for uninstalling, drafted in six languages with the
+desktop entry's (`tools/package/linux/l10n.sh policy`), in `skwir-tools`
+of each package, for the folder its helper is in. Gettext names Chinese
+`zh-Hans-CN` where polkit looks for `zh_CN`, and would have left it in
+English: the names are put back. Checked by `pkexec.sh`: pkexec's own
+words without the policy, and with it the sentence in English, French,
+Brazilian Portuguese and Chinese, each asked by an agent in that language;
+a password given is asked again a moment later. The packages with it were
+built and tried after (the end of this entry).
+
+**On real desktops**, in virtual machines in French, the helper started as
+`system.rs` starts it and not by Skwir's window: GNOME 48 on Debian 13 and
+Plasma 6.8 on Fedora 45, SELinux enforcing. Each window shows the
+sentence, for installing and for uninstalling; a package of the system's
+own was installed in both, and no copy stayed; SELinux refused nothing.
+What they showed that containers had not:
+
+- **Logging out halfway** ended the package manager with the session, and
+  left the package half configured and the copy in `/run`. The helper now
+  moves itself to a scope of the system's first. Checked on both desktops,
+  logged out while a package's script slept 20 s: the script went to its
+  end, the package is installed whole, no copy and no scope stay.
+- **Cancel, in Plasma's window**, ends `pkexec` with 127 and "Not
+  authorized", as a wrong password does, never with 126: the message says
+  that no password was given, or not the right one, or that this user may
+  not.
+- **Another package manager at work**: apt gave up at once, the password
+  given. It is waited for, a minute at most. Tried in containers with a
+  package of the manager's own taking 5 s meanwhile, to install and to
+  remove, and on both desktops. Dnf 4 and 5, which were thought to wait, do
+  not wait for rpm; and 5.4.6, on the Fedora desktop, does not say why it
+  failed where 5.4.10, in the container, does: so the lock is asked, and
+  nothing a manager says is read for it.
+
+**Reviewed**, the helper and these changes, by a reader who had not
+written them: no way for a user to run anything as root or to have another
+package installed. What it found, each shown in a container, and fixed:
+
+- In the new scope, **one program of a package's script ended for want of
+  memory** made systemd end the manager with it, the package half
+  configured. The scope is abandoned once the helper is in it.
+- **The caller's limits** (a file's size, the time a program runs), its
+  place in line where memory is short and its niceness reached the
+  manager: dpkg, held to files of 10 MB, was ended as it unpacked. The
+  helper sets them as systemd does for a service. Tried on the Debian
+  desktop, as no container's root may raise them: each was the system's
+  in the package's script.
+- **After the wait for another manager**, dnf and pacman put the version
+  reviewed in the place of a later one just brought. The helper is told
+  the version the review saw, and looks again.
+- The wait could last two minutes with apt, and its end was said in the
+  manager's words. Pacman, rpm and dpkg let the computer shut down halfway.
+
+`packages.sh` has these cases, and a fourth container for each manager,
+run by systemd: the session ends, memory is short, a shutdown is held back
+(not on AlmaLinux, whose container has no logind).
+
+Not checked: a manager at work for longer than the minute, but by hand;
+cgroup v1.
+
+The plugin's and the helper's tests supposed programs in `/usr/bin` and
+`/bin`, which NixOS has not: they hold there too.
+
+**From Skwir's own window**, the Debian and Fedora packages built from
+this tree and installed in the same two virtual machines, nothing put
+there by hand: the policy and the helper come with `skwir-tools`, in the
+folder each system has for them. On both desktops, from the file's menu:
+the review (Fedora's own package said signed, and what dnf brings with it
+named), the password window with its sentence in French, a password
+refused by Cancel (GNOME: cancelled before anything was done; Plasma: no
+password given, or not the right one), a package of the system's own
+installed then undone, and an application installed, shown in
+Applications under the name the review gave, and uninstalled there. No
+copy and no scope stayed, and SELinux refused nothing. The password
+window came 3 s after Apply on Plasma, and later on GNOME, while the
+computer compiled. Not tried there: a file dropped on Applications.
+
+## 2027-01-02: Tag names shared between files (#86, #92, HibernalGlow)
+
+- **What.** The names of tags, their colours and the ids of the stores
+  they came from are kept once for all the files that have them
+  (`crates/plugins/tags/src/attrs/shared.rs`): 32 shards, 8 MiB at most,
+  the oldest let go of first. A row holds its own reference, so what is
+  let go of stays whole where it is shown. A volume whose index is not
+  kept has names of its own, never in the shared ones.
+- **Measured** on Linux by the benchmark that came with it (`skwir-bench
+  tagged-search`), release builds before and after, four rounds
+  alternated: 20,000 files with 20 tags each, a search's peak 147 → 112 MB;
+  with 5 tags each, about 107 → 99 MB; its time the same within what varies
+  between rounds.
+- **Checked:** the two crates' tests (130) and clippy, GitHub's check, and
+  `just check-windows` and `just check-macos`. Not measured on Windows or
+  macOS.
+
+**Films on the reporter's laptop (#71)**, four threads, v0.12.0, the media
+helper alone by `pidstat` over 10 s: 112 % of a core before 0.12.0, 83 %
+with it, 49 % once `gst-plugin-va` was installed; mpv 12 %. The window's own
+share was not measured. Without that package GStreamer has no VA-API
+decoder on Arch: `skwir-media`'s packages there name it among what they
+can use.

@@ -57,6 +57,8 @@ pub mod desktop_style;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod devices;
 pub mod diagram;
+#[cfg(target_os = "linux")]
+pub mod display;
 pub mod document;
 #[cfg(feature = "embed")]
 pub mod embed;
@@ -71,6 +73,7 @@ pub mod file_reference;
 pub mod filesystem;
 #[cfg(any(target_os = "macos", test))]
 mod finder_favorites;
+pub mod finder_tags;
 pub mod folder_names;
 pub mod fonts;
 pub mod git;
@@ -167,3 +170,4 @@ pub mod text_rows;
 pub mod apps;
 pub mod archive;
 pub mod convert_job;
+pub mod copy_work;

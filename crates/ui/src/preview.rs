@@ -236,6 +236,7 @@ pub(crate) struct Showing {
     nested: Vec<Arc<Nested>>,
     containers: Vec<Option<crate::members::Parked>>,
     page: u32,
+    placed_in: Option<skwir_core::location::Location>,
     seconds: Option<f64>,
     zoom: Option<f32>,
     fit_width: bool,
@@ -272,6 +273,7 @@ impl Showing {
             nested: Vec::new(),
             containers: Vec::new(),
             page: 1,
+            placed_in: None,
             seconds: None,
             zoom: None,
             fit_width: false,
@@ -307,6 +309,7 @@ impl Showing {
         swap(&mut self.nested, &mut state.nested);
         swap(&mut self.containers, &mut state.containers);
         swap(&mut self.page, &mut state.page);
+        swap(&mut self.placed_in, &mut state.placed_in);
         swap(&mut self.seconds, &mut state.seconds);
         swap(&mut self.zoom, &mut state.zoom);
         swap(&mut self.fit_width, &mut state.fit_width);
@@ -416,6 +419,9 @@ struct Pending {
 enum Target {
     /// This entry: what `seen` counts of it moving, its key and version.
     Shown(u64, PreviewKey, Version, skwir_core::entry::Entry),
+    /// This entry, which is no file and has no path (a game): what its row
+    /// says is all there is to show.
+    Row(Box<ShownRow>),
     /// Nothing: the panel shows the location (a search, the shelf), or the
     /// volume is let go of.
     Nothing,
@@ -424,6 +430,17 @@ enum Target {
     /// drawn stays as it is until the hold's time: a pane on its way is no
     /// state of its own to draw (the user's rule, 2026-12-06).
     NotYet,
+}
+
+/// An entry without a path the panel shows by what its row says.
+#[derive(Clone, PartialEq)]
+struct ShownRow {
+    pane: PaneId,
+    entry: skwir_core::Entry,
+    /// Where it leads: a game's folder.
+    leads: Option<skwir_core::Location>,
+    /// The words it was said in (`words::revision`).
+    said: u64,
 }
 
 /// The pane moved and what it will show is not known yet: until when what
@@ -718,6 +735,8 @@ pub struct Info {
     /// What the type is called until the database's name arrives
     /// (`typenames::fallback_of`).
     pub type_fallback: String,
+    /// What it is, for one that is no file and says so (`keys::PLACE_KIND`).
+    pub kind: Option<String>,
     pub mime: Option<String>,
     /// How far `mime` is settled.
     pub typing: Typing,
@@ -1328,6 +1347,10 @@ pub struct PreviewState {
     cancel: Option<CancelToken>,
     pub(crate) generation: u64,
     key: Option<PreviewKey>,
+    /// The entry shown in a file's place, one that is none.
+    row: Option<ShownRow>,
+    /// Its picture, as this frame draws it (`Shell::draw_row_picture`).
+    pub(crate) row_picture: Option<crate::game_art::Drawn>,
     version: Option<Version>,
     /// What the name of the file shown decided when its preview began:
     /// renamed to a name that decides the same, it is the same preview
@@ -1362,6 +1385,10 @@ pub struct PreviewState {
     /// what it brings keeps the folds, the selection and the place.
     pub(crate) refresh: bool,
     pub(crate) page: u32,
+    /// The location it was last shown in: come to from another, a hit is
+    /// opened at the page it matched on (`page_to_open`); in the same one,
+    /// it stays where the reader left it.
+    placed_in: Option<skwir_core::location::Location>,
     pub(crate) seconds: Option<f64>,
     pub(crate) zoom: Option<f32>,
     pub(crate) fit_width: bool,
@@ -1828,6 +1855,8 @@ impl Default for PreviewState {
             busy_timer: None,
             cancel: None,
             generation: 0,
+            row: None,
+            row_picture: None,
             key: None,
             version: None,
             named: None,
@@ -1840,6 +1869,7 @@ impl Default for PreviewState {
             to_nothing: false,
             refresh: false,
             page: 1,
+            placed_in: None,
             seconds: None,
             zoom: None,
             fit_width: false,
@@ -2954,6 +2984,25 @@ pub fn source_instead(
     Ok(data)
 }
 
+/// The page the file `metadata` is of is to be opened at in the location
+/// `at`, noted in `placed_in`: the one its words were found on (ADR-178),
+/// where it was shown in another location before, or in none (another
+/// search is another place). In the same one, `None`: it stays where the
+/// reader left it, though the file was written since.
+fn page_to_open(
+    placed_in: &mut Option<skwir_core::location::Location>,
+    at: Option<&skwir_core::location::Location>,
+    metadata: &skwir_core::entry::Metadata,
+) -> Option<u32> {
+    if placed_in.as_ref() == at {
+        return None;
+    }
+    *placed_in = at.cloned();
+    skwir_core::fields::Matched::of(metadata)
+        .filter(|matched| matched.kind.is_page())
+        .map(|matched| matched.part)
+}
+
 /// What the panel shows of a preview that failed: why, and Full preview
 /// when only the file's size kept it from being shown.
 fn failure_content(error: anyhow::Error) -> PreviewContent {
@@ -4057,7 +4106,7 @@ impl Shell {
         self.let_kept_go_due();
         if !(self.preview.panel_open() || self.preview.peek) {
             self.preview.walk = Walk::default();
-            if self.preview.key.is_some() {
+            if self.preview.key.is_some() || self.preview.row.is_some() {
                 self.cancel_preview(window, cx);
             }
             self.preview.let_go_of_held();
@@ -4118,6 +4167,14 @@ impl Shell {
                     &code,
                     &cx.global::<Theme>().diagrams,
                 ) else {
+                    if let Some(entry) = pane.entry(id) {
+                        return Target::Row(Box::new(ShownRow {
+                            pane: self.pane,
+                            entry: entry.clone(),
+                            leads: pane.location_of(id),
+                            said: skwir_core::words::revision(),
+                        }));
+                    }
                     // The listing fills: the entry may come (Back, its
                     // folder listed again).
                     return if pane.listing.is_complete() {
@@ -4205,7 +4262,7 @@ impl Shell {
             // (`in_place`), or, a switch waiting, as what it switches to
             // (`to_nothing`), the next file's request let go now. A volume
             // let go of lets go at once.
-            Target::Nothing if !letting && self.ui().list.holding() => {
+            Target::Nothing | Target::Row(_) if !letting && self.ui().list.holding() => {
                 self.preview.unsure = None;
                 if waiting.is_some() {
                     self.show_nothing(cursor, true, window, cx);
@@ -4217,6 +4274,10 @@ impl Shell {
             }
             Target::Nothing => {
                 self.show_nothing(cursor, !letting, window, cx);
+                return false;
+            }
+            Target::Row(row) => {
+                self.show_row(*row, window, cx);
                 return false;
             }
         };
@@ -4293,6 +4354,84 @@ impl Shell {
         }
     }
 
+    /// An entry that is no file (`Target::Row`): the header names it, and
+    /// Properties says what its row does. Nothing is read of it.
+    fn show_row(&mut self, row: ShownRow, window: &mut Window, cx: &mut Context<Self>) {
+        self.preview.unsure = None;
+        if self.preview.row.as_ref() == Some(&row) {
+            // Its icon, once read (`icons.request`).
+            let shown = &mut self.preview.info.icon;
+            self.icons.follow_entry_icon(shown, &row.entry, || None, 48);
+            return;
+        }
+        // The same one, played or resized meanwhile, is not let go of.
+        let same = self
+            .preview
+            .row
+            .as_ref()
+            .is_some_and(|shown| (shown.pane, shown.entry.id) == (row.pane, row.entry.id));
+        if !same {
+            self.show_nothing(Some(row.entry.id), true, window, cx);
+        }
+        let entry = &row.entry;
+        let value = |key: &str| entry.metadata.value(key);
+        self.preview.info = Info {
+            name: crate::views::entry::DrawnName::of(entry.drawn_name()).to_string(),
+            on_disk: crate::views::entry::DrawnName::of(&entry.name).to_string(),
+            kind: value(keys::PLACE_KIND)
+                .and_then(skwir_core::Value::as_str)
+                .map(str::to_owned),
+            size: value(keys::SIZE)
+                .and_then(skwir_core::Value::as_u64)
+                .map(format::size),
+            icon: self.icons.entry_icon(entry, || None, 48),
+            typing: Typing::Settled,
+            ..Info::default()
+        };
+        self.preview.properties = crate::properties::row_groups(entry, row.leads.as_ref());
+        self.preview.properties_at = None;
+        self.preview.properties_entry = None;
+        self.preview.noted = None;
+        // What was read of the file shown before, and what of it is still
+        // on its way.
+        self.preview.fields_generation += 1;
+        self.preview.fields_for = None;
+        self.preview.fields.clear();
+        self.preview.fields_joined.clear();
+        self.preview.access.clear();
+        self.preview.general.clear();
+        self.preview.volume = None;
+        self.preview.sources_generation += 1;
+        self.preview.plugin_rows.clear();
+        self.preview.selection_summary.clear();
+        self.preview.summary_at = None;
+        self.preview.ways.clear();
+        self.preview.row = Some(row);
+        cx.notify();
+    }
+
+    /// The picture the row shown names (a game's cover), as far as it is
+    /// read, for this frame: where the preview is drawn.
+    pub(crate) fn draw_row_picture(&mut self, window: &Window) {
+        self.preview.row_picture = self
+            .preview
+            .row
+            .as_ref()
+            .filter(|_| self.preview.previews())
+            .and_then(|row| {
+                skwir_core::games::Art::of(&row.entry.metadata, skwir_core::games::COVER)
+            })
+            .map(|art| {
+                self.game_art
+                    .draw(&art, ROW_PICTURE * window.scale_factor())
+            })
+            .filter(|drawn| !matches!(drawn, crate::game_art::Drawn::Missing));
+        if self.preview.row_picture.is_some() {
+            let (app, wake) = (Arc::clone(&self.app), self.waker());
+            self.game_art.request(&app, &wake);
+        }
+    }
+
     /// What the preview is to show is `entry` (`Target::Shown`), `seen`
     /// counting what moves of it: the same file stays as drawn, followed
     /// where it moved (ADR-162); another begins a switch (`Showing`). The
@@ -4328,6 +4467,7 @@ impl Shell {
         }) {
             return true;
         }
+        self.preview.row = None;
         let previews = self.preview.previews();
         let here = cursor.is_none();
         if here || entry.is_dir() {
@@ -4387,14 +4527,6 @@ impl Shell {
             self.cancel_preview(window, cx);
             self.preview.key = Some(key.clone());
             self.preview.phase = PreviewPhase::Queued;
-            // A search's hit opens at the page its words were found on
-            // (ADR-178): a page or a slide, which the preview shows as one.
-            if !here
-                && let Some(matched) = skwir_core::fields::Matched::of(&entry.metadata)
-                    .filter(|matched| matched.kind.is_page())
-            {
-                self.preview.page = matched.part;
-            }
             // Left for another entry: the next folder is stood for again.
             self.preview.stand_in_left = false;
             // The step taken in the pane's order: a walk's goes on, and
@@ -4436,6 +4568,7 @@ impl Shell {
             self.preview.info = Info {
                 name: crate::views::entry::DrawnName::of(entry.drawn_name()).to_string(),
                 on_disk: crate::views::entry::DrawnName::of(&entry.name).to_string(),
+                kind: None,
                 type_fallback: crate::typenames::fallback_of(&entry),
                 mime,
                 typing,
@@ -4495,13 +4628,13 @@ impl Shell {
         if self.preview.info.here != here {
             self.name_as_reached(here, &entry, &key);
         }
-        // An icon not known when the entry was shown is asked for again
-        // until it is (the theme is read on a worker, `icons.request`);
-        // one the theme lacked, as the theme stands (another chosen since
-        // may have it), from what the cache knows.
-        if self.preview.info.icon.pic().is_none() {
-            self.preview.info.icon = self.icons.entry_icon(&entry, || Some(key.path.clone()), 48);
-        }
+        // Its icon as it is known now: the theme's and pictures are read on
+        // a worker (`icons.request`), a folder standing for a picture
+        // meanwhile; one the theme lacked, as the theme stands (another
+        // chosen since may have it).
+        let shown = &mut self.preview.info.icon;
+        self.icons
+            .follow_entry_icon(shown, &entry, || Some(key.path.clone()), 48);
         if self.preview.properties_at != Some(seen)
             || self.preview.properties_entry.as_ref() != Some(&entry)
         {
@@ -4700,6 +4833,7 @@ impl Shell {
                 self.preview_arrived(result, window, cx);
             }
         }
+        self.open_at_match(&entry, cx);
         if self.preview.phase != PreviewPhase::Queued {
             return false;
         }
@@ -4715,21 +4849,58 @@ impl Shell {
         }
         if self.take_kept(&key, &version, &entry, window, cx) {
             self.name_as_reached(here, &entry, &key);
-        } else {
-            // A file come back to, read again: the frames say why (how it
-            // was left, `kept_preview::Left`), for frames-check.
-            let left = self.preview.leaving.take(&key);
-            if !self.take_ahead(&key, &version, window, cx) {
-                if let Some(left) = left
-                    && let Some(name) = key.path.file_name()
-                {
-                    crate::frames::again(&name.to_string_lossy(), left.why());
-                }
-                let book = self.preview.book_text_size(&cx.global::<Theme>().sizes);
-                self.preview_request(&key, &version, &entry, book);
+            // Kept from another place, at another page than the hit's: that
+            // page is shown in its stead, before the window changes.
+            self.open_at_match(&entry, cx);
+            if self.preview.phase != PreviewPhase::Queued || self.turn_from_kept(window, cx) {
+                return false;
             }
         }
+        // A file come back to, read again: the frames say why (how it
+        // was left, `kept_preview::Left`), for frames-check.
+        let left = self.preview.leaving.take(&key);
+        if !self.take_ahead(&key, &version, window, cx) {
+            if let Some(left) = left
+                && let Some(name) = key.path.file_name()
+            {
+                crate::frames::again(&name.to_string_lossy(), left.why());
+            }
+            let book = self.preview.book_text_size(&cx.global::<Theme>().sizes);
+            self.preview_request(&key, &version, &entry, book);
+        }
         false
+    }
+
+    /// A search's hit is opened at the page its words were found on
+    /// (ADR-178), a page or a slide, whatever of the file was shown or kept
+    /// (`Kept`) before: once for each location it is come to in
+    /// (`page_to_open`), before anything is asked for it.
+    fn open_at_match(&mut self, entry: &skwir_core::entry::Entry, cx: &mut Context<Self>) {
+        let page = {
+            let ws = self.app.workspace.read();
+            let at = ws.pane(self.pane).and_then(|pane| pane.location());
+            page_to_open(&mut self.preview.placed_in, at, &entry.metadata)
+        };
+        // A member gone into has pages of its own.
+        let Some(page) = page.filter(|_| self.preview.nested.is_empty()) else {
+            return;
+        };
+        let paged = self.preview.reader.session.is_some()
+            || matches!(
+                &self.preview.content,
+                Some(PreviewContent::Image {
+                    detail: Some(PreviewInfo::Document { .. }),
+                    ..
+                })
+            );
+        if paged {
+            self.preview_go_page(page, cx);
+        } else if self.preview.phase != PreviewPhase::Idle && self.preview.page != page {
+            // Not read yet: what is asked, or was, is asked at that page.
+            self.cancel_pending_preview();
+            self.preview.page = page;
+            self.preview.phase = PreviewPhase::Queued;
+        }
     }
 
     /// What the panel shows while nothing is selected in the active pane:
@@ -7288,6 +7459,7 @@ impl Shell {
         }
         self.preview.play_from = None;
         self.preview.key = None;
+        self.preview.row = None;
         self.preview.version = None;
         self.preview.info = Info::default();
         while self.preview.rx.try_recv().is_ok() {}
@@ -7303,6 +7475,7 @@ impl Shell {
         self.preview.phase = PreviewPhase::Idle;
 
         self.preview.page = 1;
+        self.preview.placed_in = None;
         self.preview.seconds = None;
         self.preview.zoom = None;
         self.preview.fit_width = false;
@@ -9704,6 +9877,24 @@ pub(crate) fn content(
         // On its way, before the wait has lasted: the room it will show
         // in, empty, so the area is laid out for it (`watch_area`).
         None if shell.preview.phase != PreviewPhase::Idle => div().flex_1().into_any_element(),
+        None if let Some(drawn) = &p.row_picture => div()
+            .flex_1()
+            .min_h_0()
+            .p_4()
+            .flex()
+            .items_center()
+            .justify_center()
+            .children(match drawn {
+                crate::game_art::Drawn::Ready(image) => Some(
+                    gpui::img(Arc::clone(image))
+                        .max_w_full()
+                        .max_h_full()
+                        .rounded_md()
+                        .object_fit(gpui::ObjectFit::Contain),
+                ),
+                _ => None,
+            })
+            .into_any_element(),
         // Nothing to look at: the header says what it is, and Properties,
         // while on, the rest. While off, the type's icon stands for a
         // preview, so the panel is not left blank, and a folder's preview
@@ -10257,6 +10448,9 @@ const ICON: f32 = 36.;
 /// The type's icon where there is nothing to preview and Properties is
 /// off: a picture, at its own size whatever the text's.
 const STAND_IN: f32 = 64.;
+/// The longer side a row's picture is asked at (`Shell::draw_row_picture`):
+/// drawn no larger than it is, whatever the panel's room.
+const ROW_PICTURE: f32 = 450.;
 
 /// The rating and the tags of the file shown, while a store keeps them:
 /// items of the facts' wrapping line, after them where they fit, else on
@@ -10469,6 +10663,9 @@ fn dated(shell: &Shell, t: SystemTime) -> String {
 }
 
 pub(crate) fn type_label(shell: &Shell, info: &Info) -> Option<String> {
+    if info.kind.is_some() {
+        return info.kind.clone();
+    }
     if info.is_dir {
         return Some(crate::typenames::folder().say());
     }
@@ -11960,6 +12157,61 @@ mod tests {
             back.finds(&held, &key("l'été.md"), &at(6), false),
             "not stat-ed: says nothing of its version"
         );
+    }
+
+    /// A search's hit is opened at the page its words were found on, though
+    /// its preview was kept from its folder or from another search; come
+    /// back to in the same search, it stays where the reader left it.
+    #[test]
+    fn a_hit_is_opened_at_its_page_once_in_each_search() {
+        use super::{Showing, page_to_open};
+        use skwir_core::fields::{Matched, Part};
+        use skwir_core::location::Location;
+        let noted = |part, kind| {
+            let mut metadata = skwir_core::entry::Metadata::default();
+            let matched = Matched {
+                part,
+                parts: 1,
+                kind,
+            };
+            metadata.set(
+                skwir_core::entry::keys::MATCHED,
+                matched.value(),
+                skwir_core::entry::Provenance::Filesystem,
+            );
+            metadata
+        };
+        let folder = Location::new("file", "/x/l'été");
+        let budget = Location::new("search", "content:budget");
+        let audit = Location::new("search", "content:audit");
+        let mut shown = None;
+        let plain = skwir_core::entry::Metadata::default();
+        assert_eq!(page_to_open(&mut shown, Some(&folder), &plain), None);
+        let hit = noted(87, Part::Page);
+        assert_eq!(page_to_open(&mut shown, Some(&budget), &hit), Some(87));
+        assert_eq!(page_to_open(&mut shown, Some(&budget), &hit), None);
+        // Written since, its words moved: the reader is not.
+        let moved = noted(88, Part::Page);
+        assert_eq!(page_to_open(&mut shown, Some(&budget), &moved), None);
+        let other = noted(5, Part::Slide);
+        assert_eq!(page_to_open(&mut shown, Some(&audit), &other), Some(5));
+        // Through its folder and back: a hit come to again.
+        assert_eq!(page_to_open(&mut shown, Some(&folder), &plain), None);
+        assert_eq!(page_to_open(&mut shown, Some(&audit), &other), Some(5));
+        // A chapter is no page the preview shows.
+        let chapter = noted(7, Part::Chapter);
+        assert_eq!(page_to_open(&mut shown, Some(&budget), &chapter), None);
+
+        // Kept, it knows where it was shown, whatever is shown meanwhile.
+        let mut state = super::PreviewState::default();
+        let mut kept = Showing::fresh(crate::reader::ReaderState::new(false, false));
+        state.placed_in = Some(folder.clone());
+        kept.swap(&mut state);
+        assert_eq!(state.placed_in, None);
+        state.placed_in = Some(budget.clone());
+        kept.swap(&mut state);
+        assert_eq!(state.placed_in, Some(folder));
+        assert_eq!(kept.placed_in, Some(budget));
     }
 
     /// A preview kept is shown again only as the file stands: at the

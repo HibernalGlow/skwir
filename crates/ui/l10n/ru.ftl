@@ -1003,6 +1003,9 @@ clashes_title = { $count ->
     }
 
 # draft
+clipboard_unread = Не удалось прочитать буфер обмена: попробуйте ещё раз
+
+# draft
 clipboard_all_gone = Скопированные элементы больше не существуют
 
 # draft
@@ -2797,7 +2800,7 @@ commands_toolbar_last_description = Перевести фокус на посл�
 commands_toolbar_menu = Меню панели инструментов
 
 # draft
-commands_toolbar_menu_description = Открыть или закрыть меню «Ещё», меню «Вид», выбор кнопок видов, фоны вида «Карта» или меню «Ещё» закреплённого проигрывателя (kind: more, view_options, view_buttons, map_backgrounds, player)
+commands_toolbar_menu_description = Открыть или закрыть меню «Ещё», меню «Вид», выбор кнопок видов, фоны вида «Карта», порядок вида «Игры» или меню «Ещё» закреплённого проигрывателя (kind: more, view_options, view_buttons, map_backgrounds, games_sort, player)
 
 # draft
 commands_toolbar_next = Следующая кнопка
@@ -4447,6 +4450,9 @@ keymap_flag_lists = при открытом списке
 
 keymap_flag_offers = когда поле предлагает вариант
 
+# draft
+keymap_flag_opens = там, где у Enter своё действие
+
 keymap_flag_package = на пакете
 
 keymap_flag_place = на теге или другом месте
@@ -5310,6 +5316,9 @@ media_volume_muted = Громкость · звук отключён
 media_volume_percent = { $percent }%
 
 # draft
+menu_check_unknown = Пока неизвестно
+
+# draft
 menu_close_tab = Закрыть вкладку
 
 # draft
@@ -5431,6 +5440,12 @@ menu_restore = Восстановить
 
 # draft
 menu_tab_to_window = Переместить в новое окно
+
+# draft
+menu_tag_add = Добавить тег { $tag }
+
+# draft
+menu_tag_remove = Снять тег { $tag }
 
 # draft
 menu_terminal_clear = Очистить историю
@@ -10814,7 +10829,7 @@ commands_forget_remembered_description = Кнопка «Забыть» в спи
 commands_remembered = Сохранённые пароли
 
 # draft
-commands_remembered_description = Пароли, которые Skwir хранит в связке ключей, потому что пользователь попросил их запомнить, под именами, которые им даёт связка ключей, сгруппированные по тому, что они открывают; сами пароли — никогда
+commands_remembered_description = Пароли, которые Skwir хранит в связке ключей, потому что пользователь попросил их запомнить, под именами, которые им даёт связка ключей, сгруппированные по тому, что они открывают; сами пароли — никогда. Агенту сообщаются их идентификаторы и группы, но не имена
 
 # draft
 commands_unlock_keyring = Разблокировать связку ключей
@@ -10887,3 +10902,60 @@ review_forget_hint = Enter — забыть, Escape — отмена
 
 # draft
 review_forget_stopped_waiting = Ожидание прекращено: ничего не забыто
+
+# draft
+games_view_all = Все игры
+
+# draft
+games_view_all_launchers = Все
+
+# draft
+games_view_history = Последний запуск: { $when } · Время в игре: { $time }
+
+# draft
+games_view_history_time = Время в игре: { $time }
+
+# draft
+games_view_history_when = Последний запуск: { $when }
+
+# draft
+games_view_launcher_tip = Выбрать, чьи игры показывать
+
+# draft
+games_view_not_played = Ещё не запускалась
+
+# draft
+games_view_play = Играть
+
+# draft
+games_view_play_name = Играть в { $name }
+
+# draft
+games_view_recent = Недавние игры
+
+# draft
+games_view_said = { $launcher }. { $history }
+
+# draft
+games_view_size = { $size }
+
+# draft
+games_view_sort = Сортировать игры
+
+# draft
+games_view_when = { $when }
+
+# draft
+properties_last_played = Последний запуск
+
+# draft
+properties_launcher = Программа запуска
+
+# draft
+properties_play_time = Время в игре
+
+# draft
+review_apply_for_good_hint = Enter — применить, отменить можно будет не всё; Esc — отклонить
+
+# draft
+review_step_said_more = { $step }. { $more }

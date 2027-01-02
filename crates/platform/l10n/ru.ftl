@@ -169,6 +169,9 @@ convert_install = Чтобы преобразовывать файлы, уста
 convert_media_empty = ffmpeg создал пустую копию
 
 # draft
+convert_media_cut_short = ffmpeg не смог прочитать файл целиком: { $said }
+
+# draft
 convert_media_failed = ffmpeg не смог создать копию ({ $status }): { $said }
 
 # draft
@@ -1246,3 +1249,6 @@ windows_unlock_silent = диалог разблокировки Windows не о�
 
 # draft
 windows_unlock_unopened = не удалось открыть диалог разблокировки Windows: { $error }
+
+# draft
+open_not_launcher = это не адрес программы запуска игр

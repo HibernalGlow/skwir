@@ -169,6 +169,9 @@ convert_install = 安装 { $program } 以转换文件
 convert_media_empty = ffmpeg 生成了空副本
 
 # draft
+convert_media_cut_short = ffmpeg 无法读取全部内容：{ $said }
+
+# draft
 convert_media_failed = ffmpeg 无法制作副本（{ $status }）：{ $said }
 
 # draft
@@ -1208,3 +1211,6 @@ recent_windows_no_folder = Windows 未告知其“最近使用的项目”文件
 
 # draft
 recent_windows_unread = 无法读取 Windows 的“最近使用的项目”文件夹：{ $error }
+
+# draft
+open_not_launcher = 不是游戏启动器的地址

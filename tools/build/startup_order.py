@@ -38,6 +38,9 @@ import time
 import zlib
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "tools/test"))
+
+import drivers  # noqa: E402
 PT = pathlib.Path("/sys/bus/event_source/devices/intel_pt")
 # Where an X server's socket and its lock, naming its pid, are.
 X11_SOCKETS = pathlib.Path("/tmp/.X11-unix")
@@ -210,7 +213,7 @@ class Session:
         # Asked once how much of Skwir to use (ADR-153): the start most
         # users run, not their first.
         (self.root / "state" / "skwir").mkdir()
-        (self.root / "state" / "skwir" / "state.toml").write_text("[core]\nplugins_asked = true\n")
+        (self.root / "state" / "skwir" / "state.toml").write_text('[core]\nplugins_asked = true\nplugins_suggested = ["games"]\n')
         self.args = args
         self.procs = []
         self.bus = None
@@ -297,7 +300,7 @@ class Session:
     def app_env(self, display):
         env = self.clean_env()
         env.update(display)
-        env.update(HOME=str(self.home), VK_ICD_FILENAMES=self.args.icd,
+        env.update(HOME=str(self.home), **drivers.one_mesa(self.args.icd),
                    XDG_CONFIG_HOME=str(self.root / "config"),
                    XDG_CACHE_HOME=str(self.root / "cache"),
                    XDG_STATE_HOME=str(self.root / "state"),

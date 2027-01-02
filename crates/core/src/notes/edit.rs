@@ -144,6 +144,18 @@ impl TagChange {
     }
 }
 
+/// What a file's notes were as a plan of many files was made
+/// (`SetNotes::over`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Over {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rating: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
+}
+
 /// Set some of a file's notes: its tags (the whole list, or a change of
 /// them), its rating (0 removes it), its comment (empty removes it); what
 /// is left out stays.
@@ -173,6 +185,16 @@ pub struct SetNotes {
     /// "tag “a.jpg” family").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<Tenses>,
+    /// A step of a plan of many files, which goes on past one it cannot
+    /// set: a file holding other notes than the plan was made over (of
+    /// those it sets), gone, or whose notes cannot be written, is left
+    /// out, said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub over: Option<Over>,
+    /// It brings here what was changed elsewhere: no edit of the user's,
+    /// nor is its undo ([`NoteStores::observe_edits`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub elsewhere: bool,
     #[serde(skip)]
     #[schemars(skip)]
     stores: Option<Arc<NoteStores>>,
@@ -213,6 +235,8 @@ impl SetNotes {
             sync: false,
             policy,
             words: None,
+            over: None,
+            elsewhere: false,
             stores: Some(stores),
         }
     }
@@ -223,6 +247,33 @@ impl SetNotes {
     pub fn saying_tenses(mut self, tenses: Tenses) -> Self {
         self.words = Some(tenses);
         self
+    }
+
+    /// Set over these, and left out where it cannot be (`over`).
+    #[must_use]
+    pub fn over(mut self, over: Over) -> Self {
+        self.over = Some(over);
+        self
+    }
+
+    /// What it sets was changed elsewhere (`elsewhere`).
+    #[must_use]
+    pub fn elsewhere(mut self) -> Self {
+        self.elsewhere = true;
+        self
+    }
+
+    /// Whether a note it sets is no longer what the plan was made over.
+    fn moved_since(&self, notes: &Notes) -> bool {
+        let said = |comment: &Option<String>| {
+            let comment = comment.as_deref().map(str::trim);
+            comment.filter(|c| !c.is_empty()).map(str::to_owned)
+        };
+        self.over.as_ref().is_some_and(|over| {
+            (self.tags.is_some() && !same_set(&notes.tag_names(), &over.tags))
+                || (self.rating.is_some() && notes.rating != over.rating)
+                || (self.comment.is_some() && said(&notes.comment) != said(&over.comment))
+        })
     }
 
     /// Write every store, so those that differ agree.
@@ -763,6 +814,10 @@ impl Operation for SetNotes {
         let path = self.entry.resolve().ok()?;
         let name = path.file_name()?;
         let read = stores.read_one(&path, &self.policy);
+        // The edit will be left out: so is the name.
+        if self.moved_since(&read.notes) {
+            return None;
+        }
         let target = self.applied_to(&read.notes);
         let new_name = names
             .iter()
@@ -782,15 +837,18 @@ impl Operation for SetNotes {
         Some(vec![Box::new(edit), Box::new(rename)])
     }
     fn check(&self, ctx: &StepContext) -> StepStatus {
+        let refused = |reason: Words| {
+            if self.over.is_some() {
+                StepStatus::LeftOut { reason }
+            } else {
+                StepStatus::Conflict { reason }
+            }
+        };
         if self.rating.is_some_and(|r| r > super::RATING_MAX) {
-            return StepStatus::Conflict {
-                reason: rating_range(),
-            };
+            return refused(rating_range());
         }
         let Ok(stores) = self.stores() else {
-            return StepStatus::Conflict {
-                reason: no_stores(),
-            };
+            return refused(no_stores());
         };
         match self.entry.resolve() {
             Ok(p) => {
@@ -799,17 +857,32 @@ impl Operation for SetNotes {
                 let agreed = !self.sync || read.differ.is_empty();
                 if self.holds_in(&read.notes) && agreed {
                     StepStatus::AlreadyDone
+                } else if self.moved_since(&read.notes) {
+                    refused(changed_since(name_of(&self.entry.path)))
                 } else {
                     // Applied next: what was read here is what it edits.
                     ctx.keep_checked(Checked { path: p, read });
                     StepStatus::Pending { reversible: true }
                 }
             }
-            Err(ResolveError::Gone(p)) => StepStatus::Conflict { reason: gone(&p) },
-            Err(e) => StepStatus::Conflict { reason: e.words() },
+            Err(ResolveError::Gone(p)) => refused(gone(&p)),
+            Err(e) => refused(e.words()),
         }
     }
     fn apply(&self, ctx: &StepContext) -> anyhow::Result<Option<Box<dyn Operation>>> {
+        self.set(ctx).map_err(|error| {
+            if self.over.is_some() {
+                crate::op::seen::ChangedSince(Words::of_error(error)).into()
+            } else {
+                error
+            }
+        })
+    }
+}
+
+impl SetNotes {
+    /// Write the notes, whole or not at all.
+    fn set(&self, ctx: &StepContext) -> anyhow::Result<Option<Box<dyn Operation>>> {
         anyhow::ensure!(
             self.rating.is_none_or(|r| r <= super::RATING_MAX),
             rating_range()
@@ -944,6 +1017,15 @@ impl Operation for SetNotes {
                 Some((s.id().to_owned(), found))
             })
             .collect();
+        if !self.elsewhere {
+            for observer in stores.observers() {
+                observer(&super::Edited {
+                    path: &path,
+                    before: &read.notes,
+                    after: &target,
+                });
+            }
+        }
         // The name the notes were written under, which may be another
         // than the one referenced (renamed since).
         stores.remember(
@@ -960,6 +1042,7 @@ impl Operation for SetNotes {
             field: field.to_owned(),
             before,
             after,
+            elsewhere: self.elsewhere,
             stores: Some(stores),
         })))
     }
@@ -984,6 +1067,9 @@ pub struct RestoreNotes {
     /// What the edit left: if the stores hold something else now, another
     /// application changed them, and that is not overwritten.
     pub after: Vec<Raw>,
+    /// As the edit it puts back ([`SetNotes::elsewhere`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub elsewhere: bool,
     /// Whose snapshot of what skwir wrote is forgotten once the bytes are
     /// back.
     #[serde(skip)]
@@ -1111,6 +1197,15 @@ impl Operation for RestoreNotes {
             now == self.after || now == self.before,
             changed_since(path.display().to_string())
         );
+        let observers = match &self.stores {
+            Some(stores) if !self.elsewhere => stores.observers(),
+            _ => Vec::new(),
+        };
+        let notes = || {
+            let stores = self.stores.as_ref().filter(|_| !observers.is_empty());
+            stores.map(|stores| stores.read_path(&path, &stores.policy()))
+        };
+        let had = notes();
         raw::restore(&path, &self.before).map_err(|e| {
             anyhow::Error::new(e).context(words!(
                 notes_put_back_failed = "put back the notes of { $path }",
@@ -1121,11 +1216,21 @@ impl Operation for RestoreNotes {
         if let Some(stores) = &self.stores {
             stores.forget(self.entry.id, &path);
         }
+        if let (Some(before), Some(after)) = (had, notes()) {
+            for observer in &observers {
+                observer(&super::Edited {
+                    path: &path,
+                    before: &before,
+                    after: &after,
+                });
+            }
+        }
         Ok(Some(Box::new(RestoreNotes {
             entry: EntryRef::new(self.entry.id, path).with_only_name(self.entry.only_name),
             field: self.field.clone(),
             before: now,
             after: self.before.clone(),
+            elsewhere: self.elsewhere,
             stores: self.stores.clone(),
         })))
     }
@@ -1478,6 +1583,46 @@ mod tests {
             .apply(&StepContext::detached())
             .unwrap();
         assert_eq!(stores.read_path(&file, &stores.policy()).tag_names(), ["x"]);
+    }
+
+    /// The user's edits are told as they are made, and as they are undone;
+    /// what is brought from elsewhere, and its undo, never.
+    #[test]
+    fn an_edit_of_the_user_s_is_told_and_one_from_elsewhere_is_not() {
+        type Told = (Vec<String>, Vec<String>);
+        let tmp = home_tempdir();
+        let file = tmp.path().join("it's a.txt");
+        std::fs::write(&file, b"x").unwrap();
+        let stores = stores(vec![Arc::new(Beside("a", Write::Create))]);
+        let told: Arc<parking_lot::Mutex<Vec<Told>>> = Arc::default();
+        let heard = Arc::clone(&told);
+        stores.observe_edits(
+            "listens",
+            Arc::new(move |edited| {
+                let names = |notes: &Notes| -> Vec<String> {
+                    notes.tag_names().iter().map(ToString::to_string).collect()
+                };
+                heard
+                    .lock()
+                    .push((names(edited.before), names(edited.after)));
+            }),
+        );
+        let ctx = StepContext::detached();
+        let entry = EntryRef::from_path(&file).unwrap();
+        let tag = |name: &str| stores.edit(entry.clone()).tags(vec![name.into()]);
+        let undo = tag("mine").apply(&ctx).unwrap().unwrap();
+        undo.apply(&ctx).unwrap();
+        let names = || vec!["mine".to_owned()];
+        let mine = [(vec![], names()), (names(), vec![])];
+        assert_eq!(*told.lock(), mine);
+
+        let undo = tag("theirs").elsewhere().apply(&ctx).unwrap().unwrap();
+        undo.apply(&ctx).unwrap();
+        assert_eq!(*told.lock(), mine);
+
+        stores.unregister_owner("listens");
+        tag("after").apply(&ctx).unwrap();
+        assert_eq!(*told.lock(), mine);
     }
 
     #[test]

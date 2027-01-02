@@ -211,7 +211,10 @@ working in an area, also read that area's rules (see
   user's action continuing (ADR-080, 9), not a new one; so is Windows'
   delete-on-paste, another application ending a move of Skwir's cut by
   copying it: the window applies its plan at once, with no review and
-  no Undo (ADR-062, 8). A command only the system asks of Skwir is
+  no Undo (ADR-062, 8). What the user switched on to go by itself, notes
+  synced from another machine, applies unreviewed too, marked
+  `Plan::by_itself`: Undo passes over it, the History takes it back
+  (ADR-181, 6). A command only the system asks of Skwir is
   declared `.never_from_elsewhere()`: no tool lists it, and no agent or
   script runs it. Every command names its topic where it is registered
   (`command::Topic`, ADR-100).
@@ -275,8 +278,9 @@ working in an area, also read that area's rules (see
     on Windows a console program started otherwise opens a console
     window (ADR-074). It gets the environment skwir was started with: a
     variable skwir sets for itself is set by `process::set_own_variables`,
-    which `command` leaves out (ADR-002's driver filter); a program a
-    crate starts (the terminal's shell) asks `process::own_variables`,
+    which `command` leaves out (ADR-002's driver filter), and the display
+    is the one skwir's windows are on (`display::find`, #75); a program a
+    crate starts (the terminal's shell) asks `process::given_variables`,
     and a file is opened by `open::open_path`, never the `open` crate.
     Tests, build scripts and a helper starting a program of its own may
     make one directly, an `#[allow]` saying why.
@@ -721,8 +725,9 @@ working in an area, also read that area's rules (see
   `selection`, `single`, `dir`, `file`, `package` (a package, which
   `file` holds of too, ADR-158), `runs` (one program the user may run,
   menus alone, ADR-159), `empty`, `folder`, `search`,
-  `sweep`, `place`, `refs`, `drops`, `creates`, `restores`, `split` (the
-  panes split), `filtered` (a folder filtered by name), `completes`,
+  `sweep`, `place`, `refs`, `drops`, `creates`, `restores`, `opens` (the
+  location says what opening an entry does, an application starts),
+  `split` (the panes split), `filtered` (a folder filtered by name), `completes`,
   `labelling` (a preview's links labelled for keys), `reference` (a
   field that says what it takes, ADR-137), `lists` (while its list
   shows), `offers` (while a row of it is lit for Tab: what goes on with
@@ -885,6 +890,7 @@ just smoke                 the release window on an X display of its own (CI)
 just a11y-check            what a screen reader hears of it, read over AT-SPI
 just frames-check          what each frame draws, step by step: no flash (ADR-163)
 just remote-check          remote folders against servers on this machine (sshfs, GVfs, KIO, rclone from nixpkgs; NFS and AFP in namespaces; AFC against a stand-in iPhone; servers found nearby on a network of its own)
+just notes-sync-check      notes synced through Syncthing, git and rclone's WebDAV, on this machine alone
 just mtp-check             a phone plugged in over MTP, through a GVfs of its own (writes a folder there, removed after)
 just screenshots           the README's screenshots, made again (docs/images)
 just deny / notices        dependency licences and advisories; the packages' notices

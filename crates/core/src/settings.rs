@@ -156,6 +156,12 @@ pub mod section {
             note = "A heading of a section of the settings."
         )
     });
+    pub const SHELF: Section = Section::new("shelf", || {
+        crate::words!(
+            settings_section_shelf = "Shelf",
+            note = "A heading of a section of the settings: the shelf, where files are collected."
+        )
+    });
     pub const DELETING: Section = Section::new("deleting", || {
         crate::words!(
             settings_section_deleting = "Deleting",
@@ -3102,6 +3108,7 @@ pub(crate) fn changed(app: &crate::App, keys: &[String]) {
         .any(|key| crate::plugin::is_choice_key(key) || key == crate::plugin::LATER_KEY)
     {
         app.take_back_question(crate::plugin::QUESTION_OWNER);
+        app.plugins.settle_offer(app);
     }
     if keys
         .iter()

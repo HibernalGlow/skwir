@@ -28,6 +28,16 @@ pub fn tags_of(metadata: &Metadata) -> Option<Vec<String>> {
     }
 }
 
+/// The tags recorded in an entry's metadata, none where it has none, as
+/// they stand there.
+pub fn each_tag(metadata: &Metadata) -> impl Iterator<Item = &str> {
+    let items = match metadata.value(keys::TAGS) {
+        Some(Value::List(items)) => &items[..],
+        _ => &[],
+    };
+    items.iter().filter_map(Value::as_str)
+}
+
 /// Set an entry's notes fields from `notes`.
 fn fill_entry(metadata: &mut Metadata, notes: &Notes, names: &shared::Names) {
     let text = |t: &str| Value::Text(Arc::from(t));
@@ -106,6 +116,8 @@ pub struct AttributesProvider {
     pub stores: Arc<NoteStores>,
     pub vocabulary: Arc<Vocabulary>,
     pub index: Option<Arc<crate::index::TagIndex>>,
+    /// What the files' menu holds of files apart from their listing.
+    pub unread: crate::ready::Unread,
 }
 
 impl MetadataProvider for AttributesProvider {
@@ -132,6 +144,7 @@ impl AttributesProvider {
         listed: Option<&skwir_core::metadata::Listed<'_>>,
         entries: &mut [Entry],
     ) {
+        let began = self.unread.now();
         let policy = self.stores.policy();
         let files: Vec<skwir_core::notes::Named<'_>> = entries
             .iter()
@@ -148,9 +161,8 @@ impl AttributesProvider {
         let mut learned: Vec<(std::path::PathBuf, Vec<String>)> = Vec::new();
         for (e, read) in entries.iter_mut().zip(read) {
             let notes = read.notes;
-            if self.index.is_some() {
-                learned.push((dir.join(&e.name), notes.tag_names()));
-            }
+            let tags = notes.tag_names();
+            learned.push((dir.join(&e.name), tags.clone()));
             if notes.is_empty() {
                 continue;
             }
@@ -191,6 +203,13 @@ impl AttributesProvider {
                 .collect();
             self.vocabulary.given(&given);
         }
+        self.unread.learned(
+            began,
+            &entries
+                .iter()
+                .zip(&learned)
+                .map(|(e, (_, tags))| (e.id, tags.as_slice())),
+        );
         if let Some(index) = &self.index {
             index.learn(learned);
         }

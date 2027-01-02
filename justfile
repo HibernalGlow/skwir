@@ -299,6 +299,16 @@ mtp-check:
     cargo build -p skwir-kmtp-worker
     tools/test/gvfs-mtp.sh "$binary" target/debug/skwir-kmtp-worker
 
+# Notes synced through the tools the guide names, on this machine alone, with
+# made-up files: Syncthing (told to nobody), git, and rclone over WebDAV.
+notes-sync-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tools=$(nix build --no-link --print-out-paths --inputs-from 'git+file://{{justfile_directory()}}' nixpkgs#syncthing nixpkgs#rclone nixpkgs#git)
+    for tool in $tools; do [ -d "$tool/bin" ] && PATH="$tool/bin:$PATH"; done
+    export PATH
+    cargo nextest run -p skwir-plugin-notes-sync --run-ignored only -E 'test(through_)'
+
 # Exercise GStreamer playback using a synthetic two-track video and subtitles.
 media-check:
     cargo build -p skwir-media-worker
@@ -609,12 +619,12 @@ spike toolkit gpu="intel" rows="100000":
 
 # Run the app (release) on a directory, default: the current one.
 run dir=".":
-    cargo build --release -p skwir -p skwir-pdf-worker -p skwir-poppler-worker -p skwir-mupdf-worker -p skwir-djvu-worker -p skwir-djvulibre-worker -p skwir-heif-worker -p skwir-media-worker -p skwir-archive-worker -p skwir-mermaid-worker -p skwir-math-worker -p skwir-model-worker -p skwir-git-worker -p skwir-module-worker -p skwir-kmtp-worker -p skwir-tree-sitter-worker -p skwir-print-worker
+    cargo build --release -p skwir -p skwir-pdf-worker -p skwir-poppler-worker -p skwir-mupdf-worker -p skwir-djvu-worker -p skwir-djvulibre-worker -p skwir-heif-worker -p skwir-media-worker -p skwir-archive-worker -p skwir-mermaid-worker -p skwir-math-worker -p skwir-model-worker -p skwir-git-worker -p skwir-package-worker -p skwir-module-worker -p skwir-kmtp-worker -p skwir-tree-sitter-worker -p skwir-print-worker
     ./target/release/skwir {{dir}}
 
 # Profile the app with samply (opens the Firefox Profiler UI when done).
 flame dir=".":
-    cargo build --release -p skwir -p skwir-pdf-worker -p skwir-poppler-worker -p skwir-mupdf-worker -p skwir-djvu-worker -p skwir-djvulibre-worker -p skwir-heif-worker -p skwir-media-worker -p skwir-archive-worker -p skwir-mermaid-worker -p skwir-math-worker -p skwir-model-worker -p skwir-git-worker -p skwir-module-worker -p skwir-kmtp-worker -p skwir-tree-sitter-worker -p skwir-print-worker
+    cargo build --release -p skwir -p skwir-pdf-worker -p skwir-poppler-worker -p skwir-mupdf-worker -p skwir-djvu-worker -p skwir-djvulibre-worker -p skwir-heif-worker -p skwir-media-worker -p skwir-archive-worker -p skwir-mermaid-worker -p skwir-math-worker -p skwir-model-worker -p skwir-git-worker -p skwir-package-worker -p skwir-module-worker -p skwir-kmtp-worker -p skwir-tree-sitter-worker -p skwir-print-worker
     samply record ./target/release/skwir {{dir}}
 
 # Profile a bench profile's listing with a flamegraph SVG.

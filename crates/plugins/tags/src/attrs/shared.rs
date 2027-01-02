@@ -97,6 +97,9 @@ mod rows {
 
     #[test]
     fn mixed_tags_preserve_order_scores_colors_and_share_names() {
+        fn field<'a>(meta: &'a Metadata, key: &str) -> &'a [Value] {
+            list(meta.value(key).unwrap())
+        }
         let pool = Names::default();
         let notes = Notes {
             tags: vec![
@@ -116,15 +119,14 @@ mod rows {
         fill_entry(&mut row, &notes, &pool);
         fill_entry(&mut other, &notes, &pool);
         assert_eq!(tags_of(&row).unwrap(), ["x", "X", "y"]);
-        let field = |key: &str| list(row.value(key).unwrap());
-        assert_eq!(field(keys::MANUAL_TAGS)[1].as_str(), Some("y"));
-        let name = text(&field(keys::TAGS)[1]);
-        let score = list(&field(keys::AI_TAG_SCORES)[0]);
-        let color = list(&field(keys::TAG_COLORS)[0]);
+        assert_eq!(field(&row, keys::MANUAL_TAGS)[1].as_str(), Some("y"));
+        let name = text(&field(&row, keys::TAGS)[1]);
+        let score = list(&field(&row, keys::AI_TAG_SCORES)[0]);
+        let color = list(&field(&row, keys::TAG_COLORS)[0]);
         assert_eq!(score[1], Value::Float(0.875));
         assert_eq!(color[1].as_str(), Some("#102030"));
         for value in [
-            &field(keys::AI_TAGS)[0],
+            &field(&row, keys::AI_TAGS)[0],
             &score[0],
             &color[0],
             &list(other.value(keys::TAGS).unwrap())[1],

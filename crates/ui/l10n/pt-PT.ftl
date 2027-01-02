@@ -359,6 +359,9 @@ clashes_sides_yours_newer = O seu: { $yours } · mais novo — No destino: { $th
 clashes_skip = Ignorar
 
 # draft
+clipboard_unread = Não foi possível ler a área de transferência: tente novamente
+
+# draft
 clipboard_all_gone = Os itens copiados já não existem
 
 # draft
@@ -1074,7 +1077,7 @@ commands_toolbar_activate = Premir o botão
 commands_toolbar_activate_description = Premir o botão que tem o teclado
 
 # draft
-commands_toolbar_menu_description = Abrir ou fechar Mais, o menu Ver, a escolha dos botões de vista, os fundos da vista de mapa ou o Mais do leitor fixado (kind: more, view_options, view_buttons, map_backgrounds, player)
+commands_toolbar_menu_description = Abrir ou fechar Mais, o menu Ver, a escolha dos botões de vista, os fundos da vista de mapa, a ordem da vista de jogos ou o Mais do leitor fixado (kind: more, view_options, view_buttons, map_backgrounds, games_sort, player)
 
 # draft
 commands_toolbar_submenu_description = Abrir um submenu do Mais da pré-visualização ou do menu Ver ao lado da sua linha (`open`, ou `here`: aquele cuja linha tem o teclado), voltar à sua linha (`back`), mover o teclado ao longo das suas linhas (`step`, `end`), ou escolher o valor anterior (`value` -1), o posterior (1) ou o próximo ciclo (0) na linha de uma definição
@@ -4051,7 +4054,7 @@ commands_forget_remembered_description = O botão Esquecer da lista de palavras-
 commands_remembered = Palavras-passe lembradas
 
 # draft
-commands_remembered_description = As palavras-passe que o Skwir guarda no porta-chaves porque o utilizador pediu que as lembrasse, pelos nomes que o porta-chaves lhes dá, agrupadas pelo que abrem; nunca uma palavra-passe
+commands_remembered_description = As palavras-passe que o Skwir guarda no porta-chaves porque o utilizador pediu que as lembrasse, pelos nomes que o porta-chaves lhes dá, agrupadas pelo que abrem; nunca uma palavra-passe. Um agente recebe os identificadores e os grupos delas, não os nomes
 
 # draft
 commands_unlock_keyring = Desbloquear o porta-chaves
@@ -4103,3 +4106,6 @@ review_forget_hint = Enter esquece-a, Esc cancela
 
 # draft
 review_forget_stopped_waiting = Deixou de esperar: nada foi esquecido
+
+# draft
+review_apply_for_good_hint = Enter aplica, e Anular não reverte tudo; Esc rejeita

@@ -32,10 +32,17 @@ Binding, from ADR-000 (AGENTS.md has the working rules):
 6. **Agent-ready:** commands are data, plans before apply, stable
    identity (ADR-049), metadata with provenance.
 
-## Current status (2026-12-21)
+## Current status (2027-01-01)
 
 - **Where:** named Skwir (skwir.org, application id `org.skwir.skwir`),
-  version 0.11.0 being prepared: encrypted files, drives and vaults
+  version 0.12.0, released 2027-01-01: Convert To (ADR-179), folder covers
+  (ADR-177), where a search matched (ADR-178), film frames as the decoder
+  made them (ADR-180), secrets kept out of swap (ADR-176), notes synced
+  through a folder machines share (ADR-181), touch, and, by contributors,
+  tags ready in the menu (ADR-182), applications as a place (ADR-183), the
+  games of every launcher (ADR-184), one shelf with the desktop's
+  (ADR-185);
+  0.11.0 released 2026-12-22: encrypted files, drives and vaults
   (ADR-172, ADR-173), the system's picture decoders (ADR-174), tags shown
   by labels (ADR-175), arm64 Linux (ADR-171), skwird 0.4.0;
   0.10.0 released 2026-12-19, the first signed (ADR-170) and with patches
@@ -1792,17 +1799,22 @@ may have covered one: check the source before starting it. Work that
 closes an item removes its line; work that leaves one adds it here.
 
 **0.12.0** (planned 2026-12-28 from the issues and pull requests open
-then; each item says who asked, to credit at the release):
+then, released 2027-01-01; what it built and what each item left):
 
-- **Done, to credit at the release** (`docs/STATUS-LOG.md`,
-  2026-12-28): a tab's sleep keeps a search and Usage (#62,
-  HibernalGlow), the desktop's terminal (#60, bulatwhu), more wallets
-  kept from agents (after #61, dhyabi2), PR #55's leftovers (mqrkin),
-  Clean Up (#58, snowballons).
-- **Folder groups share a grid row** (PR #70, HibernalGlow): finished
-  on its branch and merged.
-- **A place's tooltip line** (from #68, HibernalGlow), which a plugin
-  fills: a tag says how many files it holds.
+- **winget's files as winget took them:** winget-pkgs has Skwir since
+  2027-01-01 (#505462, 0.11.0, by its own contributors), its files unlike
+  those `just winget` writes: `msi` with its product code, the default
+  locale `en-GB`, a Chinese one beside it. `tools/package/winget.py`
+  follows them, for an update to change the version alone.
+- **A reference machine to choose:** the one the budgets of
+  `crates/bench/budgets.toml` and the idle budget were measured on died
+  on 2027-01-01. Until one is chosen, a budget exceeded elsewhere is
+  measured against a build before it, on one machine.
+- **A folder renamed just after it was made, on a Mac** (GitHub's runner,
+  2027-01-01, once in three runs of `lens_folders`'s
+  `a_folder_renamed_keeps_its_place_and_its_selection`): under a filter
+  it left the list for a moment before its new name came. The cause is
+  not known; one to look at is a name told made and renamed at once.
 - **Secrets in memory** (#65, mortezashojaei; ADR-176): built on Linux,
   compiled only on macOS and Windows, Apple silicon not tried.
 - **Pinch and touchscreens** (#59, tstmax67): a pinch zooms, built
@@ -1817,7 +1829,10 @@ then; each item says who asked, to credit at the release):
   has none yet); by touch, a band drawn over files, files or tabs
   dragged, a window resized by its edge (each a pan for now).
 - **Folder covers** (from #67, HibernalGlow; ADR-177): built, a
-  folder's cover through the thumbnails in the grid, its own setting.
+  folder's cover through the thumbnails in the grid, its own setting;
+  on 2026-12-31 laid on the folder's icon (a pile, a fan or one, a
+  setting), the user's choice after a picture framed was taken for a
+  picture file.
 - **Where a search matched** (from #69, HibernalGlow; ADR-178): built,
   a hit's page (or slide, section, chapter, sheet) noted as it matched,
   a Matched column and caption, the preview opened at that page. Left:
@@ -1841,6 +1856,18 @@ then; each item says who asked, to credit at the release):
   Mac, compiled only), books by calibre (EPUB, AZW3, PDF, DOCX; tried
   with a stand-in only, calibre not installed here), EPUB of markup by
   Pandoc. Left: Windows' WIC (`not_yet`), calibre tried for real.
+- **Applications** (ADR-183): built, a place that lists what is
+  installed and opens it; on Linux an `AppImage`, an archive or a Flatpak
+  dropped or pasted there is installed for the user alone after a review,
+  and uninstalled; one with the desktop's installer (Mandara's) where it
+  answers, their record shared; the system's packages installed and
+  removed by their manager through a helper that runs as root, copies the
+  file and checks it there. Left, each on its own: several packages at
+  once with one password; zypper, Alpine's `.apk` and `.xbps`; installing
+  on a Mac and on Windows, once run there; Windows' Store applications; an
+  application on the record whose desktop entry was deleted by hand, not
+  listed; the desktop's list of types (`mimeinfo.cache`) refreshed after an
+  install.
 - **A film's frames as the decoder made them** (#71, tstmax67;
   ADR-180): built on Linux, NV12 handed over where the window draws
   images in planes and converted by gpui's shader (patch 0123, wgpu).
@@ -1848,18 +1875,32 @@ then; each item says who asked, to credit at the release):
   25–28 % → 12–13 % whatever decodes, the worker's 46–49 % → 17–19 % with
   VA-API or NVDEC (48 % in software, the decoder's own cost); colours as
   BGRA's within a few units. Left: Direct3D 11 and Metal drawing planes
-  (their films keep BGRA), true zero-copy (weighed, not built), the
-  user's machines and the reporter's to try.
+  (their films keep BGRA), true zero-copy (weighed, not built). On the
+  reporter's laptop (four threads, v0.12.0) the worker takes 83 % of a
+  core in software, 112 % before, and 49 % once `gst-plugin-va` is
+  installed, where mpv takes 12 %.
 - **Reviewed** (2026-12-30, five reviews, one an area each: covers,
   Convert To, searches kept, secrets and terminals, gpui), what they
-  found fixed (`docs/STATUS-LOG.md`). Left for the user: whether Convert
-  To and Reduce Size work outside the cache for a file of a
-  confidential volume (ADR-172, 2: their work folder is the cache's, in
-  the clear, while they run; in memory, a film may not fit); kgx, which
-  runs a command in a window another kgx already holds without waiting
-  for it, and ptyxis, tried by their documents only.
-- **Tags across machines** (#72, HibernalGlow): to decide once the rest
-  is done.
+  found fixed (`docs/STATUS-LOG.md`). What they left for the user,
+  decided 2026-12-30 and built: Convert To and Reduce Size make a
+  confidential volume's file's copy in a folder beside where it goes
+  (ADR-172, 5, amended), and kgx and ptyxis, which hand a command to a
+  window and end at once, run it through a script Skwir waits for, as
+  every terminal on Linux does since 2026-12-31 (kgx
+  tried from nixpkgs on Xvfb; ptyxis only by its documents, as it needs
+  the user's systemd scope).
+- **Notes on several machines** (#72, HibernalGlow; ADR-181, amended
+  2026-12-31): XMP sidecars' Write › Create said to carry notes to other
+  machines, and the guide's "On several machines"; the `notes-sync`
+  plugin, a folder's notes merged through a folder the machines share,
+  one notes file a machine, the latest change standing, reviewed as a
+  plan, or synced by itself where the user says so; the tags' colors,
+  pins and one-at-a-time categories with them; a command of the user's
+  run around a sync (`just notes-sync-check` tries Syncthing, git and
+  rclone's WebDAV). Left: a Mac, never tried; a file
+  renamed here followed (its old line stays), what this machine cannot
+  hold no more offered at each sync (a tag with a comma, in attributes
+  alone).
 
 **Encrypted files and vaults** (2026-12-20, ADR-172, accepted):
 
@@ -3026,6 +3067,16 @@ what tags are called; they are drawn by it, alone or with the tag
 Left: a printed listing and a metadata column's text name the tag itself;
 labels typed in Skwir, tag by tag, not wanted so far.
 
+**Tags ready in the menu (ADR-182)**: built 2026-12-31. A row of dots in
+the files' menu gives or takes a tag with one press: the pinned tags, then
+a Mac's seven colors (`tags.ready`), a Mac's by its Finder's names, and
+elsewhere stored by their English names and shown in the window's language;
+a tag the user has is given as they spell it; gray is the palette's ninth
+color. Left: seen in a Finder on a real Mac, one in a language Skwir does
+not speak above all (`AppKit` may then name the tags in English); of more
+than a thousand files selected that no listing read, the tags of those past
+the thousandth are said unknown until it reads them, or a press does.
+
 **Pictures the system decodes (ADR-174, issue 51)**: built 2026-12-20,
 the night it was asked. The preview of a picture Skwir reads no other way
 asks the system's thumbnail (Quick Look, the shell's) on macOS and
@@ -3553,8 +3604,7 @@ the texts measured whole.
 
 **A new version told** (ADR-142, built 2026-11-19; the site deployed
 with the first repositories 2026-11-20, skwir installed from it in fresh
-roots). Left: the first winget manifest submitted (when the user
-chooses: nothing waits for it); an AppImage built and updated by
+roots). winget has Skwir since 2027-01-01. Left: an AppImage built and updated by
 AppImageUpdate and Gear Lever through `skwir.org/latest/` (the update
 information and the zsync file were checked by the AppImage's check
 against an image of a stand-in, not by an updater); a check's notice
@@ -4862,6 +4912,15 @@ pictures, a real file of each flight and drone format, a video's
 position in Properties, a real offline map, a background chosen in a
 window that downloads.
 
+**The games of every launcher** (ADR-184, 2026-12-31): itch (its database
+holds the account's key), GOG Galaxy and Ubisoft Connect on Windows and
+a Steam there outside Program Files (what names them is in the
+registry), Heroic's own added games checked against its real files, the
+games hidden by a real Steam and Heroic, the place on a real Mac and
+Windows, and each launcher really started: tried with stand-ins alone. A
+file a launcher writes between the reading of its folder and its watch is
+seen at the next change or refresh.
+
 **The extension boundary** (Phase 6): the packages carry no module; no
 typed WIT world (payloads are JSON); a module has no network; program
 plugins are isolated on Linux alone (compiled only on macOS, absent on
@@ -5167,7 +5226,10 @@ it left is in [What is left](#what-is-left).
   only); tags drawn as one strip in every view, captions under the
   grid's names, a tag's menu on its chips and in the context menu, the
   files of a tag pointed at ringed, the place's own tag left out, each
-  pinned tag a command (2026-10-26).
+  pinned tag a command (2026-10-26); the shelf one with the
+  desktop's, where it serves one (ADR-185, built 2026-12-31); the games
+  of every launcher in one place, a view of its own that it asks for
+  (ADR-184).
 - **Upkeep:** the consistency review (2026-10-05); drops that ask, plans
   that pause, copies at a drive's pace, hard links as entries (ADR-049,
   2026-10-07 to 10); what woke while nothing changed (2026-10-10); the

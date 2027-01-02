@@ -1,6 +1,30 @@
 # Changes
 
-## 0.12.0 (unreleased; a draft to reword)
+## 0.13.0 (unreleased)
+
+### New
+
+- **Your distribution's packages in Applications.** On Debian, Fedora,
+  Arch and the systems made from them, drop a `.deb`, an `.rpm` or a
+  `.pkg.tar.zst` on Applications to install it with apt, dnf or pacman,
+  after your administrator's password. The review first says what else
+  would be installed, updated or removed with it, whether it is older than
+  what you have, and whether anybody signed it. A package that cannot be
+  installed, or that others still need, says so before any password.
+  `Delete` uninstalls it.
+  This needs Skwir installed by your distribution's package too. Thanks to
+  @theHamdiz (#85).
+
+### Improved
+
+- **Searching files that have many tags takes less memory**: about a
+  quarter less for 20,000 files with 20 tags each. Thanks to
+  @HibernalGlow (#92).
+- **The Arch packages suggest `gst-plugin-va`**, which lets Intel and AMD
+  graphics decode films: on one laptop, it took the player from 83 % of a
+  core to 49 %. Thanks to @tstmax67 (#71).
+
+## 0.12.0 (2027-01-01)
 
 Skwir 0.12.0 converts files to other formats, shows a folder by the
 pictures inside it, says where a search matched in a document, and plays
@@ -13,30 +37,70 @@ touchpad pinches.
   it: pictures, documents, a PDF's pages as pictures, sound, films and
   books, by Skwir itself or the programs you have installed (ImageMagick,
   LibreOffice, Pandoc, ffmpeg, calibre). Your original is untouched, and
-  what the new format cannot keep is said first. Thanks to @snowballons
-  (#57).
-- **Folder covers.** In the grid, a folder shows its cover picture, or
-  the first pictures inside it. A setting chooses pictures from inside,
-  its cover only, or its icon. Thanks to @HibernalGlow (#67).
+  Skwir tells you what the new format could not keep. A setting leaves
+  out where pictures and films were taken. Thanks to @snowballons (#57).
+- **Folder covers.** In the grid, a folder's icon shows its cover
+  picture, or the first pictures inside it, laid on its front as a pile,
+  a fan or one picture. A setting chooses pictures from inside, its
+  cover only, or its icon, and another how they are laid. Thanks to
+  @HibernalGlow (#67).
 - **Where a search matched.** A search of documents' text says on which
-  page, slide or chapter each file matched, in a Matched column, and its
-  preview opens there. Thanks to @HibernalGlow (#69).
+  page, slide, sheet or chapter each file matched, in a Matched column,
+  and a preview of pages or slides opens there. The index of contents, if
+  you use it, reads your PDFs once more for it. Thanks to @HibernalGlow
+  (#69).
+- **Tags one press away.** The menu of files and folders has a row of
+  colored tags: Red, Orange, Yellow, Green, Blue, Purple and Gray, ready
+  from the start, and the tags you pinned before them. A press gives the
+  tag to everything selected, a second takes it back, and pointing at one
+  says what it does. A tag you already have is given as you spell it. On a
+  Mac they are the Finder's own tags, by the names it gives them. Settings
+  › Tags and notes › Tags in the files' menu chooses which are there, or
+  none. Thanks to @theHamdiz (#81).
 - **Paste a picture or a text as a file.** Copy a picture in your
   browser, take a screenshot or copy some text, then press Ctrl+V or
   choose Paste in a folder: Skwir makes a new file there, named after
   what it is and when you pasted it, such as `Pasted image 2026-12-30 at
   09.05.07.png`, and selects it. Undo takes it back. Copied files paste
-  as before.
+  as before. Thanks to @theHamdiz (#74).
+- **Games.** The games Steam, Heroic, Lutris, Bottles and RetroArch
+  installed, together in the sidebar's new Games: large covers, the one
+  you played last on top with Play, those you played recently, and all of
+  them, by launcher, name, last played, play time or size. Each starts
+  through its launcher. On Windows and a Mac, Steam's, Heroic's and
+  Epic's. It starts off: Skwir offers it once if it finds a game
+  installed, and it is in Settings › Plugins. Thanks to @theHamdiz (#82).
+- **Applications.** A new place in the sidebar shows the applications on
+  this computer as icons: open one from there. On Linux, drop or paste an
+  AppImage, a Flatpak or an archive holding a program there to install
+  it, for you alone. You see first what each one is, what it replaces and
+  what it would open, and Undo takes it away again. Uninstall is in its
+  menu; on a Mac it moves the application to the Trash. On Mandara, it is
+  the same as Mandara's own installer. It is tried on Linux, and built
+  for macOS and Windows. Thanks to @theHamdiz (#83).
 - **Clean Up** from any folder's menu and from Usage: find duplicates,
   similar pictures and empty folders there. Thanks to @snowballons
   (#58).
+- **One shelf with your desktop.** With Mandara's next version, its
+  floating shelves and Skwir's shelf hold the same files: drop a file on
+  either and it is on both, and one you rename in Skwir stays there.
+  Files of an encrypted drive stay on Skwir's alone. Any desktop can
+  offer the same. Thanks to @theHamdiz (#84).
 - **Touch.** On a touchscreen, tap to click, tap twice to open, drag a
   finger to scroll or to move a slider, a divider or the window, and
-  press long for the menu (Linux and Windows). A
-  touchpad's pinch zooms views, pictures, pages, text, the map and 3D
-  models. Thanks to @tstmax67 (#59).
+  press long for the menu (Linux and Windows). A touchpad's pinch zooms
+  views, pictures, pages, text, the map and 3D models. Thanks to
+  @tstmax67 (#59).
 - **Remembered passwords** are listed in Settings › Privacy, and in the
   menus of a vault and a disk image, to forget each one.
+- **Notes on several machines.** Keep a folder's tags, ratings and
+  comments the same on all your machines, with your tags' colors and
+  pins, through any folder they share: Syncthing's, a WebDAV server's, or
+  a git repository with one command to set. The latest change of each
+  stands. Sync Now shows what changes first; Sync automatically does it
+  while Skwir is open, and History undoes it. Or keep an XMP sidecar
+  beside every file you tag, which sync tools carry with the file. Thanks
+  to @HibernalGlow (#72).
 
 > **Touch is new.** It was built without a touchscreen to try it on:
 > tell us how it goes.
@@ -48,12 +112,14 @@ touchpad pinches.
   used half the CPU it did, and with a hardware decoder the player a
   third. Thanks to @tstmax67 (#71).
 - **Secrets stay out of swap.** Passwords and the keys of encrypted
-  drives are kept in memory no other program reads and that is never
-  written to disk (tried on Linux; built for macOS and Windows). Thanks
-  to @mortezashojaei (#65).
+  drives are kept in memory the system never swaps to disk, and on Linux
+  left out of core dumps (tried on Linux; built for macOS and Windows).
+  Thanks to @mortezashojaei (#65).
 - **More wallets kept from agents**: Nano's, Sparrow's, Wasabi's,
   Electrum-LTC's, Electron Cash's and Daedalus's. Thanks to @dhyabi2
   (#61).
+- **Agents see fewer names.** An agent asking which passwords Skwir
+  remembers is no longer told the names your keyring gives them.
 - **Small folder groups share a grid row.** Thanks to @HibernalGlow
   (#70).
 - **A tag's tooltip** says how many files have it. Thanks to
@@ -64,6 +130,10 @@ touchpad pinches.
 
 - Going back to a tab no longer reloads its search or Usage. Thanks to
   @HibernalGlow (#62, #66).
+- Tags, ratings and comments kept in a sidecar can be changed again on a
+  WebDAV folder opened through GNOME's GVfs.
+- A copy or a move into a folder mounted by rclone always waits until the
+  server has every file: one could be taken for sent a moment too soon.
 - Open Terminal Here opens the terminal you chose for your desktop.
   Thanks to @bulatwhu (#60).
 - Extracting an archive reports its progress by the bytes read. Thanks
@@ -72,6 +142,19 @@ touchpad pinches.
   by date. Thanks to @mqrkin (#56).
 - In the AppImage, zsh in the terminal panel no longer takes every
   command for the AppImage itself. Thanks to @cbenz (#73).
+- Thumbnails and Convert To work again with ImageMagick 7.1.2-38 and
+  later, which refused the formats Skwir allowed it by their name alone.
+- A command run in a terminal is waited for on Linux whichever terminal
+  it is, even one that hands it to a window already open.
+- Converting or reducing a file of an encrypted drive makes its copy on
+  that drive, never in the clear in Skwir's cache.
+- Skwir started by the desktop (its file dialog, Show in Folder) no
+  longer crashes where it is given the display of an earlier session: it
+  opens on the one that answers, and so do the programs you open from it.
+  Thanks to @mqrkin and @Beehtrix (#75, #79).
+- Skwir's file dialog for other programs could stop answering on Linux,
+  by a fault in the library it speaks to the desktop with
+  (RUSTSEC-2026-0752): updated.
 
 ## 0.11.0 (2026-12-22)
 

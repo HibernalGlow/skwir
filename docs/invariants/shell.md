@@ -454,7 +454,8 @@ draws none, Compact; below).
     goes somewhere (`address::goes_up`), read from the trail shown, never
     from its provider while drawing.
   - View buttons are the `ViewRole::Listing` views (list, grid,
-    columns). `Alternate` (tree, board) and `Lens` (Usage) views get a
+    columns), and a place's own (`Place`) where the location
+    asks it. `Alternate` (tree, board) and `Lens` (Usage) views get a
     button only while shown. The view states its role, never the shell.
   - The user may give any view a button or take one away
     (`ui.view_button`, `address::ViewButtons`): from the buttons'
@@ -1127,12 +1128,33 @@ asks the direction.
   pressed, it turns over and the menu stays for the next, so its command
   toggles (`tags.toggle`), a second press undoing the first. A check at
   the menu's own level closes it, as any item does. A check on for some of
-  what it is about is `Check::Partly`, a dash.
+  what it is about is `Check::Partly`, a dash; one not known is
+  `Check::Unknown`, never shown as off, and pressing it turns it on. Items
+  that are the same (`menu::item_key`: what their owner says they are,
+  `MenuItem::same`, else what they run, `on` left out) turn over together.
+  One pressed shows what was pressed, whatever its source answers meanwhile
+  (`MenuState::pressed`), until its plan ended and what follows plans was
+  told what it changed (`Executor::runs_plan`: a plan is told finished
+  first). Its source is then asked again, moved or not, and says what is
+  so, or that it still reads it (`registry::menu_answer_so_far`), the press
+  standing until it has. So none is turned back by what was so before it,
+  and none stands for good.
+- **A row of tags** (`ChoiceLook::Tags`, `MenuItem::in_row`, ADR-182) is a
+  row of dots, each a check of its own that keeps the menu open: a dot has
+  its tag's color and the letters that tell it from the row's others
+  (`menu::marks`, one or two, of the name as it is drawn, never of words
+  said), or a check, a dash, an outline where it is not known, always as
+  wide. The one the pointer or the keys are on is said on the
+  submenu's row under it ("Add Tag “Red”"), in the room its title has, so
+  the menu keeps its size; with no such row, in a tooltip. The keys reach
+  the row on its first dot, Left and Right move, Enter or Space press;
+  with the pointer on the row but on no dot, they go to the first instead:
+  no tag is given that nothing showed.
 - **The file menu** (ADR-099): Open, Open With › (the type's other
   applications, Other Application…, Run Command…), Open Terminal Here;
   Cut, Copy, Copy Path, Add to Shelf, Add to Bookmarks; Rename (Rename
   Several… with several), Move to Trash, Delete Permanently; Extract Here,
-  Compress ›, Find Similar ›; Tags › (Edit Tags…, a check per tag, the
+  Compress ›, Find Similar ›; the row of the tags ready, Tags › (Edit Tags…, a check per tag, the
   name tools), Rating, Comment…, the GPS items; Properties. Paste is the
   folder's own menu's, on its background.
 - **Never taller than the window.** The menu stands where it opened (at
@@ -2969,10 +2991,12 @@ listing them on a worker (`choose.rs`; `option` adds a flag such as
   and one that is not there is said so ("zsh is not installed"): the
   terminal never opens to close at once, saying nothing.
 - The shell gets the environment Skwir was started with, as every
-  program Skwir starts does: what Skwir set for itself alone
-  (`process::own_variables`, ADR-002's driver filter) is left out.
+  program Skwir starts does, but for what `process::given_variables`
+  says: what Skwir set for itself alone (ADR-002's driver filter) is left
+  out, and `WAYLAND_DISPLAY` is the display its windows are on, or left
+  out on an X server (`display::find`, #75).
   `alacritty_terminal` starts the shell and only adds variables, so
-  where Skwir set one, `/bin/sh` starts first, unsets them and becomes
+  where one is left out, `/bin/sh` starts first, unsets them and becomes
   the shell found (`exec "$0"`, the path an argument of its own, which
   `env` would read as a variable where it holds a `=`)
   (`session::shell_command`). Elsewhere the shell starts alone.

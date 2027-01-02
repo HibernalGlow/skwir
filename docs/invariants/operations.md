@@ -14,13 +14,29 @@ copies, volumes or the trash's operations. Binding, like `AGENTS.md`.
   asking for the originals to go (Windows' delete-on-paste, ADR-062, 8):
   it applies at once, unreviewed.
 - Every operation has an inverse, a dry-run `check`, and is idempotent,
-  but two:
+  but these:
   - a deletion for good (`Delete`), which the window asks about first;
   - the end of a move another application made by copying (`EndMove`).
     What the user asked for is a move, and that application placed the
     copy where Skwir never learns, so no step here takes it back, as
     none takes back a move Nautilus or Dolphin made. Activity says it as
     that move, with no Undo.
+  - a Flatpak application uninstalled, or put in the place of another
+    version (`flatpak`, ADR-183): Flatpak keeps nothing to put back. Its
+    review says so, and Enter's hint with it.
+  - a system's package uninstalled, or put in the place of another version
+    (`package`, ADR-183 amended): its manager keeps nothing to put back.
+    Its review says so too.
+- **What runs as root believes nothing it is told** (ADR-183 amended):
+  `skwir-package-worker` is given a file open, never a path; it copies it
+  where only root enters and holds the copy to the sum, the name and the
+  version reviewed before a package manager sees it, takes its arguments
+  as anyone's, and keeps none of the caller's environment. It is started
+  only from the system's own folders, works only with the manager the
+  system is made with, and lets no package be removed that the review did
+  not name. What a manager would refuse is asked of it as the user, before
+  the password, and never in place of what the helper checks. A change to it is tried with `tools/test/packages.sh` and
+  `tools/test/pkexec.sh`.
 
   `EndMove` removes its file alone: what is beside it (ADR-028) stays,
   as another application's move leaves it. It removes the file only
@@ -179,6 +195,13 @@ copies, volumes or the trash's operations. Binding, like `AGENTS.md`.
   gives back, is what its review shows. Its title, given as data, says
   no count that could be said again: once steps of it are left out, it
   says how many of its steps apply (`op::TitleOf::Given`).
+- **A step says what the user should know of it** (`Operation::notes`,
+  ADR-183): its lines stand whole under the step's own in the review and
+  in a printed plan (`PlanDiff::notes`, by step), never cut, however many
+  steps have some; a plan with one is shown without marks, whatever its
+  data says, so that none stands in their place. A kind whose data an
+  outsider may write and whose file is a stranger's asks to be reviewed
+  always (`OpRegistry::always_reviewed`).
 - **A step is data.** One that reaches the app beyond what its data says
   (the previews a PDF is made with, the readers a copy is checked with)
   holds its plugin's `plugin::AppRef`, a field no part of its data
@@ -668,7 +691,10 @@ copies, volumes or the trash's operations. Binding, like `AGENTS.md`.
   text pasted, ADR-062, 10) is written there and placed too. Its bytes
   are `op::Content`: skipped by serde, said in `Debug` by their count,
   counted by `held`. Read back from its data the step is refused, never
-  an empty file.
+  an empty file. It is written as a copy is: a chunk at a time, counted
+  and answering Cancel between two (`copy_buffered`), written through
+  to a drive the user can unplug (`pace_through`), its name flushed where
+  Windows may keep it.
 - **What was placed out of a staging folder is never removed through
   it.** A volume may list an entry moved out of a folder in that folder
   still, where removing it removes the entry moved (a phone through
@@ -687,7 +713,9 @@ copies, volumes or the trash's operations. Binding, like `AGENTS.md`.
 - A copy holds a lock on its staging folder while it runs. Unlocked
   staging folders are leftovers of a crash or kill: swept by a later copy
   into that destination, and at start for the destinations an earlier run
-  was copying into (`op::staging`). Only where this machine alone writes.
+  was copying into (`op::staging`). Only where this machine alone writes,
+  which Linux alone tells yet (`fs::volume::only_here`): on macOS and
+  Windows they stay.
 - On a remote, where other machines' copies stage too and their locks
   are not seen here, only what this machine noted is swept: a staging
   folder made there is noted itself (`UnderWay::mark`), the note kept

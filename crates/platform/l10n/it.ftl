@@ -169,6 +169,9 @@ convert_install = Installa { $program } per convertire i file
 convert_media_empty = ffmpeg ha creato una copia vuota
 
 # draft
+convert_media_cut_short = ffmpeg non è riuscito a leggere tutto: { $said }
+
+# draft
 convert_media_failed = ffmpeg non è riuscito a creare la copia ({ $status }): { $said }
 
 # draft
@@ -1231,3 +1234,6 @@ recent_windows_no_folder = Windows non ha indicato dove si trova la sua cartella
 
 # draft
 recent_windows_unread = Non è stato possibile leggere la cartella degli elementi recenti di Windows: { $error }
+
+# draft
+open_not_launcher = non è l’indirizzo di un launcher di giochi

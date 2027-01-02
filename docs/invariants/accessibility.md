@@ -198,7 +198,7 @@ like `AGENTS.md`.
 | what a field takes (`reference::FieldHelp`, ADR-137): its `?`, the list under it, a question's line saying what is typed comes to | the `?` a button, expanded while everything shows; the list a list box beside the field, its rows options, the row lit the field's active descendant (none lit in everything shown before the arrows move); the line a status, polite, while it is said of the text, and saying once that an answer given waits for it ("Working out what this does…"); the answer's button disabled while what is typed is no answer | the `?` "What it takes", with its keys; the list the reference's title ("Template", "Access"); each row as written, what it means, what it gives ("{n:03}, the number, three digits, 001"); the line what it says |
 | the trail | navigation of links in reading order, the last selected; buttons for its menus | "Path"; each place; a menu by its tooltip |
 | palette, Jump, Choose, tag editor | dialog: field, list box beside it | the dialog's; "Commands", "Places", "Choices", "Tags" |
-| context menu, toolbar popups, history menus | menu of menu items | "Context menu"; each item its title |
+| context menu, toolbar popups, history menus | menu of menu items; its row of tags a group of check boxes, each a tag's (on, mixed where some files have it, off) | "Context menu"; each item its title; a tag its name, described "Not known yet" while its files are not read |
 | dialogs, confirmations | dialog, alert dialog | its title or question |
 | a proposal's steps (`review.rs`) | a list of items; where they carry marks (ADR-095, 3), a group of check boxes (a step not marked an item), the keys' the active descendant | each its line and state ("trash a.txt, pending"); a check box described by why and how sure ("…, 80% sure"); the group how many are kept ("Steps, 3 of 4 kept") |
 | settings | dialog; its pages a tab list (in a dialog too narrow for it, a combo box dropping them down as a list box, the page shown its selected option); its controls | "Settings"; the combo box "Page", the list "Pages"; each control its setting's title |
@@ -213,6 +213,7 @@ like `AGENTS.md`.
 | a document in the reader | document of the page's text, a run a line | the file; the page shown |
 | a map (a track, places) | figure; its places a list, the one PageDown reached said as it is reached | "Map: ‹file›"; what it holds and its keys; each place its name and where it is |
 | the Map view | figure; its status a line; its files' places as a map's | "Map"; what is placed |
+| the Games view | list box of its games, headings and the last played's Play button among them; a toolbar of the launchers and the order | each game its name, its launcher, when it was last played and how long; "Play ‹game›" |
 | a 3D model | figure | "3D model: ‹file›"; its triangles and its keys |
 | the hex view | document of lines | the file; each line its offset, bytes and characters |
 | text, Markdown, structured previews | document of its lines | the file |

@@ -8,7 +8,7 @@ use std::any::Any;
 use std::borrow::Cow;
 use std::collections::HashSet;
 use std::sync::Arc;
-use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
@@ -224,10 +224,11 @@ pub struct ViewSpec {
     pub remembered: bool,
 }
 
-/// What a view is for, which decides where it is offered. Every view is in
-/// the View menu, the palette and the keymap; the toolbar's view buttons
-/// hold the [`ViewRole::Listing`] views, and any other only while it is
-/// shown, so the pane says what it is in and one click leads back.
+/// What a view is for, which decides where it is offered. Every view but a
+/// place's own is in the View menu, the palette and the keymap; the
+/// toolbar's view buttons hold the [`ViewRole::Listing`] views, and any
+/// other only while it is shown, so the pane says what it is in and one
+/// click leads back.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ViewRole {
     /// The folder's entries in a shape of their own (list, grid, columns):
@@ -241,6 +242,9 @@ pub enum ViewRole {
     /// A question about the folder answered with data the view gathers
     /// itself (Usage's sizes): chosen now and then.
     Lens,
+    /// One kind of place's own (`LocationProvider::view`): offered
+    /// where a location names it, nowhere else, with a button there.
+    Place,
 }
 
 /// A renderer supplied by the UI, selected without a toolkit dependency in the plugin.
@@ -277,6 +281,13 @@ impl ViewSpec {
     #[must_use]
     pub fn lens(mut self) -> Self {
         self.role = ViewRole::Lens;
+        self
+    }
+
+    /// A view offered as a [`ViewRole::Place`].
+    #[must_use]
+    pub fn of_place(mut self) -> Self {
+        self.role = ViewRole::Place;
         self
     }
 
@@ -683,6 +694,14 @@ pub struct MenuItem {
     /// as colors (`ChoiceLook::Colors`) is a swatch of it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// What it is, where what it runs does not say it: a check whose
+    /// command may be written otherwise while the menu is open (a tag, by
+    /// the spelling its files have once they are read), or two items that
+    /// are one (its dot and its check in the submenu). Items of one menu
+    /// with the same are pressed, turned and followed as one. `None`, what
+    /// it runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub same: Option<String>,
 }
 
 /// A submenu: what the items folded into it meet by, its id, and the
@@ -977,10 +996,14 @@ pub enum Check {
     /// On for some of what it is about and not the rest: a tag some of
     /// the selected files have. Drawn as a dash; pressing it turns it on.
     Partly,
+    /// Not known: a tag of files whose tags are not read yet, which none of
+    /// those read has. Never shown as off; pressing it turns it on.
+    Unknown,
 }
 
 /// A setting among values, each one a [`MenuItem`] that sets it
-/// (`MenuItem::choice`), the value set `checked`.
+/// (`MenuItem::choice`), the value set `checked`; or, by its look
+/// ([`ChoiceLook::Tags`]), tags on one row, each `checked` by itself.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Choice {
     /// Which choice it is (`tags.rating`): its values meet by it, never by
@@ -1010,6 +1033,12 @@ pub enum ChoiceLook {
     /// up to the value chosen. The last value is none: pressing the star
     /// chosen chooses it.
     Stars,
+    /// By the tags they are (`MenuItem::color`, their title the tag): a
+    /// row of dots, each on or off by itself (`MenuItem::checked`), not one
+    /// of them at a time. Pressing one turns it over, its command told the
+    /// state it sets (`on`), and the menu stays open; the row after it, a
+    /// submenu's, says what pressing the one pointed at does.
+    Tags,
 }
 
 impl MenuItem {
@@ -1033,7 +1062,16 @@ impl MenuItem {
             checked: None,
             choice: None,
             color: None,
+            same: None,
         }
+    }
+
+    /// The same as every item of its menu so named, whatever each runs
+    /// ([`MenuItem::same`]).
+    #[must_use]
+    pub fn same_as(mut self, what: impl Into<String>) -> Self {
+        self.same = Some(what.into());
+        self
     }
 
     /// Shown only where `when` holds.
@@ -1073,6 +1111,26 @@ impl MenuItem {
     #[must_use]
     pub fn partly(mut self) -> Self {
         self.checked = Some(Check::Partly);
+        self
+    }
+
+    /// Not known to be on or off (`Check::Unknown`).
+    #[must_use]
+    pub fn unknown(mut self) -> Self {
+        self.checked = Some(Check::Unknown);
+        self
+    }
+
+    /// One of the tags of the row `id`, named `name`: a dot of its color
+    /// (`MenuItem::color`), on or off by itself (`ChoiceLook::Tags`), its
+    /// state set apart (`checked`, `partly`, `unknown`).
+    #[must_use]
+    pub fn in_row(mut self, id: &str, name: impl Into<Words>) -> Self {
+        self.choice = Some(Choice {
+            id: id.to_owned(),
+            name: name.into(),
+            look: ChoiceLook::Tags,
+        });
         self
     }
 
@@ -1124,6 +1182,67 @@ pub fn menu_answer(items: &[MenuItem]) -> serde_json::Value {
     serde_json::json!({ "items": items })
 }
 
+/// [`menu_answer`] of a source still reading what it answers of: it says
+/// so (`"more": true`), and moves its revision once it has read it. A
+/// check pressed stands until then: what is answered meanwhile may be
+/// what was so before the press.
+pub fn menu_answer_so_far(items: &[MenuItem]) -> serde_json::Value {
+    let mut answer = menu_answer(items);
+    answer["more"] = true.into();
+    answer
+}
+
+/// The menus open that asked a source ([`MenuSource::held_by`]): what its
+/// owner holds or reads for them alone is let go of once there is none.
+#[derive(Clone)]
+pub struct MenusOpen(Arc<Open>);
+
+struct Open {
+    menus: AtomicUsize,
+    closed: Box<dyn Fn() + Send + Sync>,
+}
+
+impl MenusOpen {
+    /// None yet; `closed` is called as the last one closes.
+    pub fn new(closed: impl Fn() + Send + Sync + 'static) -> Self {
+        MenusOpen(Arc::new(Open {
+            menus: AtomicUsize::new(0),
+            closed: Box::new(closed),
+        }))
+    }
+
+    /// Whether a menu that asked is open.
+    pub fn any(&self) -> bool {
+        self.0.menus.load(Ordering::Acquire) > 0
+    }
+
+    /// A menu that asks, open until what this returns is dropped.
+    pub fn hold(&self) -> MenuOpen {
+        self.0.menus.fetch_add(1, Ordering::AcqRel);
+        MenuOpen(Arc::clone(&self.0))
+    }
+}
+
+impl std::fmt::Debug for MenusOpen {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("MenusOpen")
+            .field(&self.0.menus.load(Ordering::Relaxed))
+            .finish()
+    }
+}
+
+/// A menu open that asked a source ([`MenusOpen::hold`]).
+#[must_use = "the menu is open while this is held"]
+pub struct MenuOpen(Arc<Open>);
+
+impl Drop for MenuOpen {
+    fn drop(&mut self) {
+        if self.0.menus.fetch_sub(1, Ordering::AcqRel) == 1 {
+            (self.0.closed)();
+        }
+    }
+}
+
 /// Items of a menu that depend on what the owner knows when it opens
 /// ("Open With Image Viewer"): the UI dispatches `command` with the pane
 /// (`{"pane": id}`) each time the menu opens where `when` holds (the same
@@ -1143,7 +1262,10 @@ pub fn menu_answer(items: &[MenuItem]) -> serde_json::Value {
 /// in: the owner moves `revision` once it knows more, and wakes the
 /// window, which asks the menu's sources again with what they were asked
 /// and shows their new answer in place (`menu::Refill` in the UI). Never
-/// moved, the answer is the one the menu opened with.
+/// moved, the answer is the one the menu opened with, but for a check
+/// pressed: once the plan it began ended, and what follows plans was told
+/// (`Executor::observe`), its source is asked again, and says what is so,
+/// or that it reads it (`menu_answer_so_far`).
 #[derive(Clone, Debug, Serialize)]
 pub struct MenuSource {
     /// Which menu: `context` (the files', like [`MenuItem::menu`]),
@@ -1163,6 +1285,10 @@ pub struct MenuSource {
     /// Moved by the owner when what it would answer changed.
     #[serde(skip)]
     pub revision: Arc<AtomicU64>,
+    /// The menus open that asked it, for an owner that holds something for
+    /// them ([`MenuSource::held_by`]).
+    #[serde(skip)]
+    pub open: Option<MenusOpen>,
 }
 
 impl MenuSource {
@@ -1181,6 +1307,7 @@ impl MenuSource {
             replaces,
             fills: None,
             revision: Arc::default(),
+            open: None,
         }
     }
 
@@ -1195,6 +1322,15 @@ impl MenuSource {
     #[must_use]
     pub fn moved_by(mut self, revision: &Arc<AtomicU64>) -> Self {
         self.revision = Arc::clone(revision);
+        self
+    }
+
+    /// The menus open that asked it are counted in `open`, shared with the
+    /// owner: a menu holds it from just before it first asks until it
+    /// closes.
+    #[must_use]
+    pub fn held_by(mut self, open: &MenusOpen) -> Self {
+        self.open = Some(open.clone());
         self
     }
 }

@@ -30,10 +30,14 @@ import random
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "tools/test"))
+
+import drivers  # noqa: E402
 # Logical size of the window, and the scale it is drawn at.
 WIDTH, HEIGHT, SCALE = 1280, 800, 2
 CORNER = 28
@@ -241,7 +245,7 @@ class Window:
             DISPLAY=self.display,
             HOME=str(self.home),
             GPUI_X11_SCALE_FACTOR=str(SCALE),
-            VK_ICD_FILENAMES=str(self.tools.icd),
+            **drivers.one_mesa(self.tools.icd),
             FONTCONFIG_FILE=str(self.root / "fonts.conf"),
             XDG_CONFIG_HOME=str(self.root / "config"),
             XDG_CACHE_HOME=str(self.root / "cache"),
@@ -287,7 +291,7 @@ class Window:
             '[ui.session.sidebar_sections]\nhidden = ["devices", "network"]\n\n'
             # Asked once how much of Skwir to use (ADR-153): the window
             # as it is after, with no question standing over the files.
-            "[core]\nplugins_asked = true\n"
+            '[core]\nplugins_asked = true\nplugins_suggested = ["games"]\n'
         )
         dirs = "".join(f"  <dir>{d}</dir>\n" for d in self.tools.fonts)
         (self.root / "fonts.conf").write_text(

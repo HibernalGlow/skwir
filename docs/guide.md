@@ -303,12 +303,13 @@ configuration names is run, and nothing is written to it.
   shelf, Recent), the Folder column shows where each one is, and Show in
   Folder (`Ctrl+Alt+O`) goes there.
 - **Grid.** Thumbnails and names; View › Fill thumbnails crops pictures
-  to their tiles. A folder shows pictures from inside it: its cover
-  (`cover.jpg`, `folder.png`, any name Settings › Views › Previews lists),
-  else its first picture, or its first four as quarters where the tiles
-  are large, else its first folder's; a folder with an icon of its own
-  keeps it. Settings › Views › Thumbnails › Folders shows covers only, or
-  icons alone.
+  to their tiles. A folder's icon shows pictures from inside it, laid on
+  its front: its cover (`cover.jpg`, `folder.png`, any name Settings ›
+  Views › Previews lists) in front of its first pictures, else its first
+  folder's; a folder with an icon of its own keeps it. Settings › Views ›
+  Thumbnails › Folders shows covers only, or icons alone, and Pictures on
+  folders lays three as a pile (the default) or a fan, or one alone; a
+  folder with fewer than three shows one.
 - **Columns.** The folders above, side by side, and what the folder under
   the cursor holds after them. `→` goes into it, `←` back up (on a
   group's heading, they open and fold it); a click on a folder shows what
@@ -537,7 +538,58 @@ configuration names is run, and nothing is written to it.
 - **The shelf** (`Ctrl+Shift+B` adds the selection) gathers files from
   anywhere to move, copy or trash them together later. `Delete` there
   takes files off the shelf; its buttons move or copy them to the other
-  pane.
+  pane. A file you trash leaves the shelf, and comes back on it when you
+  undo that or restore the file. Where your desktop has a shelf of its
+  own that Skwir knows how to share (Mandara's floating shelves), the
+  two are one: files put on either, or taken off it, are so on both, and
+  a file you rename or move in Skwir stays on them. Files on an
+  encrypted drive stay on Skwir's shelf alone. Closing a shelf on the
+  desktop takes its files off Skwir's too, and restoring it brings them
+  back. "Share the shelf with the desktop" (Settings › General) keeps
+  Skwir's to itself.
+- **Games** shows every game your launchers installed, by their covers.
+  It starts off: Skwir offers it once where it finds a game installed,
+  and it is in Settings › Plugins. It lists the games of Steam, Heroic,
+  Lutris, Bottles and RetroArch on Linux, of Steam, Heroic and Epic on
+  Windows and a Mac. It is in the sidebar while one of them has a
+  library here. On top is the game you played last, with Play; then
+  those you played recently, then all of them. `Enter`, a double click
+  or the button on a cover plays, through the launcher that installed
+  the game; its menu also shows its files, or the game in its launcher,
+  and its Properties when it was last played, for how long and where it
+  is. The buttons above show one launcher's games, and the last of them
+  sorts by name, last played, play time or size; type to go to a game,
+  or filter as in any folder. `Ctrl` and the wheel, or the zoom keys,
+  size the covers. Skwir only reads what the launchers keep on this
+  computer: it never signs in, downloads nothing, and leaves their files
+  alone. A game you hid in its launcher is not listed. A game whose
+  launcher keeps no cover shows its icon and name.
+- **Applications** lists the applications on this computer. `Enter`
+  starts one. On Linux, drop or paste an application's file there, or
+  choose Install… in the file's menu: an AppImage, a Flatpak, or an
+  archive holding a program. Skwir runs nothing to look at it, and shows
+  first, for each file, what it is, which application it replaces and
+  what it would open. It is installed for you alone, without a password,
+  and Undo takes it away again; a Flatpak you had already is updated, and
+  that stays. On Debian, Fedora, Arch and the systems made from them, your
+  distribution's own packages (`.deb`, `.rpm`, `.pkg.tar.zst`) are
+  installed for everyone by apt, dnf or pacman, once the system asked for
+  an administrator's password. The review says what else would be
+  installed, updated or removed with one, whether it is older than what
+  you have, and whether anybody signed it. One that cannot be installed,
+  for want of another or because another is in the way, says so at once.
+  Settings you changed stay as they are. This needs Skwir installed by
+  your distribution's package too, and a program of your desktop's that
+  asks for the password: most start one, and on Hyprland or Sway you may
+  have to install a polkit agent.
+  Where your desktop has an installer of its own (Mandara's), any other
+  file opens in it, and each uninstalls what the other installed. `Delete`
+  uninstalls: what is yours alone, to the trash or by Flatpak; what a
+  package brought, by the package manager, with the password again, and
+  Undo does not bring that back. It first says which other applications
+  the package brought, or what still needs it. Your settings and
+  documents stay. On a Mac it moves the
+  application to the Trash; on Windows, uninstall in Windows' Settings.
 - **Drives** are listed mounted or not. Click one to mount it;
   middle-click to open it in a new tab. A locked one asks for its
   passphrase, and Remember in the keyring keeps it there for the next time
@@ -750,7 +802,7 @@ it, **+ Filter** adds one, and the text can be typed as is:
 | `taken:2023-04`, `taken:2023-04-15..2023-04-17`, `taken>=last-year` | pictures and videos by when they were taken, as the camera's clock says |
 | `#print`, `tag:Places/France`, `-#draft` | with a tag, or without (`"#3"` is a name) |
 | `rating>=3`, `comment:holiday` | by rating or comment |
-| `content:"it's here"`, `content:/re+gex/i` | files containing text or a regex; in a document, the Matched column says on which page (slide, chapter) first and on how many others, and its preview opens there |
+| `content:"it's here"`, `content:/re+gex/i` | files containing text or a regex; in a document, the Matched column says on which page (slide, section, chapter, sheet) first and on how many others, and the preview opens at that page or slide |
 | `about:"summer holidays"` | files whose names (and texts, when Settings › Index keeps what they say) mean something near, in any language, best first; in the folders the index of meaning keeps |
 | `like:"notes/plan.txt"` | files nearest that one in meaning, best first, never the file itself |
 | `near:45.0,6.0~5km` | files made near a point (a picture's position) |
@@ -860,6 +912,30 @@ it, **+ Filter** adds one, and the text can be typed as is:
 Properties (`Ctrl+I`, or `Alt+Enter` on a file) shows them with the rating
 and the comment.
 
+- **One press.** The menu of files and folders (a right click, or the
+  Menu key) has a row of colored dots: the tags you pinned, then Red,
+  Orange, Yellow, Green, Blue, Purple and Gray, ten at most. Press one to
+  give the tag to everything selected, again to take it; the menu stays
+  open for the next. A check says everything selected has it, a dash some
+  of it, an outline that Skwir does not know: it has not read all of those
+  files' tags, or could not. Of many files selected, it reads the first
+  thousand it does not know; what you press is given to them all, and the
+  next press takes it back from them all. The Trash has no such row. With
+  the keyboard, `Left` and `Right` move along the row and `Enter` or
+  `Space` presses. Any other tag is in Tags, just below.
+  - Settings › Tags and notes › Tags in the files' menu shows the pinned
+    tags and the colors, one of them, or no row. To have a tag of yours
+    there, pin it to the sidebar; its menu there chooses its color.
+  - A tag you already have is given as you spell it: `blue`, not `Blue`,
+    where the files selected say so, or your pinned tag.
+  - On a Mac the colors are the Finder's own tags, by the names it shows
+    them by (`Rouge` on a Mac in French). On Linux and Windows, Skwir shows
+    them in your language and writes their English names whatever it is, so
+    a file tagged on one computer has the same tag on another. `Red` and
+    `Rouge` are two tags, as they are to the Finder; renaming one to the
+    other makes them one.
+  - `F1` lists Toggle tag for each tag you pinned, and for a color once a
+    file has it, to give one a key.
 - **Where they are kept.** Where other applications keep them: the
   file's extended attributes (as Dolphin does), XMP sidecars
   (`photo.jpg.xmp`, as darktable and Lightroom do), a Mac's tags and its
@@ -899,7 +975,9 @@ and the comment.
   (`蓝发`) wherever it draws a tag. Your files keep their tags, and so do
   searches: typing either one after `#`, or in the tag editor, finds the
   tag. Translated tags shows the translation, both, or the tag; pointing
-  at a tag always says both. Skwir comes with no dictionary.
+  at a tag always says both. Skwir comes with no dictionary, and says only
+  the seven tags named after colors in your language by itself (not on a
+  Mac, where the Finder names them).
   - A dictionary is a file of yours, read again when it changes: a CSV
     file (UTF-8) with a tag and its translation on each line, or a JSON
     object of them. With more columns, the first line names them: `tag`
@@ -911,6 +989,75 @@ and the comment.
 - **Copies keep them**: tags, rating, comment and where a download came
   from, even onto a drive without attributes (Settings › Tags and
   notes). A move always keeps them.
+- **On several machines.** Attributes stay on the disk that holds them:
+  most cloud folders and sync tools drop them. Two ways take your notes
+  to your other machines:
+  - Where the files themselves travel (Syncthing, Nextcloud, Dropbox, a
+    drive, rsync), set Settings › Tags and notes › XMP sidecars › Write to
+    Create: each file you tag gets a `photo.jpg.xmp` beside it, which
+    goes where the file goes, and which darktable, digiKam and Lightroom
+    read too. For files tagged before, select them (a `tag:` search finds
+    them all) and choose Make notes agree in the palette.
+  - Where only the notes should travel (a library each machine holds a
+    copy of), Settings › Tags and notes › On several machines keeps them
+    the same. On each machine, set **Sync folder** to one folder they all
+    reach: a sync tool's (`~/Sync/Skwir`), a server's opened in Skwir
+    (WebDAV, SFTP), a git copy. Then add your library under **Folders
+    synced**: it may be elsewhere on each machine, as its name pairs it
+    (give it one where the folders are named otherwise). Sync Now (or
+    Sync notes in the palette) merges your notes with the other machines':
+    what was added, changed or removed on one follows on the others, and
+    of two changes the latest stands. What it changes here is shown for
+    review first; Undo puts this machine's notes back, and leaves the
+    others' alone.
+  - Each machine writes a small text file of its own in the sync folder
+    and only reads the others', so sync tools and git never find two
+    versions of one. An older or an emptied file removes nothing: a
+    removal counts only where it is written. Notes gone from a file
+    without Skwir removing them (another application did, or a copy lost
+    them) are removed elsewhere only by a step you see in the review, and
+    a file downloaded again gets its notes back. A file you rename takes
+    its notes along; rename it on the other machines too, as they know it
+    by its name and folder. Tags kept in file names stay in the names.
+    Skwir never connects to
+    a server for it and keeps no password.
+  - **Sync automatically**, under the list, does it while Skwir is open:
+    what you change is shared a few seconds later, and what another
+    machine changed is applied as its file arrives, without a review.
+    History lists each sync that changed files here, and undoes it;
+    `Ctrl+Z` never does. Two things wait for you to look them over: a
+    folder's first sync, and notes lost or replaced outside Skwir (a file
+    changed for an older copy). Tags
+    given by other programs are found when you come back to Skwir, but
+    for a library on a server, which is not looked through unasked: use
+    Sync Now. The switch says when it last synced and what waits.
+  - **Your tags' colors, pins and one-at-a-time categories** are the same
+    on every machine too, the latest change of each standing: turn off
+    Colors, pins and categories too to keep them apart. A tag dictionary
+    put in the sync folder, then added on one machine, is used on all of
+    them. They go with your notes: with no folder synced, neither do they.
+  - **With git or WebDAV**, which follow no folder by themselves, set
+    **Command to run**, under the list: Skwir runs it in the sync folder
+    before reading the other machines' files and after writing its own,
+    every two minutes at most when it syncs automatically, so a change
+    takes a few minutes to reach another machine. The tool uses
+    its own sign-in, set up beforehand; a command that fails is said, with
+    its message, and nothing is lost: it is run again later.
+    - A git repository (GitHub or any other), once cloned, with a first
+      commit pushed, and `git push` working without asking a password (an
+      SSH key, or git's credential helper):
+      `git add -A && git commit -qm Notes; git pull -q --rebase && git push -q`
+      Make it a private one: it holds your files' names, tags and
+      comments.
+    - WebDAV (Nextcloud, a NAS), with [rclone](https://rclone.org), once
+      `rclone config` has made a remote, here named `dav`, and the server
+      has a folder, here `Skwir`:
+      `rclone copy -I --include "*.$SKWIR_MACHINE.jsonl" . dav:Skwir && rclone copy --update --exclude "*.$SKWIR_MACHINE.jsonl" dav:Skwir .`
+      It sends this machine's files, which Skwir names to it, and fetches
+      the others'; on Windows, write `%SKWIR_MACHINE%`. A tag dictionary
+      goes in the server's folder.
+      A WebDAV folder opened in Skwir needs no command: choose it as the
+      Sync folder.
 - **A folder's own icon.** Change Icon… in a folder's menu gives it one
   of the icon theme's icons (the grid opens on its folder icons) or a
   picture (under More options), shown in every view and, for Home, your
@@ -1110,8 +1257,9 @@ still closes them.
   JPEG, only an animation's first frame, details a format has no room
   for. Where ImageMagick is installed, it reads what Skwir does not (a
   camera's raw file, a Photoshop or GIMP image, HEIC where it reads it)
-  for Skwir to convert. **Leave out where pictures were taken**
-  (Settings › Privacy) keeps the location out of every copy. Documents
+  for Skwir to convert. **Leave out where pictures and films were taken**
+  (Settings › Privacy) keeps the location out of the copies of pictures,
+  films and sound. Documents
   are converted by the programs installed: LibreOffice turns an office
   document into a PDF or another format of its kind (a letter into DOCX
   or ODT, a spreadsheet into XLSX or ODS, slides into PPTX or ODP);

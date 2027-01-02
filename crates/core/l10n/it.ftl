@@ -670,10 +670,13 @@ app_notes_read_merged = Leggi: ciò che conserva viene mostrato unito alle annot
 app_notes_write = Scrivi
 
 # draft
+app_notes_write_attributes = Mai; solo dove un file ha già annotazioni qui; oppure per ogni file modificato.
+
+# draft
 app_notes_write_renames = Mai; oppure, dove il nome di un file contiene già etichette, rinomina il file quando una modifica le cambia.
 
 # draft
-app_notes_write_when = Mai; solo dove un file ha già annotazioni qui; anche dove il volume di un file non conserva attributi; oppure per ogni file modificato.
+app_notes_write_when = Mai; solo dove un file ha già annotazioni qui; anche dove il suo volume non conserva attributi; oppure accanto a ogni file modificato, in un file che gli strumenti di sincronizzazione portano con sé.
 
 # draft
 app_nothing_taken_out = da qui non si toglie nulla: è Sposta nel cestino a eliminare
@@ -734,6 +737,9 @@ app_rename = Rinomina
 
 # draft
 app_rename_description = Rinomina la voce selezionata, o quella indicata (piano)
+
+# draft
+app_rename_fixed = { $name } non può essere rinominato
 
 # draft
 app_rename_one = rinominare richiede esattamente una voce
@@ -2472,6 +2478,9 @@ plugins_set_group = Attiva o disattiva un gruppo di plugin
 plugins_set_group_description = Cambia lo stato di un gruppo di plugin e ricorda la scelta: i suoi plugin spuntati si attivano con lui, tutti si disattivano; ognuno conserva la propria spunta
 
 # draft
+plugins_suggested = I plugin che Skwir ha proposto di attivare
+
+# draft
 plugins_unknown = plugin sconosciuto: { $id }
 
 # draft
@@ -3095,6 +3104,9 @@ settings_section_previews = Anteprime
 
 # draft
 settings_section_servers = Server
+
+# draft
+settings_section_shelf = Mensola
 
 # draft
 settings_section_sizes = Dimensioni

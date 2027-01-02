@@ -161,6 +161,8 @@ fn snapshot(app: &App) -> Snapshot {
             "afc",
             "nearby",
             "roots",
+            "games",
+            "applications",
         ]
         .into_iter()
         .filter(|s| app.provider(s).is_some())
@@ -226,6 +228,7 @@ fn every_plugin_built_in_names_its_group() {
         ("models", Group::MapsModels),
         ("name-tags", Group::TagsNotes),
         ("folder-icons", Group::TagsNotes),
+        ("notes-sync", Group::TagsNotes),
         ("tags", Group::TagsNotes),
         ("tagspaces", Group::TagsNotes),
         ("xmp", Group::TagsNotes),
@@ -240,12 +243,14 @@ fn every_plugin_built_in_names_its_group() {
         ("timeline", Group::Finding),
         ("usage", Group::Finding),
         ("checksums", Group::Tools),
+        ("applications", Group::Tools),
         ("encryption", Group::Tools),
         ("cleaners", Group::Tools),
         ("control", Group::Tools),
         ("convert", Group::Tools),
         ("custom-actions", Group::Tools),
         ("edit-as-buffer", Group::Tools),
+        ("games", Group::Tools),
         ("git", Group::Tools),
         ("hex", Group::Tools),
         ("rename-bulk", Group::Tools),

@@ -94,6 +94,35 @@ fn until(app: &App, seconds: u64, what: &str, mut ready: impl FnMut() -> bool) {
     }
 }
 
+/// Disconnect the mount at `point`, within `seconds`. Another program of
+/// the session may use a mount as it comes (one that looks at each): it is
+/// refused then, as it should be, and asked again. What was said, where it
+/// is never let go of.
+fn let_go(app: &App, point: &Path, seconds: u64) {
+    let disconnect = || {
+        let at = serde_json::json!({ "path": point });
+        app.dispatch(&Invocation::with_args("remote.disconnect", &at))
+            .unwrap();
+    };
+    disconnect();
+    let deadline = Instant::now() + Duration::from_secs(seconds);
+    let mut said = Vec::new();
+    while skwir_core::fs::reach::of(point).is_some_and(|r| r.point == point) {
+        app.pump();
+        for now in app.take_notifications() {
+            let now = now.text.english();
+            let used = now.contains("using it");
+            said.push(now);
+            if used {
+                eprintln!("{said:?}");
+                disconnect();
+            }
+        }
+        assert!(Instant::now() < deadline, "not let go of: {said:?}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 #[test]
 fn an_address_opens_its_mounted_folder_and_the_window_keeps_it_by_its_address() {
     if let Some(why) = Rclone::default().unavailable() {
@@ -1229,14 +1258,7 @@ fn a_server_kept_with_a_folder_opens_it_mounted_or_not() {
     };
     assert_eq!(names, ["a song.txt"]);
 
-    app.dispatch(&Invocation::with_args(
-        "remote.disconnect",
-        &serde_json::json!({ "path": point }),
-    ))
-    .unwrap();
-    until(&app, 30, "it was let go of", || {
-        skwir_core::fs::reach::of(&point).is_none_or(|r| r.point != point)
-    });
+    let_go(&app, &point, 30);
     until(&app, 20, "both servers again, not mounted", || {
         [&photos, &music]
             .iter()
@@ -1312,14 +1334,7 @@ fn an_sftp_address_with_no_path_opens_the_login_folder() {
             .is_some_and(|p| p == folder)
     });
 
-    app.dispatch(&Invocation::with_args(
-        "remote.disconnect",
-        &serde_json::json!({ "path": point }),
-    ))
-    .unwrap();
-    until(&app, 30, "it was let go of", || {
-        skwir_core::fs::reach::of(&point).is_none_or(|r| r.point != point)
-    });
+    let_go(&app, &point, 30);
     drop(left);
     drop(sshd);
     std::fs::remove_dir_all(&base).unwrap();
@@ -1567,14 +1582,7 @@ fn copies_on_a_server_are_undone_and_deleted_together() {
         same_tree(e, &served.join("within").join(e.file_name().unwrap()));
     }
 
-    app.dispatch(&Invocation::with_args(
-        "remote.disconnect",
-        &serde_json::json!({ "path": point }),
-    ))
-    .unwrap();
-    until(&app, 30, "it was let go of", || {
-        skwir_core::fs::reach::of(&point).is_none_or(|r| r.point != point)
-    });
+    let_go(&app, &point, 30);
     drop(left);
     drop(sshd);
     std::fs::remove_dir_all(&base).unwrap();
@@ -1761,14 +1769,7 @@ fn an_upload_cut_short_by_its_server_goes_on_from_where_it_stopped() {
     );
     assert_eq!(std::fs::read_dir(&down).unwrap().count(), 1);
 
-    app.dispatch(&Invocation::with_args(
-        "remote.disconnect",
-        &serde_json::json!({ "path": point }),
-    ))
-    .unwrap();
-    until(&app, 30, "it was let go of", || {
-        skwir_core::fs::reach::of(&point).is_none_or(|r| r.point != point)
-    });
+    let_go(&app, &point, 30);
     drop(left);
     drop(sshd);
     std::fs::remove_dir_all(&base).unwrap();
@@ -1935,14 +1936,7 @@ fn a_folder_cut_short_by_its_server_goes_on_by_rsync() {
     );
     assert_eq!(std::fs::read_dir(&down).unwrap().count(), 1);
 
-    app.dispatch(&Invocation::with_args(
-        "remote.disconnect",
-        &serde_json::json!({ "path": point }),
-    ))
-    .unwrap();
-    until(&app, 30, "it was let go of", || {
-        skwir_core::fs::reach::of(&point).is_none_or(|r| r.point != point)
-    });
+    let_go(&app, &point, 30);
     drop(left);
     drop(sshd);
     std::fs::remove_dir_all(&base).unwrap();
@@ -2009,14 +2003,7 @@ fn rclone_copies_within_its_mount_on_the_server() {
         "nothing staged left"
     );
 
-    app.dispatch(&Invocation::with_args(
-        "remote.disconnect",
-        &serde_json::json!({ "path": point }),
-    ))
-    .unwrap();
-    until(&app, 30, "it was let go of", || {
-        skwir_core::fs::reach::of(&point).is_none_or(|r| r.point != point)
-    });
+    let_go(&app, &point, 30);
     drop(left);
     drop(served);
     std::fs::remove_dir_all(&base).unwrap();
@@ -2114,14 +2101,7 @@ fn a_copy_onto_a_mount_that_sends_later_ends_once_the_server_has_it() {
     // has its release): sent first.
     std::fs::write(mounted.join("copies/written aside.txt"), "aside").unwrap();
     until_queued(&control);
-    app.dispatch(&Invocation::with_args(
-        "remote.disconnect",
-        &serde_json::json!({ "path": point }),
-    ))
-    .unwrap();
-    until(&app, 60, "it was let go of", || {
-        skwir_core::fs::reach::of(&point).is_none_or(|r| r.point != point)
-    });
+    let_go(&app, &point, 60);
     assert_eq!(
         read(&served_root.join("copies/written aside.txt")),
         "aside",
@@ -2192,14 +2172,7 @@ fn what_another_program_left_to_send_is_said_on_its_place_until_sent() {
         "aside"
     );
 
-    app.dispatch(&Invocation::with_args(
-        "remote.disconnect",
-        &serde_json::json!({ "path": point }),
-    ))
-    .unwrap();
-    until(&app, 30, "it was let go of", || {
-        skwir_core::fs::reach::of(&point).is_none_or(|r| r.point != point)
-    });
+    let_go(&app, &point, 30);
     drop(left);
     drop(served);
     std::fs::remove_dir_all(&base).unwrap();
@@ -2828,14 +2801,7 @@ fn a_copy_its_server_stopped_goes_on_by_itself_once_it_answers() {
         "nothing staged left there"
     );
 
-    app.dispatch(&Invocation::with_args(
-        "remote.disconnect",
-        &serde_json::json!({ "path": point }),
-    ))
-    .unwrap();
-    until(&app, 30, "it was let go of", || {
-        skwir_core::fs::reach::of(&point).is_none_or(|r| r.point != point)
-    });
+    let_go(&app, &point, 30);
     drop(left);
     drop(sshd);
     std::fs::remove_dir_all(&base).unwrap();
@@ -2977,14 +2943,7 @@ fn a_folder_cut_short_on_an_sftp_only_server_goes_on_from_its_file() {
     );
     assert_eq!(std::fs::read_dir(&down).unwrap().count(), 1);
 
-    app.dispatch(&Invocation::with_args(
-        "remote.disconnect",
-        &serde_json::json!({ "path": point }),
-    ))
-    .unwrap();
-    until(&app, 30, "it was let go of", || {
-        skwir_core::fs::reach::of(&point).is_none_or(|r| r.point != point)
-    });
+    let_go(&app, &point, 30);
     drop(left);
     drop(sshd);
     std::fs::remove_dir_all(&base).unwrap();
@@ -3206,14 +3165,7 @@ fn an_sftp_only_server_copies_through_sftp_sessions() {
     until_shown(&app, pane, 10, &[], "the pane shows the originals gone");
     std::fs::File::create_new(into.join("it's 00.txt")).unwrap();
     std::fs::create_dir(into.join("a folder")).unwrap();
-    app.dispatch(&Invocation::with_args(
-        "remote.disconnect",
-        &serde_json::json!({ "path": point }),
-    ))
-    .unwrap();
-    until(&app, 30, "it was let go of", || {
-        skwir_core::fs::reach::of(&point).is_none_or(|r| r.point != point)
-    });
+    let_go(&app, &point, 30);
     drop(left);
     drop(sshd);
     std::fs::remove_dir_all(&base).unwrap();
@@ -3288,6 +3240,117 @@ fn gvfs_webdav_takes_copies_by_gio_and_through_its_bridge() {
         "the folder staged, the files placed"
     );
     drop(app);
+    let remote = skwir_core::fs::reach::of(&connected.point).unwrap();
+    let recognised = gvfs.recognises(&remote).expect("GVfs's");
+    gvfs.disconnect(&remote, &recognised, &CancelToken::new())
+        .expect("disconnect");
+    drop(private);
+    drop(served);
+    std::fs::remove_dir_all(&base).unwrap();
+}
+
+/// Two machines' notes the same through a WebDAV folder opened in Skwir
+/// (ADR-181), by GVfs's bridge and by rclone's mount: neither keeps a
+/// file's times, and a change that leaves a file as long as it was is seen.
+#[test]
+fn notes_are_synced_through_a_webdav_folder_opened() {
+    let Some(package) = std::env::var_os("SKWIR_TEST_GVFS").map(PathBuf::from) else {
+        eprintln!("skipped: SKWIR_TEST_GVFS names no GVfs package");
+        return;
+    };
+    if let Some(why) = Rclone::default().unavailable() {
+        eprintln!("skipped: {why}");
+        return;
+    }
+    let base = fixture("notes-dav");
+    let served_root = base.join("served");
+    std::fs::create_dir_all(&served_root).unwrap();
+    let served = Served::start("webdav", &served_root, &[]);
+    let private = PrivateGvfs::start(&package, &base);
+    let gvfs = skwir_plugin_remote::gvfs::Gvfs {
+        env: private.env.clone(),
+        runtime: Some(private.runtime.clone()),
+        ..Default::default()
+    };
+    let ask: Arc<dyn Ask> = Arc::new(Answers::default());
+    let address = Address::parse(&format!("dav://127.0.0.1:{}/", served.port)).unwrap();
+    let connected = gvfs
+        .connect(&address, &ask, &CancelToken::new())
+        .expect("connect");
+    let mount = base.join("rclone");
+    std::fs::create_dir_all(&mount).unwrap();
+    // As the plugin's own mount: the server's changes within a second here,
+    // a minute there.
+    let mounted = Command::new("rclone")
+        .args([
+            "mount",
+            &format!(":webdav,url='http://127.0.0.1:{}':", served.port),
+        ])
+        .arg(&mount)
+        .args(["--vfs-cache-mode", "minimal", "--dir-cache-time", "1s"])
+        .arg("--config")
+        .arg(base.join("mount.conf"))
+        .args(["--daemon", "--daemon-wait", "20s"])
+        .status()
+        .unwrap();
+    assert!(mounted.success(), "rclone mounted it");
+    let unmounted = Unmounted(mount.clone());
+
+    for (through, point) in [("GVfs", &connected.point), ("rclone", &mount)] {
+        let tags = |file: &Path| skwir_plugin_tags::read_tags(file);
+        let [a, b] = ["a", "b"].map(|id| {
+            let of = base.join(format!("machines {through}")).join(id);
+            let library = of.join("Photos");
+            std::fs::create_dir_all(&library).unwrap();
+            std::fs::write(library.join("l'été.jpg"), b"x").unwrap();
+            let app = App::new(AppConfig::ephemeral(of.join("app"))).unwrap();
+            let plugins = &app.plugins;
+            plugins.add(Arc::new(skwir_plugin_tags::TagsPlugin::default()), &app);
+            let sync = skwir_plugin_notes_sync::NotesSyncPlugin::default();
+            plugins.add(Arc::new(sync), &app);
+            let place = point.join(format!("Skwir {through}"));
+            let place = place.to_string_lossy().into_owned();
+            app.settings.set("notes-sync.place", place.into());
+            let mut record = toml::Table::new();
+            record.insert("id".into(), "one".into());
+            let folder = library.to_string_lossy().into_owned();
+            record.insert("folder".into(), folder.into());
+            let list = toml::Value::Array(vec![record.into()]);
+            app.settings.set("notes-sync.folders", list);
+            (app, library.join("l'été.jpg"))
+        });
+        let sync = |app: &App| {
+            // A change is told by its time: the next is later.
+            std::thread::sleep(Duration::from_millis(1100));
+            let asked = app.dispatch(&Invocation::new("notes-sync.sync")).unwrap();
+            let Outcome::Plan(plan) = asked else {
+                return;
+            };
+            let done = app.executor.execute_blocking(&plan, app.lifetime());
+            assert!(done.error.is_none(), "{through}: {:?}", done.error);
+        };
+        skwir_plugin_tags::write_tags(&a.1, &["one".into()]).unwrap();
+        for app in [&a.0, &b.0, &a.0] {
+            sync(app);
+        }
+        assert_eq!(tags(&b.1), ["one"], "{through}");
+        // As long as before, each way.
+        for (from, to, tag) in [(&b, &a, "two"), (&a, &b, "six"), (&b, &a, "ten")] {
+            let done = from.0.dispatch(&Invocation::with_args(
+                "tags.set",
+                &serde_json::json!({ "entries": [from.1], "tags": [tag] }),
+            ));
+            let Ok(Outcome::Plan(plan)) = done else {
+                panic!("no plan");
+            };
+            from.0.executor.execute_blocking(&plan, from.0.lifetime());
+            sync(&from.0);
+            sync(&to.0);
+            assert_eq!(tags(&to.1), [tag], "{through}");
+        }
+    }
+
+    drop(unmounted);
     let remote = skwir_core::fs::reach::of(&connected.point).unwrap();
     let recognised = gvfs.recognises(&remote).expect("GVfs's");
     gvfs.disconnect(&remote, &recognised, &CancelToken::new())
@@ -6019,14 +6082,7 @@ fn a_server_that_stops_answering_holds_no_more_than_its_lane() {
     until(&app, 60, "nothing waits on it any more", || {
         waiting_on_fuse().is_empty()
     });
-    app.dispatch(&Invocation::with_args(
-        "remote.disconnect",
-        &serde_json::json!({ "path": point }),
-    ))
-    .unwrap();
-    until(&app, 30, "it was let go of", || {
-        skwir_core::fs::reach::of(&point).is_none_or(|r| r.point != point)
-    });
+    let_go(&app, &point, 30);
     drop(left);
     sshd.stop();
     drop(thawed);

@@ -971,6 +971,9 @@ clashes_skip = 跳过
 clashes_title = { $count } 个名称在{ $folder }中已被占用
 
 # draft
+clipboard_unread = 无法读取剪贴板：请重试
+
+# draft
 clipboard_all_gone = 复制的项目已不存在
 
 # draft
@@ -2752,7 +2755,7 @@ commands_toolbar_last_description = 将键盘焦点交给打开的菜单的最�
 commands_toolbar_menu = 工具栏菜单
 
 # draft
-commands_toolbar_menu_description = 打开或关闭“更多”、“视图”菜单、视图按钮的选择、地图视图的背景或固定播放器的“更多”（kind：more、view_options、view_buttons、map_backgrounds、player）
+commands_toolbar_menu_description = 打开或关闭“更多”、“视图”菜单、视图按钮的选择、地图视图的背景、游戏视图的顺序或固定播放器的“更多”（kind：more、view_options、view_buttons、map_backgrounds、games_sort、player）
 
 # draft
 commands_toolbar_next = 下一个按钮
@@ -4292,6 +4295,9 @@ keymap_flag_lists = 其列表显示时
 keymap_flag_offers = 字段提供可选行时
 
 # draft
+keymap_flag_opens = 在 Enter 键有专门用途的位置
+
+# draft
 keymap_flag_package = 在包上
 
 # draft
@@ -5137,6 +5143,9 @@ media_volume_muted = 音量 · 已静音
 media_volume_percent = { $percent }%
 
 # draft
+menu_check_unknown = 尚不清楚
+
+# draft
 menu_close_tab = 关闭标签页
 
 # draft
@@ -5258,6 +5267,12 @@ menu_restore = 恢复
 
 # draft
 menu_tab_to_window = 移到新窗口
+
+# draft
+menu_tag_add = 添加标签{ $tag }
+
+# draft
+menu_tag_remove = 移除标签{ $tag }
 
 # draft
 menu_terminal_clear = 清除历史记录
@@ -10419,7 +10434,7 @@ commands_forget_remembered_description = 已保存密码列表中的“忘记”
 commands_remembered = 已保存的密码
 
 # draft
-commands_remembered_description = Skwir 因用户要求记住而保存在密钥环中的密码，以密钥环给出的名称列出，按其打开的对象分组；从不包括密码本身
+commands_remembered_description = Skwir 因用户要求记住而保存在密钥环中的密码，以密钥环给出的名称列出，按其打开的对象分组；从不包括密码本身。智能体只会得知其 ID 和分组，而非名称
 
 # draft
 commands_unlock_keyring = 解锁密钥环
@@ -10529,3 +10544,61 @@ address_pool_pin_hits = 命中页置顶高亮
 address_pool_pin_hits_tip = 在压缩包预览中优先显示命中页，用星标标出原始页码
 address_pool_matched_only = 仅向 Reader 发送命中页
 address_pool_matched_only_tip = 搜索结果中的压缩包有命中页时，阅读器只打开这些页
+
+
+# draft
+games_view_all = 所有游戏
+
+# draft
+games_view_all_launchers = 全部
+
+# draft
+games_view_history = 上次游玩：{ $when } · 游戏时间：{ $time }
+
+# draft
+games_view_history_time = 游戏时间：{ $time }
+
+# draft
+games_view_history_when = 上次游玩：{ $when }
+
+# draft
+games_view_launcher_tip = 选择显示哪个启动器的游戏
+
+# draft
+games_view_not_played = 尚未玩过
+
+# draft
+games_view_play = 开始游戏
+
+# draft
+games_view_play_name = 玩{ $name }
+
+# draft
+games_view_recent = 最近玩过
+
+# draft
+games_view_said = { $launcher }。{ $history }
+
+# draft
+games_view_size = { $size }
+
+# draft
+games_view_sort = 排列游戏
+
+# draft
+games_view_when = { $when }
+
+# draft
+properties_last_played = 上次游玩
+
+# draft
+properties_launcher = 启动器
+
+# draft
+properties_play_time = 游戏时间
+
+# draft
+review_apply_for_good_hint = Enter 应用，且撤销无法全部恢复；Esc 放弃
+
+# draft
+review_step_said_more = { $step }。{ $more }

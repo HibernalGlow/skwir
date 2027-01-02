@@ -104,6 +104,7 @@ pub fn asset(path: &str) -> Option<&'static [u8]> {
         "trash",
         "tag",
         "shelf",
+        "applications",
         "recent",
         "history",
         "eject",
@@ -133,6 +134,7 @@ pub fn asset(path: &str) -> Option<&'static [u8]> {
         // works on.
         "image",
         "music",
+        "games",
         "video",
         "document",
         "mail",

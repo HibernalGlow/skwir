@@ -107,8 +107,9 @@ impl Colors {
         Colors(app.settings.get(TAG_COLOR_SETTING).unwrap_or_default())
     }
 
-    /// The color `tag` wears: the user's choice, else a file's, else the
-    /// one the user chose for its nearest category, else its name's.
+    /// The color `tag` wears: the user's choice, else a file's, else its
+    /// own as one of the Finder's seven (a Mac's `Rouge`), else the one the
+    /// user chose for its nearest category, else its name's.
     pub fn of_tag(&self, vocabulary: &Vocabulary, tag: &str) -> String {
         let chosen = |t: &str| {
             self.0
@@ -119,6 +120,7 @@ impl Colors {
         };
         chosen(tag)
             .or_else(|| vocabulary.given_color(tag))
+            .or_else(|| crate::finder::named_color(tag).map(str::to_owned))
             .or_else(|| tag_lineage(tag).skip(1).find_map(chosen))
             .or_else(|| skwir_core::tag_categories::color_name(tag).map(str::to_owned))
             .unwrap_or_else(|| TAG_COLORS[tag_color(tag)].to_owned())
@@ -301,26 +303,6 @@ pub fn edit(
 
 /// Publish the sidebar's tags if they changed: those pinned, else the
 /// suggestions from `index`. Reads the index: call on a worker.
-/// A command for each pinned tag, toggling it on the selection: what the
-/// palette and the keyboard's lists offer to bind to a key, no key given
-/// (`tags.toggle`'s forms, as the pins stand, set again as they change).
-pub fn toggle_forms(pinned: &[&str]) -> Vec<skwir_core::command::Form> {
-    pinned
-        .iter()
-        .map(|tag| {
-            skwir_core::command::Form::new(
-                serde_json::json!({ "tag": tag }),
-                words!(
-                    tags_toggle_form = "Toggle tag { $tag }",
-                    tag = Tag::quoted(*tag).in_full(),
-                    note =
-                        "A way to run Toggle a tag, one per pinned tag, in F1's list of actions."
-                ),
-            )
-        })
-        .collect()
-}
-
 pub fn publish(app: &App, index: &Arc<TagIndex>, vocabulary: &Vocabulary, shown: &Shown) {
     let Some(home) = std::env::home_dir() else {
         return;
@@ -372,17 +354,12 @@ pub fn publish(app: &App, index: &Arc<TagIndex>, vocabulary: &Vocabulary, shown:
         .collect();
     suggested.sort_by_cached_key(|r| skwir_core::collate::sort_key(std::ffi::OsStr::new(&r.tag)));
     rows.extend(suggested);
+    // Which tags files have moves what is offered, whatever the rows are.
+    crate::ready::offer(app, vocabulary);
     if last.as_ref() == Some(&rows) {
         return;
     }
     *last = Some(rows.clone());
-    let pinned: Vec<&str> = rows
-        .iter()
-        .filter(|r| r.pinned)
-        .map(|r| r.tag.as_str())
-        .collect();
-    app.commands
-        .set_forms(crate::ID, "tags.toggle", toggle_forms(&pinned));
     let places = rows.into_iter().map(|r| {
         let one = serde_json::json!({ "tag": &r.tag });
         // Its menu is the tag's (`tags.tag_menu`, a source of the places'

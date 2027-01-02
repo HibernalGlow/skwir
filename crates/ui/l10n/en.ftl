@@ -1036,6 +1036,9 @@ clipboard_unreachable_remote = { $count ->
        *[other] The clipboard holds { $count } remote items Skwir cannot reach
     }
 
+# Said after a paste: the application that put files, a picture or a text on the clipboard did not give them in time (it may be busy), or another program held the clipboard.
+clipboard_unread = The clipboard could not be read: try again
+
 # What stands for a folded block of code: how many lines it hides.
 code_preview_folded = … { $count ->
         [one] { $count } line
@@ -2079,7 +2082,7 @@ commands_reader_search_description = Search a document for what the find field h
 commands_remembered = Remembered passwords
 
 # Read by agents and in F1's list of actions.
-commands_remembered_description = The passwords Skwir keeps in the keyring because the user asked it to remember them, by the names the keyring gives them, grouped by what they open; never a password
+commands_remembered_description = The passwords Skwir keeps in the keyring because the user asked it to remember them, by the names the keyring gives them, grouped by what they open; never a password. An agent is told their ids and groups, not their names
 
 commands_rename_bulk_case = Change case
 
@@ -2383,7 +2386,7 @@ commands_toolbar_last_description = Give the keyboard to the last row of the ope
 # A window command's title: one of the menus of the row above the files or of the preview.
 commands_toolbar_menu = Toolbar menu
 
-commands_toolbar_menu_description = Open or close More, the View menu, the choice of view buttons, the Map view's backgrounds or the pinned player's More (kind: more, view_options, view_buttons, map_backgrounds, player)
+commands_toolbar_menu_description = Open or close More, the View menu, the choice of view buttons, the Map view's backgrounds, the Games view's order or the pinned player's More (kind: more, view_options, view_buttons, map_backgrounds, games_sort, player)
 
 commands_toolbar_next = Next button
 
@@ -3554,6 +3557,48 @@ fullscreen_slideshow_ended = The slideshow ended at the last picture
 # Said where a slideshow is asked of something that is no picture.
 fullscreen_slideshow_pictures = A slideshow shows pictures
 
+# A heading of the Games view, over the grid of every game.
+games_view_all = All games
+
+# The first of the Games view's buttons that choose whose games are shown: every launcher's. The others are launchers' names (Steam).
+games_view_all_launchers = All
+
+# About a game. when: when it was last played (Today 14:02, 12 Mar); time: how long it was played in all (12 h 5 min).
+games_view_history = Last played: { $when } · Play time: { $time }
+
+# About a game. time: how long it was played in all (12 h 5 min).
+games_view_history_time = Play time: { $time }
+
+# About a game. when: when it was last played (Today 14:02, 12 Mar).
+games_view_history_when = Last played: { $when }
+
+# Pointing at one of the Games view's buttons: All, or a launcher's name.
+games_view_launcher_tip = Choose whose games are shown
+
+# Under a game's name, where its launcher noted no time it was played.
+games_view_not_played = Not played yet
+
+# A button of the Games view: starts the game.
+games_view_play = Play
+
+# What a screen reader calls the Play button of the game played last. name: the game.
+games_view_play_name = Play { $name }
+
+# A heading of the Games view, over a row of games.
+games_view_recent = Recently played
+
+# What a screen reader hears after a game's name. launcher: the program that installed it (Steam); history: when it was last played, and for how long in all.
+games_view_said = { $launcher }. { $history }
+
+# Under a game's name, where games are sorted by size: the disk space it takes.
+games_view_size = { $size }
+
+# Pointing at the Games view's button that chooses their order.
+games_view_sort = Sort the games
+
+# Under a game's name: when it was last played (Today 14:02, 12 Mar).
+games_view_when = { $when }
+
 # A warning shown once a run, when text in a script the user reads cannot be drawn. The font is a family's name (Noto Sans Devanagari, Noto Sans CJK JP), written as it is.
 glyphs_missing = No installed font has the letters of some text here, so they show as boxes. Install { $font } to read them: Skwir's guide names its package on each system.
 
@@ -4019,6 +4064,9 @@ keymap_flag_labelling = while links are labelled
 keymap_flag_lists = while its list shows
 
 keymap_flag_offers = while a field offers a row to take
+
+# Where keys work: a list whose entries are not opened as files are (the applications, which Enter starts).
+keymap_flag_opens = where Enter does something of the place's own
 
 # Where a key works: a package selected, a folder macOS shows as one file (an application).
 keymap_flag_package = on a package
@@ -4853,6 +4901,9 @@ media_volume_muted = Volume · muted
 # Over a player's volume slider, and what a screen reader hears of it: how loud it plays, in percent (80%).
 media_volume_percent = { $percent }%
 
+# What a screen reader says of a tag in the files' menu while the files' tags are not all read: whether they have it.
+menu_check_unknown = Not known yet
+
 menu_close_tab = Close Tab
 
 # What was copied, said after “Copied”: a link's web address.
@@ -4970,6 +5021,12 @@ menu_reset_widths = Reset widths
 menu_restore = Restore
 
 menu_tab_to_window = Move to New Window
+
+# What pressing a tag's dot in the files' menu does, said while it is pointed at.
+menu_tag_add = Add Tag { $tag }
+
+# What pressing a tag's dot in the files' menu does, said while it is pointed at: every selected file has the tag.
+menu_tag_remove = Remove Tag { $tag }
 
 # An item of the terminal's menu: forget what scrolled out of sight.
 menu_terminal_clear = Clear the history
@@ -6267,6 +6324,12 @@ properties_in_all = In all
 # A row's label in Properties: the stores the file's notes are kept in (its attributes, a sidecar).
 properties_kept_in = Kept in
 
+# A row's label in Properties, for a game: when it was last played.
+properties_last_played = Last played
+
+# A row's label in Properties, for a game: the program that installed it and starts it (Steam).
+properties_launcher = Launcher
+
 # A folded heading of Properties: the first line of the comment on the file.
 properties_lead_comment = Comment: { $gist }
 
@@ -6392,6 +6455,9 @@ properties_path_not_text = The path is not text the clipboard can hold
 
 # A row's label in Properties: pinned tags present on this file.
 properties_pinned_tags = Pinned Tags
+
+# A row's label in Properties, for a game: how long it was played in all.
+properties_play_time = Play time
 
 # A row's label in Properties: the stars the file was given.
 properties_rating = Rating
@@ -6955,6 +7021,9 @@ review_allow = Allow
 # A button: carry out a plan proposed for review.
 review_apply = Apply
 
+# The keys of a plan proposed for review a step of which cannot be undone (an application removed by Flatpak).
+review_apply_for_good_hint = Enter applies, and Undo does not take it all back; Escape discards
+
 # The keys of a plan proposed for review.
 review_apply_hint = Enter applies (undoable), Escape discards
 
@@ -7118,6 +7187,9 @@ review_step_pending_for_good = pending, not undoable
 
 # What a screen reader says of a proposed plan's step: the step, then its state (pending).
 review_step_said = { $step }, { $status }
+
+# What a screen reader says of a proposed plan's step whose review says more of it: the step and its state, then sentences of what the user should know.
+review_step_said_more = { $step }. { $more }
 
 # Beside a proposed plan's title: how many steps it has.
 review_steps = { $count ->

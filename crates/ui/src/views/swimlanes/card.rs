@@ -176,19 +176,20 @@ fn card_picture(
         ThumbView::Pending if look.is_dir => ThumbView::Unavailable,
         thumb => thumb,
     };
-    let cover = look.is_dir && matches!(thumb, ThumbView::Ready(_));
-    let side = if cover {
-        pic_size - 2. * grid::COVER_FRAME
-    } else {
-        pic_size
-    };
     let original = match &thumb {
         ThumbView::Ready(image) if matched_cover.is_some() => Some(image.clone()),
         _ => None,
     };
     let fallback: AnyElement = match thumb {
+        ThumbView::Ready(thumb) if look.is_dir => grid::covered(
+            gpui::img(std::sync::Arc::clone(&thumb.image)),
+            &look.icon,
+            pic_size,
+            look.on_selection(),
+            theme,
+        ),
         ThumbView::Ready(thumb) => div()
-            .size(px(side))
+            .size(px(pic_size))
             .flex_none()
             .overflow_hidden()
             .rounded_sm()
@@ -213,11 +214,6 @@ fn card_picture(
             look.on_selection(),
             theme,
         ),
-    };
-    let fallback = if cover {
-        grid::covered(fallback, &look.icon, pic_size, look.on_selection(), theme)
-    } else {
-        fallback
     };
     let inner = match &look.place {
         Some((_, Some(color))) if !pictures.is_empty() => {

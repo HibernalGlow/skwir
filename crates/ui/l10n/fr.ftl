@@ -996,6 +996,9 @@ clashes_title = { $count ->
     }
 
 # draft
+clipboard_unread = Le presse-papiers n’a pas pu être lu : réessayez
+
+# draft
 clipboard_all_gone = Les éléments copiés n’existent plus
 
 # draft
@@ -2779,7 +2782,7 @@ commands_toolbar_last_description = Placer le focus clavier sur la dernière lig
 commands_toolbar_menu = Menu de la barre d’outils
 
 # draft
-commands_toolbar_menu_description = Ouvrir ou fermer Plus, le menu Affichage, le choix des boutons de vue, les fonds de carte de la vue Carte ou le menu Plus du lecteur épinglé (kind : more, view_options, view_buttons, map_backgrounds, player)
+commands_toolbar_menu_description = Ouvrir ou fermer Plus, le menu Affichage, le choix des boutons de vue, les fonds de carte de la vue Carte, l’ordre de la vue Jeux ou le menu Plus du lecteur épinglé (kind : more, view_options, view_buttons, map_backgrounds, games_sort, player)
 
 # draft
 commands_toolbar_next = Bouton suivant
@@ -4415,6 +4418,9 @@ keymap_flag_lists = quand sa liste est affichée
 keymap_flag_offers = quand un champ propose une suggestion
 
 # draft
+keymap_flag_opens = là où Entrée a un effet propre à l’emplacement
+
+# draft
 keymap_flag_package = sur un paquet
 
 # draft
@@ -5283,6 +5289,9 @@ media_volume_muted = Volume · coupé
 media_volume_percent = { $percent } %
 
 # draft
+menu_check_unknown = Pas encore connu
+
+# draft
 menu_close_tab = Fermer l’onglet
 
 # draft
@@ -5404,6 +5413,12 @@ menu_restore = Restaurer
 
 # draft
 menu_tab_to_window = Déplacer dans une nouvelle fenêtre
+
+# draft
+menu_tag_add = Ajouter l’étiquette { $tag }
+
+# draft
+menu_tag_remove = Retirer l’étiquette { $tag }
 
 # draft
 menu_terminal_clear = Effacer l’historique
@@ -10638,7 +10653,7 @@ commands_forget_remembered_description = Le bouton Oublier de la liste des mots 
 commands_remembered = Mots de passe mémorisés
 
 # draft
-commands_remembered_description = Les mots de passe que Skwir garde dans le trousseau parce que l’utilisateur lui a demandé de les mémoriser, sous les noms que le trousseau leur donne, groupés par ce qu’ils ouvrent ; jamais un mot de passe
+commands_remembered_description = Les mots de passe que Skwir garde dans le trousseau parce que l’utilisateur lui a demandé de les mémoriser, sous les noms que le trousseau leur donne, groupés par ce qu’ils ouvrent ; jamais un mot de passe. Un agent en apprend les identifiants et les groupes, pas les noms
 
 # draft
 commands_unlock_keyring = Déverrouiller le trousseau
@@ -10711,3 +10726,60 @@ review_forget_hint = Entrée l’oublie, Échap annule
 
 # draft
 review_forget_stopped_waiting = L’attente a pris fin : rien n’a été oublié
+
+# draft
+games_view_all = Tous les jeux
+
+# draft
+games_view_all_launchers = Tous
+
+# draft
+games_view_history = Dernière partie : { $when } · Temps de jeu : { $time }
+
+# draft
+games_view_history_time = Temps de jeu : { $time }
+
+# draft
+games_view_history_when = Dernière partie : { $when }
+
+# draft
+games_view_launcher_tip = Choisir les jeux à afficher
+
+# draft
+games_view_not_played = Pas encore joué
+
+# draft
+games_view_play = Jouer
+
+# draft
+games_view_play_name = Jouer à { $name }
+
+# draft
+games_view_recent = Joués récemment
+
+# draft
+games_view_said = { $launcher }. { $history }
+
+# draft
+games_view_size = { $size }
+
+# draft
+games_view_sort = Trier les jeux
+
+# draft
+games_view_when = { $when }
+
+# draft
+properties_last_played = Dernière partie
+
+# draft
+properties_launcher = Lanceur
+
+# draft
+properties_play_time = Temps de jeu
+
+# draft
+review_apply_for_good_hint = Entrée applique, et Annuler ne défait pas tout ; Échap écarte
+
+# draft
+review_step_said_more = { $step }. { $more }

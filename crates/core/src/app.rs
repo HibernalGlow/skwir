@@ -1027,14 +1027,21 @@ impl App {
                 app_notes_write_renames = "Never; or, where a file's name already holds tags, rename the file as an edit changes them.",
                 note = "Under the Write choice of the notes kept in a file's name: its choices, Off and Update existing, in order."
             )
+        } else if store.kept() == Kept::Beside {
+            choices.push(("fallback", Write::Fallback.words()));
+            choices.push(("create", Write::Create.words()));
+            // What travels with a file to another machine is said where it
+            // is chosen (ADR-181, 1).
+            words!(
+                app_notes_write_when = "Never; only where a file already has notes here; also where its volume keeps no attributes; or beside every file edited, in a file sync tools carry along.",
+                note = "Under the Write choice of a place notes are kept in files beside each file (a sidecar): its choices (Off, Update existing, Where attributes are missing, Create), in order."
+            )
         } else {
-            if store.kept() == Kept::Beside {
-                choices.push(("fallback", Write::Fallback.words()));
-            }
             choices.push(("create", Write::Create.words()));
             words!(
-                app_notes_write_when = "Never; only where a file already has notes here; also where a file's volume keeps no attributes; or for every file edited.",
-                note = "Under the Write choice of a place notes are kept: its choices (Off, Update existing, Where attributes are missing, Create), in order."
+                app_notes_write_attributes =
+                    "Never; only where a file already has notes here; or for every file edited.",
+                note = "Under the Write choice of a place notes are kept in a file's attributes: its choices (Off, Update existing, Create), in order."
             )
         };
         let default = match store.default_write() {
@@ -2041,6 +2048,20 @@ impl App {
             .unwrap_or_default()
     }
 
+    /// What opening entries of `pane` runs where that is not showing where
+    /// they lead (`Verbs::open`), as its location says; none where they open
+    /// as anywhere.
+    pub fn opens_with(&self, pane: PaneId) -> Option<Invocation> {
+        let shown = self.pane_location(pane)?;
+        self.verbs(&shown).open
+    }
+
+    /// What `location`'s entries are sorted by, in its own words
+    /// (`LocationProvider::criteria`).
+    pub fn criteria(&self, location: &Location) -> Option<Vec<crate::location::Criterion>> {
+        self.provider(&location.scheme)?.criteria(location)
+    }
+
     /// What is inside `location`, for the trail's menus: a folder's
     /// folders (hidden ones with `hidden`), after the places the
     /// providers keep of it (`LocationProvider::places_of`: its tags, as
@@ -2454,9 +2475,29 @@ impl App {
         let searching = self.is_search_result_location(&location);
         // The order it asks where nothing remembers one (a search by
         // meaning's), asked of its provider with no lock held.
-        let located = self
+        let provider = self.provider(&location.scheme);
+        let asked = |at: &Location| provider.as_ref().and_then(|provider| provider.order(at));
+        let located = asked(&location);
+        // Between two parts of one place that ask the same order (every
+        // launcher's games, then one's), the order chosen meanwhile stays.
+        // Not between searches: each new one is by its own ranking.
+        let left = located.filter(|_| !searching).and_then(|located| {
+            let ws = self.workspace.read();
+            let pane = ws.pane(pane).filter(|p| p.shows_located())?;
+            let shown = pane.location().filter(|at| at.scheme == location.scheme)?;
+            Some((
+                shown.clone(),
+                crate::orders::Order::sorted(pane.sort),
+                located,
+            ))
+        });
+        let located = match left {
+            Some((shown, chosen, order)) if asked(&shown) == Some(order) => Some(chosen),
+            _ => located,
+        };
+        let asked_view = self
             .provider(&location.scheme)
-            .and_then(|provider| provider.order(&location));
+            .and_then(|provider| provider.view(&location));
         let (kept, hidden_shown, reads, folders_only) = {
             let mut ws = self.workspace.write();
             // Sorted as the place remembers, else as it asks, else as the
@@ -2514,6 +2555,7 @@ impl App {
             (None, Some(located)) => p.show_located(located),
             _ => p.show_order(order, view),
         }
+        p.ask_view(asked_view);
         p.set_listed_hidden(follows_hidden.then_some(hidden_shown));
         then(p, &location);
         drop(ws);
@@ -3681,6 +3723,7 @@ impl App {
                 if let Some(app) = weak.upgrade() {
                     app.plugins.looked_at(&app);
                     app.plugins.ask_how_much(&app);
+                    app.plugins.suggest(&app);
                 }
             },
         );
@@ -4705,11 +4748,14 @@ impl App {
     /// be read by its path from now on (a folder's listing,
     /// `OpenLocation::hold_nothing`) stays shown, saying so once the volume
     /// goes and coming back with it; what cannot goes: a pane showing it to
-    /// `to`, a folder kept beside the one shown or opened in place closes.
+    /// `to`, a folder kept beside the one shown or opened in place closes,
+    /// and so does a search left there, whose walk goes on (ADR-166).
     /// The windows let go of what shows a file there (a document's or an
     /// archive's helper, what plays, the terminal's shell) for a while
     /// (`letting_go`). The listings let go of their directories on a
-    /// worker, a moment later; a dormant pane holds nothing.
+    /// worker, a moment later; a dormant pane holds nothing but the
+    /// searches it left and what still measures what it showed (Usage),
+    /// which end there.
     pub fn release(&self, path: &Path, to: &Location) -> anyhow::Result<()> {
         let under = |open: &Arc<dyn crate::location::OpenLocation>| {
             open.holds()
@@ -5827,8 +5873,12 @@ pub struct ApplyPlanArgs {
 /// ask (`op::OpRegistry::for_agents_where`), as the commands that make such
 /// steps are: refused while it is off, whatever the plan is called; on,
 /// always reviewed, under what allowing it means, not the agent's words.
+/// Some steps are, whoever wrote them (`op::OpRegistry::always_reviewed`).
 fn plan_given(app: &App, data: &crate::op::PlanData) -> anyhow::Result<Plan> {
     let mut plan = Plan::from_data(data, &app.ops)?;
+    if let Some(note) = app.ops.review_of(data) {
+        plan = plan.with_note(note).asking_review();
+    }
     if crate::permissions::agent_call().is_none() {
         return Ok(plan);
     }
@@ -7162,6 +7212,26 @@ mod builtin {
                 app_rename_description = "Rename the selected entry, or the one given (plan)"
             ),
             |a, app| {
+                // What its place opens in its own way (`Verbs::open`) keeps
+                // the name its place gives it, though a file may stand
+                // behind it.
+                let pane = app.pane_or_active(a.pane);
+                if a.entries.is_empty() && app.opens_with(pane).is_some() {
+                    let name = {
+                        let ws = app.workspace.read();
+                        ws.pane(pane).and_then(|p| {
+                            let id = chosen(p).iter().next()?;
+                            Some(p.entry(id)?.name_str().into_owned())
+                        })
+                    };
+                    if let Some(name) = name {
+                        anyhow::bail!(words!(
+                            app_rename_fixed = "{ $name } cannot be renamed",
+                            name = words::Name(name),
+                            note = "An error: Rename asked of what is listed but is no file, and whose name no one here may change (an application). name: its name."
+                        ))
+                    }
+                }
                 let refs = app.targets(a.pane, a.entries)?;
                 let [r] = refs.as_slice() else {
                     anyhow::bail!(words!(

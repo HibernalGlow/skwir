@@ -43,7 +43,7 @@ its row here with a cell for each system; a port step changes its cells.
 | **compiled only** | the system's own code, never exercised there |
 | **not yet** | absent, and Skwir says so (`not_yet_words`), or the item is hidden on purpose with the gap recorded |
 | **missing (silent)** | absent, and Skwir says nothing (an empty list, a place always empty, a setting with no effect, Linux's code finding nothing) |
-| **n/a** | no meaning on that system (footnotes N1–N19) |
+| **n/a** | no meaning on that system (footnotes N1–N20) |
 
 How the cells were read:
 
@@ -94,10 +94,14 @@ How the cells were read:
 | Feature | Linux | macOS | Windows | Where | Note |
 | --- | --- | --- | --- | --- | --- |
 | Copy, move, delete for good, with progress and Cancel | built | built | built | `core/op/builtin.rs` | Windows: `CopyFileExW` |
+| What a copy cut short by a crash left is removed later | built | missing (silent) | missing (silent) | `op/staging.rs` `sweep`; `fs/volume.rs` `only_here` | a staging folder (`.skwir-copy-…`) a crash or a kill leaves is removed by the next copy or start only on a volume known to be this machine's alone, which is asked of Linux's mount table alone; elsewhere it stays, Convert To's and Reduce Size's too (found by Convert To's test on the runner and under Wine, 2026-12-31) |
 | Undo and redo | built | built | built | `core/op` | property tests skip under Wine, run on the runner |
 | Rename without replacing | built | built | built | `op/sys.rs` `renamed_noreplace` | Mac: its Unix tests run on the runner |
 | Swap two names in one step | built | built | not yet | `op/sys.rs` `exchange` | Windows refuses by design ("cannot swap two names in one step"); bulk renames park a name |
 | Bulk rename | built | built | built | `plugins/rename-bulk` | |
+| Applications: listed and opened | built | compiled only | compiled only | `plugins/applications` `catalog.rs`, `platform/apps.rs`; ADR-183 | Linux: desktop entries, by the folders' precedence; Mac: the Applications folders' bundles; Windows: the Start menu's shortcuts, all users' and the user's, no Store application without one |
+| Applications: installed from a file | built | not yet (`not_yet`) | not yet (`not_yet`) | `plugins/applications` `install.rs`, `steps.rs`, `flatpak.rs`, `system.rs`, `crates/package-worker`; ADR-183 | Linux: `AppImage` (type 2), tar and zip archives, Flatpak's files, for the user alone, Flatpak by a stand-in in the tests, its commands tried by hand (1.18.6); packages for everyone by apt, dnf or pacman through `skwir-package-worker`, each tried in a container (`tools/test/packages.sh`) and the password on Debian (`tools/test/pkexec.sh`); openSUSE's, Alpine's `.apk` and `.xbps` not yet, nor a system whose own files are read-only, said so |
+| Applications: uninstalled | built | compiled only | in Windows' Settings | `plugins/applications` `uninstall.rs`; ADR-183 | Linux: what was installed for the user, and what a package brought, by its manager; Mac: the bundle to the Trash |
 | A copy keeps attributes and the system's extras | built | built | built | `op/sys.rs` `copy_whole` | Mac: `clonefile` failed on the runner once, then fixed; Windows: alternate streams on the runner only |
 | A download's mark kept by a copy | built | built | built | `xattr::kept`, `copy_whole` | Mac: extraction keeping quarantine is compiled only |
 | A named pipe copied as a pipe | built | compiled only | n/a | `op/sys.rs` `make_fifo` | N2; the test is Linux's |
@@ -137,7 +141,9 @@ How the cells were read:
 | Finder tags and comments | built | compiled only | compiled only | `tags/finder.rs` | Mac: runner tests write Linux's attribute names, never the Mac's own; Finder never asked |
 | XMP sidecars, TagSpaces, tags in names | built | built | built | `plugins/xmp`, `tagspaces`, `name-tags` | portable |
 | Tags shown by a dictionary's labels | built | compiled only | compiled only | `core/tag_labels.rs`, `tags/labels.rs`; ADR-175 | portable: files read, followed by `fs::Settled`; chosen in the system's own chooser |
+| Tags ready in the files' menu, a row of colors | built | compiled only | compiled only | `tags/ready.rs`, `ui/menu.rs` `tag_dots`, `platform/finder_tags.rs`; ADR-182 | the row portable, its tags read and written by the stores; on a Mac the Finder's own names (`NSWorkspace.fileLabels`), compiled only, English where it does not say them, tested with names given; its color digit there and in `._` files, never seen in a Finder |
 | A tag's pill says how many files have it (#68) | built | built | built | `tags/sidebar.rs` `files_said`; `registry::Place::tip`, `sidebar.rs` | portable: counted from the index in memory; a screen reader hears it after the name where one listens |
+| A folder's notes the same on several machines, through a folder they share (#72) | built | compiled only | built | `plugins/notes-sync`; ADR-181 | portable: a walk through `fs::Dir`, the notes through the stores, the file replaced whole; Windows' tests under Wine |
 | Tag counts and the tags index | built | built | built | `tags/count.rs`, `tags/index` | Mac: change times not trusted, so folders are read whole |
 | Where a download came from (Properties) | built | compiled only | compiled only | `tags/finder.rs`, `tags/zone.rs`; ADR-023 | Windows: `Zone.Identifier`'s `HostUrl` and `ReferrerUrl`, read on demand (Wine keeps no alternate stream; the reading tested on Linux) |
 
@@ -202,6 +208,7 @@ How the cells were read:
 | A diagram copied as a picture | built | compiled only | compiled only | gpui's clipboard | Linux through gpui's 0109 (Wayland's offer compiled only, X11 checked); macOS's pasteboard and Windows' clipboard write an image in gpui as it is; the diagrams themselves wait for the helper there |
 | 3D models turned in the window | built | compiled only | compiled only | gpui patch 0033; ADR-067 | Windows: its Direct3D pass ran under Wine outside gpui's renderer |
 | Git state | built | built | built | `git-worker`, `plugins/git` | |
+| Games of the launchers installed | built | compiled only | compiled only | `plugins/games`, `ui/games_view.rs`; ADR-184 | Steam, Heroic and Epic off Linux; Steam by its native, Flatpak and Snap folders, Heroic, Lutris, Bottles and RetroArch on Linux; not yet: GOG Galaxy, Ubisoft Connect, a Steam on Windows outside Program Files (the registry names it) |
 | Maps and geotags | built | built | built | `plugins/geo`, `map-tiles` | portable |
 | Printing | built | compiled only | compiled only | `platform/print.rs`; ADR-111 | Linux: portal (a stand-in in tests, GTK's by hand) |
 
@@ -254,7 +261,7 @@ How the cells were read:
 | Where servers are kept (Skwir's or KDE's list) | built | n/a | n/a | `remote/servers.rs` | N18; Mac and Windows keep Skwir's list, the choice not offered and KDE's folder never read (2026-12-11) |
 | Passwords in the keyring | built | compiled only | built | `platform/secrets.rs`; ADR-082 | Windows: Credential Manager under Wine; Keychain has no test |
 | Remembered passwords listed and forgotten | built | compiled only | compiled only | `ui/remembered.rs`, `core/remembered.rs`, `platform/secrets.rs` `names`; ADR-172, 16 | Settings › Privacy, named as the keyring names them: Linux the Secret Service's labels (Unlock Keyring where it is locked); Mac the Keychain's label (set from now on: one kept before is unnamed); Windows the credential's comment; Forget asks first everywhere |
-| A touchscreen: a tap clicks, two open, a finger scrolls, a long press opens the menu, a finger drags a slider, a divider or the window by its title bar | built | none (no touchscreens) | compiled only | gpui 0121, 0122, 0124, 0125 | gpui's recognizer, fed by Wayland's `wl_touch`, XInput 2.2 and Windows' `WM_POINTER`; a long press no element claims is a right click, before a tooltip; sliders, dividers and the title bar take a finger's drag as the pointer's (`touch_drags`); not yet by touch: a band drawn over files, files or tabs dragged, a window resized by its edge, a zoomed picture moved both ways at once (one way at a time); X11's window opened with touch selected (Xvfb), no touchscreen here to try it |
+| A touchscreen: a tap clicks, two open, a finger scrolls, a long press opens the menu, a finger drags a slider, a divider or the window by its title bar | built | n/a (no touchscreens) | compiled only | gpui 0121, 0122, 0124, 0125 | gpui's recognizer, fed by Wayland's `wl_touch`, XInput 2.2 and Windows' `WM_POINTER`; a long press no element claims is a right click, before a tooltip; sliders, dividers and the title bar take a finger's drag as the pointer's (`touch_drags`); not yet by touch: a band drawn over files, files or tabs dragged, a window resized by its edge, a zoomed picture moved both ways at once (one way at a time); X11's window opened with touch selected (Xvfb), no touchscreen here to try it |
 | A pinch zooms (views, pictures, pages, text, the map, a 3D model) | built | compiled only | compiled only | `elements::zoom_wheel`, `reader_scroll::PinchTurn`, `elements::map`, `elements::model`; gpui 0120 | gpui reports a touchpad's pinch on each system (Wayland's and XInput's gestures, macOS's magnify, Windows' Direct Manipulation); tried by a test's events only, no touchpad here |
 | A folder is shown by pictures from inside it (the grid) | built | compiled only | compiled only | `thumbnails::covers`, `Shell::thumb_or_cover`, `stand_ins` | the folder read through `fs::Dir`, its pictures made by each system's own providers; a folder's own icon kept where ADR-156 reads one (Linux's `.directory`; macOS's and Windows' own icons not read yet, so a cover may stand for them there) |
 | A search's hit says where its words matched in a document, opened there | built | compiled only | compiled only | `fields::Matched`, `FieldProvider::parts`, `Detail::Matched` | the same matcher on every system; the pages are those each system's readers of the text give (ADR-178) |
@@ -296,7 +303,7 @@ How the cells were read:
 | Drop files from other programs | built | compiled only | compiled only | `ui/src/dnd.rs` | |
 | Promised drops (Ark, file promises, virtual files) | built | compiled only | compiled only | gpui 0093–0096; ADR-161 | Windows: the writer ran under Wine |
 | Files on the system clipboard | built | built | built | `ui/src/clipboard.rs`; gpui 0024, 0099, 0100, 0105, 0107; ADR-062 | Another application's cut Skwir moved is emptied from the clipboard while it holds it still (Linux, Windows; 2026-12-14; a Mac says no cut); Windows: a cut pasted ends both ways ("Paste Succeeded", 2026-12-12), and one pasted by copying it for Skwir to delete has its originals removed by Skwir, only what the cut held as it was made, read then on a worker (nothing where the paste ended first; no time compared with a clock, so FAT and a server's clock are alike, 2026-12-14), the program hearing it with a window up or none, the command Windows' alone and no agent's or script's (delete-on-paste, 2026-12-14; Linux's file managers move a cut themselves, a Mac's pasteboard says no cut: decision 7); gpui's round trip under Wine, which tells no other application, and on the Windows runner (2026-12-13), Explorer untried; Mac: gpui's pasteboard tests on the runner (2026-12-13), on a pasteboard of their own, names kept byte for byte (Foundation's path conversions decompose them), Finder untried; files have no Cut there, as in Finder: Move Item Here (Option+Cmd+V) moves what was copied, Skwir's or Finder's, and Paste copies (2026-12-14, ADR-062, 7; compiled only, its tests run on the Mac runner); Skwir's copy moved or renamed by a plan of the window, applied whole, is written on the pasteboard again where it went while the pasteboard holds it, as Finder's references follow their files (compiled only); 100,000 files took 5 to 6 s to copy there, on the window's thread, and another process 10 s to paste them (gpui 0105, ADR-062, 9; promised URLs tried and dropped, not pasted within 300 s) |
-| A picture or a text pasted as a new file | built | not run yet | compiled only | `ui/src/clipboard.rs`; gpui 0126; ADR-062, 10 | Linux: on Wayland and on X11 (through Xwayland), pictures of 6 MB byte for byte; Mac and Windows: the paste and its step are the same code, compiled for Windows (2026-12-30) and not yet for a Mac, whose pasteboard is read on the main thread |
+| A picture or a text pasted as a new file | built | compiled only | compiled only | `ui/src/clipboard.rs`; gpui 0126; ADR-062, 10 | Linux: on Wayland and on X11 (through Xwayland), pictures of 6 MB byte for byte; Mac and Windows: the paste and its step are the same code, compiled and linted for both (2026-12-31), its tests run under Wine, the trash's Undo aside; a Mac's pasteboard is read on the main thread, text first; Windows' read off it, text first, the picture asked for only where there is none |
 | Screen kept awake (slideshow, film) | built | compiled only | compiled only | gpui patches 0023, 0101 | Mac: an activity of the process keeping the display on (0101, 2026-12-12); Windows: a power request of the window's (0023, 2026-12-14); both say why, in the user's words |
 | Screen reader | built | compiled only | compiled only | AccessKit in gpui | |
 | Several windows | built | compiled only | compiled only | `ui/src/finishing.rs`; ADR-122 | Mac: `macos-reveal` opens them, unchecked |
@@ -307,6 +314,7 @@ How the cells were read:
 | Desktop notices | built | compiled only | compiled only | `platform/desktop/` | |
 | Work finishing after the window closes | built | compiled only | built | `desktop/mod.rs`; ADR-115 | Windows: tray icon, session end and sleep held (runner) |
 | Media keys | built | not yet | not yet | `plugins/mpris` | registered on the free desktops only |
+| The shelf shared with the desktop's | built | n/a | n/a | `plugins/shelf/src/desktop.rs`; ADR-185 | where the desktop serves `sh.mandara.Shelf1`; the shelf itself is portable code. macOS and Windows have no such shelf (N20) |
 | Menu bar | n/a | compiled only | n/a | `ui/menu_bar.rs` | N15; Finder's layout (Skwir, File, Edit, View, Go, Window, Help), each item a command of the window with its key, by its topic (ADR-100), 2026-12-12; 2026-12-14: called as F1 calls its action (its arguments' form), the winning key shown, keys that move or type and a mode's own left out; chosen by its key, run only where the key would run it, clicked, where the window is (gpui's 0106 tells them apart); a chord with Cmd stays the window's in the terminal (the layout and those tests on Linux); an item that cannot act now dimmed, by its keys' conditions on the active pane, as Skwir's own menus leave it out (gpui's 0108, `keymap::acts_on_the_pane` tested on Linux) |
 | Metered connections respected | compiled only | compiled only | compiled only | `platform/network.rs` | Linux: no recorded call to a real portal; Mac: `nw_path_monitor`'s expensive or constrained path; Windows: the network list's cost |
 | Proxies from the variables (`https_proxy`…) | built | compiled only | built | `platform/http/proxy.rs`; ADR-142 | tested through a local proxy, on Linux and under Wine |
@@ -356,23 +364,24 @@ How the cells were read:
 - N17. Only a Linux desktop shares a thumbnail cache between programs (freedesktop's). A Mac's and Windows' own thumbnails are the system's, cached by it.
 - N18. KDE's network folders are its desktop's, on Linux.
 - N19. Core Text and DirectWrite find a character's font themselves as a line is laid out: nothing ranks fonts for a language there. What a first line in a script costs there was not measured.
+- N20. A shelf of the desktop's own is some Linux desktops'. Neither system has one, nor a session bus to ask.
 
 ### Summary
 
-Rows: 169.
+Rows: 209 (counted 2026-12-31).
 
 | State | Linux | macOS | Windows |
 | --- | --- | --- | --- |
-| built | 159 | 67 | 70 |
-| compiled only | 2 | 82 | 60 |
-| not yet | 0 | 9 | 20 |
-| missing (silent) | 0 | 0 | 0 |
-| n/a | 8 | 11 | 19 |
+| built | 195 | 73 | 73 |
+| compiled only | 2 | 107 | 84 |
+| not yet | 1 | 9 | 25 |
+| missing (silent) | 0 | 1 | 1 |
+| n/a | 8 | 16 | 23 |
 
 What separates each system from parity:
 
-- **macOS:** 91 rows are not built. Of those, 82 are compiled only: they need a Mac, or a test on GitHub's Mac runner.
-- **Windows:** 80 rows are not built. Of those, 60 are compiled only, and most need a window that draws.
+- **macOS:** 118 rows are not built. Of those, 107 are compiled only: they need a Mac, or a test on GitHub's Mac runner.
+- **Windows:** 110 rows are not built. Of those, 83 are compiled only, and most need a window that draws.
 
 The rows built 2026-12-12 (STATUS-LOG) closed every silent cell; built off Linux, most are compiled only until GitHub's runners run them. The full workflow ran every test of the default members on both runners on 2026-12-13 (run 49082777997): the cells whose tests exercise the system's own code there are built since.
 
@@ -380,9 +389,9 @@ The rows built 2026-12-12 (STATUS-LOG) closed every silent cell; built off Linux
 
 **Linux (0).** Two Linux cells are partial though rated built: dragging files out works on Wayland only (X11 hands none out, unsaid), and the window's placement is remembered on X11 only. Metered connections and proxies from the system's settings are the two Linux rows compiled only.
 
-**macOS (0).**
+**macOS (1).** What a copy cut short by a crash left stays.
 
-**Windows (0).**
+**Windows (1).** What a copy cut short by a crash left stays.
 
 ### Cells to confirm
 

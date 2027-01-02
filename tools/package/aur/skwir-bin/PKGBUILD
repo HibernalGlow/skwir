@@ -25,7 +25,7 @@ pkgname=(
   skwir-wasm-bin skwir-poppler-bin skwir-mupdf-bin skwir-bin
   skwir-full-bin skwir-minimal-bin
 )
-pkgver=0.11.0
+pkgver=0.12.0
 pkgrel=1
 pkgdesc='An augmented file manager, for humans and agents (the release build)'
 arch=('x86_64')
@@ -113,6 +113,7 @@ package_skwir-media-bin() {
   optdepends=(
     'gst-plugins-bad: more audio and video formats'
     'gst-plugins-ugly: more audio and video formats'
+    'gst-plugin-va: films decoded by Intel and AMD graphics, with less CPU'
   )
   _unpack skwir-media
 }
@@ -155,6 +156,7 @@ package_skwir-tools-bin() {
   conflicts=('skwir-tools')
   pkgdesc="skwir's tools: Git's state and histories beside the files"
   depends=("skwir-base-bin=$pkgver" "skwir-print-bin=$pkgver" 'libgcc' 'glibc')
+  optdepends=('polkit: installing packages from Applications')
   _unpack skwir-tools
 }
 

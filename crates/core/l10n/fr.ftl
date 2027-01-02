@@ -674,10 +674,13 @@ app_notes_read_merged = Si Lire est activé, ce qu’il garde s’affiche fusion
 app_notes_write = Écrire
 
 # draft
+app_notes_write_attributes = Jamais ; seulement quand un fichier a déjà des annotations ici ; ou pour chaque fichier modifié.
+
+# draft
 app_notes_write_renames = Jamais ; ou, quand le nom d’un fichier contient déjà des étiquettes, renommer le fichier à mesure qu’une modification les change.
 
 # draft
-app_notes_write_when = Jamais ; seulement quand un fichier a déjà des annotations ici ; aussi quand le volume d’un fichier ne garde pas d’attributs ; ou pour chaque fichier modifié.
+app_notes_write_when = Jamais ; seulement quand un fichier a déjà des annotations ici ; aussi quand son volume ne garde pas d’attributs ; ou à côté de chaque fichier modifié, dans un fichier que les outils de synchronisation emportent avec lui.
 
 # draft
 app_nothing_taken_out = rien ne se retire d’ici : Mettre à la corbeille supprime
@@ -738,6 +741,9 @@ app_rename = Renommer
 
 # draft
 app_rename_description = Renommer l’élément sélectionné, ou celui donné (plan)
+
+# draft
+app_rename_fixed = { $name } ne peut pas être renommé
 
 # draft
 app_rename_one = renommer demande exactement un élément
@@ -2490,6 +2496,9 @@ plugins_set_group = Activer ou désactiver un groupe de modules
 plugins_set_group_description = Basculer un groupe de modules et retenir le choix : ses modules cochés s’activent avec lui, tous se désactivent ; chacun garde sa propre case
 
 # draft
+plugins_suggested = Les modules que Skwir a proposé d’activer
+
+# draft
 plugins_unknown = module inconnu : { $id }
 
 # draft
@@ -3111,6 +3120,9 @@ settings_section_previews = Aperçus
 
 # draft
 settings_section_servers = Serveurs
+
+# draft
+settings_section_shelf = Étagère
 
 # draft
 settings_section_sizes = Tailles
